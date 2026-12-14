@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { mkdir, rm, unlink, writeFile } from "node:fs/promises";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,6 +11,14 @@ import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
 import { embedhost } from "$lib/server/db/bot-schema";
 import { averageHashFromGray8x8 } from "$lib/server/pdq";
+import {
+    EXT_TO_MIME,
+    mediaFilenameFromPath,
+    mimeForFilename,
+    readMediaFile as readMediaFileInDir,
+    resolveExistingMediaPath as resolveExistingMediaPathInDir,
+    resolveSafeMediaFileInDir
+} from "./media-files";
 
 export const UPLOAD_LIMIT = 20 * 1024 * 1024;
 export const MAX_HTML_RESOLVE_BYTES = 2 * 1024 * 1024;
@@ -58,25 +66,7 @@ const MIME_TO_EXT: Record<string, string> = {
     "audio/x-m4a": ".m4a"
 };
 
-const EXT_TO_MIME: Record<string, string> = {
-    ".webp": "image/webp",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".gif": "image/gif",
-    ".mp4": "video/mp4",
-    ".webm": "video/webm",
-    ".mp3": "audio/mpeg",
-    ".ogg": "audio/ogg",
-    ".wav": "audio/wav",
-    ".opus": "audio/opus",
-    ".m4a": "audio/mp4"
-};
-
-export function mimeForFilename(filename: string): string {
-    const ext = path.extname(filename).toLowerCase();
-    return EXT_TO_MIME[ext] ?? "application/octet-stream";
-}
+export { mediaFilenameFromPath, mimeForFilename };
 
 export function getContentType(
     filenameOrUrl: string,
@@ -516,34 +506,39 @@ export async function processAttachment(
     return { attachPath: outPath, attachHash };
 }
 
-export function safeRemoveMedia(attachPath: string | null | undefined): void {
-    if (!attachPath) return;
-    rm(attachPath, { force: true }).catch(() => {});
+export function optionalMediaDirectory(): string | null {
+    const dir = env.MEDIA_PATH?.trim();
+    return dir || null;
 }
 
-export function mediaFilenameFromPath(attachPath: string | null | undefined): string | null {
-    if (!attachPath) return null;
-    return path.basename(attachPath);
+export function safeRemoveMedia(attachPath: string | null | undefined): void {
+    if (!attachPath) return;
+    const target = resolveExistingMediaPath(attachPath) ?? attachPath;
+    rm(target, { force: true }).catch(() => {});
 }
 
 export function resolveSafeMediaFile(filename: string): string | null {
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(filename)) return null;
-    if (filename.includes("..")) return null;
-
-    const mediaDir = path.resolve(mediaDirectory());
-    const target = path.resolve(mediaDir, filename);
-
-    if (!target.startsWith(`${mediaDir}${path.sep}`)) return null;
-    return target;
+    return resolveSafeMediaFileInDir(filename, mediaDirectory());
 }
 
-export async function readMediaFile(attachPath: string | null | undefined): Promise<Buffer | null> {
-    if (!attachPath || !existsSync(attachPath)) return null;
-    try {
-        return await readFile(attachPath);
-    } catch {
-        return null;
-    }
+export function resolveExistingMediaPath(
+    attachPath: string | null | undefined,
+    mediaDir?: string | null
+): string | null {
+    return resolveExistingMediaPathInDir(
+        attachPath,
+        mediaDir !== undefined ? mediaDir : optionalMediaDirectory()
+    );
+}
+
+export async function readMediaFile(
+    attachPath: string | null | undefined,
+    mediaDir?: string | null
+): Promise<Buffer | null> {
+    return readMediaFileInDir(
+        attachPath,
+        mediaDir !== undefined ? mediaDir : optionalMediaDirectory()
+    );
 }
 
 export function normalizeHost(value: string): string {

@@ -948,7 +948,7 @@ export interface EditEggInput {
 export async function editEgg(id: number, input: EditEggInput): Promise<SerializedEgg> {
     const hasLink = input.link !== undefined && input.link !== null && input.link.trim() !== "";
     const hasFile = Boolean(input.file);
-    const hasText = Boolean(input.hasText || input.text !== undefined);
+    const hasText = Boolean(input.hasText || (input.text !== undefined && input.text !== null));
 
     if (
         !hasText &&

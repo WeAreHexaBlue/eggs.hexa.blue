@@ -129,7 +129,7 @@ export async function PATCH(event) {
         }
 
         const hasText = "text" in fields;
-        const text = typeof fields.text === "string" ? fields.text : null;
+        const text = hasText ? (typeof fields.text === "string" ? fields.text : null) : undefined;
         const link = typeof fields.link === "string" ? fields.link : null;
         const rating =
             fields.rating !== undefined && fields.rating !== null

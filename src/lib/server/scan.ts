@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { readFile, unlink, writeFile } from "node:fs/promises";
+import { unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { count, eq } from "drizzle-orm";
@@ -14,7 +13,9 @@ import { getAllBotLocaleData, pickLocale } from "$lib/server/languages";
 import {
     downloadUrlToBuffer,
     getContentType,
+    mediaFilenameFromPath,
     mimeForFilename,
+    readMediaFile,
     safeRemoveMedia,
     UPLOAD_LIMIT
 } from "$lib/server/media";
@@ -362,9 +363,12 @@ export async function resumePendingScans(): Promise<{ processed: number }> {
                 let scanBytes: Buffer | null = null;
                 let filename = "media";
 
-                if (row.attachPath && existsSync(row.attachPath)) {
-                    filename = path.basename(row.attachPath);
-                    scanBytes = await readFile(row.attachPath);
+                if (row.attachPath) {
+                    const resolvedBytes = await readMediaFile(row.attachPath);
+                    if (resolvedBytes) {
+                        filename = mediaFilenameFromPath(row.attachPath) ?? "media";
+                        scanBytes = resolvedBytes;
+                    }
                 } else if (row.attachLink) {
                     const fetched = await downloadUrlToBuffer(row.attachLink);
                     if (fetched) {

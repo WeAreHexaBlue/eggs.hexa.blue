@@ -1,12 +1,10 @@
 import { env } from "$env/dynamic/private";
 import type { Rating } from "$lib/server/db/bot-schema";
 import { BRAND, formatTemplate, getAllBotLocaleData, pickLocale } from "$lib/server/languages";
-import {
-    getContentType,
-    mediaFilenameFromPath,
-    mimeForFilename,
-    readMediaFile
-} from "$lib/server/media";
+import { buildDiscordMessageFormData } from "./discord-multipart";
+import { getContentType, mediaFilenameFromPath, readMediaFile } from "$lib/server/media";
+
+export { buildDiscordMessageFormData };
 
 const DISCORD_API = "https://discord.com/api/v10";
 const ADMINISTRATOR = 1n << 3n;
@@ -303,11 +301,16 @@ async function buildEggContainerPayload(
     const origin = egg.originId ? await fetchDiscordGuild(egg.originId) : null;
 
     const creatorHeading = getNestedString(lines, ["eggs", "send", "creator"], "Created by");
-    const creatorValue = formatUserDisplay(creator, {
-        includeUsername: egg.creatorPublic || includeCreatorId,
-        includeId: includeCreatorId,
-        fallbackId: egg.creatorId?.toString() ?? ""
-    });
+    const creatorValue = creator
+        ? formatUserDisplay(creator, {
+              includeUsername: egg.creatorPublic || includeCreatorId,
+              includeId: includeCreatorId,
+              fallbackId: egg.creatorId?.toString() ?? ""
+          })
+        : formatTemplate(
+              getNestedString(lines, ["eggs", "send", "unknown_creator"], "Unknown User {user_id}"),
+              { user_id: egg.creatorId?.toString() ?? "" }
+          );
 
     const originHeading = getNestedString(lines, ["eggs", "send", "origin"], "In server");
     let originValue: string;
@@ -382,6 +385,8 @@ async function buildEggContainerPayload(
                     type: 12,
                     items: [{ media: { url: `attachment://${filename}` }, spoiler: false }]
                 });
+            } else {
+                console.warn(`[discord] Media file missing for Egg #${egg.id}: ${egg.attachPath}`);
             }
         } else {
             hasExtra = true;
@@ -424,20 +429,7 @@ async function postChannelMessage(
         let res: Response;
 
         if (file) {
-            const form = new FormData();
-            const fullPayload = {
-                ...payload,
-                attachments: [{ id: 0, filename: file.filename }]
-            };
-            form.append(
-                "payload_json",
-                new Blob([JSON.stringify(fullPayload)], { type: "application/json" })
-            );
-            form.append(
-                "files[0]",
-                new Blob([new Uint8Array(file.bytes)], { type: mimeForFilename(file.filename) }),
-                file.filename
-            );
+            const form = buildDiscordMessageFormData(payload, file);
 
             res = await fetch(`${DISCORD_API}/channels/${channelId}/messages`, {
                 method: "POST",
@@ -452,7 +444,12 @@ async function postChannelMessage(
             });
         }
 
-        if (!res.ok) return null;
+        if (!res.ok) {
+            console.warn(
+                `[discord] POST /channels/${channelId}/messages failed (${res.status}): ${await res.text().catch(() => "")}`
+            );
+            return null;
+        }
         return (await res.json()) as { id: string };
     } catch {
         return null;

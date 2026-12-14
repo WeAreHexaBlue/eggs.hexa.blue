@@ -55,7 +55,7 @@ export async function POST(event) {
                 ? Math.min(Math.max(body.secret_chance, 0), 1)
                 : 0;
         const allowedRatings =
-            body.allowed_ratings !== undefined
+            body.allowed_ratings !== undefined && body.allowed_ratings !== null
                 ? parseRatingsList(body.allowed_ratings, "allowed_ratings")
                 : undefined;
 

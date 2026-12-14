@@ -155,7 +155,7 @@ async function editReportDiscordMessage(logMessageId: bigint, content: string): 
     if (!channelId || !env.DISCORD_TOKEN) return;
 
     try {
-        await fetch(
+        const res = await fetch(
             `https://discord.com/api/v10/channels/${channelId}/messages/${logMessageId.toString()}`,
             {
                 method: "PATCH",
@@ -170,6 +170,11 @@ async function editReportDiscordMessage(logMessageId: bigint, content: string): 
                 })
             }
         );
+        if (!res.ok) {
+            console.warn(
+                `[discord] PATCH report message ${logMessageId.toString()} failed (${res.status}): ${await res.text().catch(() => "")}`
+            );
+        }
     } catch {
         // Ignore missing/deleted messages
     }
