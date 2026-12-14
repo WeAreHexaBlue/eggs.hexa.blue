@@ -216,9 +216,9 @@ export async function getBotGuildIds(): Promise<Set<string>> {
 
     const ids = new Set<string>();
     let after: string | undefined;
-    let succeeded = false;
+    let complete = false;
 
-    for (let page = 0; page < 10; page++) {
+    for (let page = 0; page < 100; page++) {
         const url = new URL(`${DISCORD_API}/users/@me/guilds`);
         url.searchParams.set("limit", "200");
         if (after) url.searchParams.set("after", after);
@@ -230,16 +230,21 @@ export async function getBotGuildIds(): Promise<Set<string>> {
         const data = (await res.json()) as unknown;
         if (!Array.isArray(data)) break;
 
-        succeeded = true;
-
         for (const guild of data as { id: string }[]) ids.add(guild.id);
 
-        if (data.length < 200) break;
+        if (data.length < 200) {
+            complete = true;
+            break;
+        }
 
         after = (data[data.length - 1] as { id: string }).id;
     }
 
-    if (succeeded) botGuildCache = { ids, at: Date.now() };
+    if (complete) {
+        botGuildCache = { ids, at: Date.now() };
+    } else if (botGuildCache) {
+        return botGuildCache.ids;
+    }
 
     return ids;
 }
@@ -249,7 +254,13 @@ export async function fetchBotGuild(guildId: string): Promise<DiscordGuild | nul
         headers: botHeaders()
     });
 
-    if (!res.ok) return null;
+    if (res.status === 404 || res.status === 403) return null;
+    if (res.status === 429) {
+        error(503, "Discord is rate limiting us. Please try again in a moment.");
+    }
+    if (!res.ok) {
+        error(502, "Discord could not load this server.");
+    }
 
     return (await res.json()) as DiscordGuild;
 }
@@ -259,7 +270,12 @@ export async function fetchGuildChannels(guildId: string): Promise<DiscordChanne
         headers: botHeaders()
     });
 
-    if (!res.ok) return [];
+    if (res.status === 429) {
+        error(503, "Discord is rate limiting us. Please try again in a moment.");
+    }
+    if (!res.ok) {
+        error(502, "Discord could not load the server's channels.");
+    }
 
     const data = (await res.json()) as unknown;
 

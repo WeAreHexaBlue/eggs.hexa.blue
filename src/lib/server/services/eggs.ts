@@ -1,0 +1,1142 @@
+import { and, count, eq, inArray, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
+
+import { db } from "$lib/server/db";
+import {
+    battle,
+    duser,
+    egg,
+    guild,
+    guildFilteredEggs,
+    userCollectedEggs,
+    type Rating
+} from "$lib/server/db/bot-schema";
+import { ApiError } from "$lib/server/api/http";
+import { postGuildModLog } from "$lib/server/discord";
+import { getBotLanguages, langBase } from "$lib/server/languages";
+import {
+    downloadUrlToBuffer,
+    getContentType,
+    isNativeEmbed,
+    mediaFilenameFromPath,
+    MediaTooBigError,
+    processAttachment,
+    resolveMediaUrl,
+    safeRemoveMedia,
+    UnsupportedMediaError,
+    UPLOAD_LIMIT
+} from "$lib/server/media";
+import { csamScanNeeded, scheduleCsamScan } from "$lib/server/scan";
+import {
+    accentRegexPattern,
+    expandSearchTerms,
+    FUZZY_CUTOFF,
+    FUZZY_LIMIT,
+    FUZZY_THRESHOLD,
+    fuzzyWordScore,
+    normalizeSearchText
+} from "$lib/server/search";
+import {
+    channelRatingsFor,
+    defaultChannelRatingFor,
+    findGuildRow,
+    getOrCreateGuildRow
+} from "$lib/server/services/guilds";
+import {
+    allowedDailyRatings,
+    getOrCreateUser,
+    getUserCollectedIds
+} from "$lib/server/services/users";
+import { parseChannelRatingsJson } from "$lib/server/guild-settings";
+
+export type EggRow = typeof egg.$inferSelect;
+
+export interface SerializedEgg {
+    id: number;
+    text: string | null;
+    attach_path: string | null;
+    media_filename: string | null;
+    media_url: string | null;
+    attach_hash: string | null;
+    attach_link: string | null;
+    lang: string;
+    rating: Rating;
+    secret: boolean;
+    pending_scan: boolean;
+    creator_id: string | null;
+    creator_public: boolean;
+    origin_id: string | null;
+    origin_description: string | null;
+    origin_invite: string | null;
+    collections_count: number;
+    battle_wins_count: number;
+    created_at: string;
+    edited_at: string;
+}
+
+export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
+    if (rows.length === 0) return [];
+
+    const eggIds = rows.map((r) => r.id);
+    const creatorIds = [
+        ...new Set(rows.map((r) => r.creatorId).filter((id): id is bigint => id !== null))
+    ];
+    const originIds = [
+        ...new Set(rows.map((r) => r.originId).filter((id): id is bigint => id !== null))
+    ];
+
+    const [creatorRows, originRows, collCounts, winCounts] = await Promise.all([
+        creatorIds.length > 0
+            ? db
+                  .select({ id: duser.id, public: duser.public })
+                  .from(duser)
+                  .where(inArray(duser.id, creatorIds))
+            : Promise.resolve([]),
+        originIds.length > 0
+            ? db
+                  .select({ id: guild.id, description: guild.description, invite: guild.invite })
+                  .from(guild)
+                  .where(inArray(guild.id, originIds))
+            : Promise.resolve([]),
+        db
+            .select({ eggId: userCollectedEggs.eggId, c: count() })
+            .from(userCollectedEggs)
+            .where(inArray(userCollectedEggs.eggId, eggIds))
+            .groupBy(userCollectedEggs.eggId),
+        db
+            .select({ winnerId: battle.winnerId, c: count() })
+            .from(battle)
+            .where(inArray(battle.winnerId, eggIds))
+            .groupBy(battle.winnerId)
+    ]);
+
+    const creatorMap = new Map(creatorRows.map((c) => [c.id, c.public]));
+    const originMap = new Map(originRows.map((o) => [o.id, o]));
+    const collMap = new Map(collCounts.map((r) => [r.eggId, Number(r.c)]));
+    const winMap = new Map(
+        winCounts
+            .filter((r): r is { winnerId: number; c: number } => r.winnerId !== null)
+            .map((r) => [r.winnerId, Number(r.c)])
+    );
+
+    return rows.map((row) => {
+        const origin = row.originId !== null ? originMap.get(row.originId) : undefined;
+        const filename = mediaFilenameFromPath(row.attachPath);
+
+        return {
+            id: row.id,
+            text: row.text,
+            attach_path: row.attachPath,
+            media_filename: filename,
+            media_url: filename ? `/api/v1/media/${encodeURIComponent(filename)}` : null,
+            attach_hash: row.attachHash,
+            attach_link: row.attachLink,
+            lang: row.lang,
+            rating: row.rating,
+            secret: row.secret,
+            pending_scan: row.pendingScan,
+            creator_id: row.creatorId !== null ? row.creatorId.toString() : null,
+            creator_public:
+                row.creatorId !== null ? (creatorMap.get(row.creatorId) ?? true) : false,
+            origin_id: row.originId !== null ? row.originId.toString() : null,
+            origin_description: origin?.description ?? null,
+            origin_invite: origin?.invite ?? null,
+            collections_count: collMap.get(row.id) ?? 0,
+            battle_wins_count: winMap.get(row.id) ?? 0,
+            created_at: row.createdAt,
+            edited_at: row.editedAt
+        };
+    });
+}
+
+export async function getEggRowById(id: number): Promise<EggRow | null> {
+    const [row] = await db.select().from(egg).where(eq(egg.id, id)).limit(1);
+    return row ?? null;
+}
+
+export async function getHydratedEggById(id: number): Promise<SerializedEgg | null> {
+    const row = await getEggRowById(id);
+    if (!row) return null;
+    const [hydrated] = await hydrateEggs([row]);
+    return hydrated ?? null;
+}
+
+export async function countEggs(includePending = false): Promise<number> {
+    const [row] = await db
+        .select({ c: count() })
+        .from(egg)
+        .where(includePending ? undefined : eq(egg.pendingScan, false));
+    return Number(row?.c ?? 0);
+}
+
+export async function getEggForSend(
+    id: number,
+    opts: { guildId?: bigint | null; isNsfw?: boolean } = {}
+): Promise<SerializedEgg> {
+    const row = await getEggRowById(id);
+    if (!row) {
+        throw new ApiError(404, "not_found", `Egg #${id} does not exist.`, { egg_id: id });
+    }
+    if (row.pendingScan) {
+        throw new ApiError(403, "pending_scan", `Egg #${id} is still pending scan.`, {
+            egg_id: id
+        });
+    }
+
+    const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
+    const allowed = channelRatingsFor(guildRow, Boolean(opts.isNsfw));
+    if (!allowed.includes(row.rating)) {
+        throw new ApiError(
+            403,
+            "id_rating_not_allowed",
+            `Egg #${id}'s rating is not allowed in this channel.`,
+            { egg_id: id }
+        );
+    }
+
+    if (row.secret) {
+        throw new ApiError(403, "secret", `Egg #${id} is secret.`, { egg_id: id });
+    }
+
+    if (guildRow && opts.guildId) {
+        const [filtered] = await db
+            .select({ eggId: guildFilteredEggs.eggId })
+            .from(guildFilteredEggs)
+            .where(
+                and(eq(guildFilteredEggs.guildId, opts.guildId), eq(guildFilteredEggs.eggId, id))
+            )
+            .limit(1);
+
+        if (filtered) {
+            throw new ApiError(403, "filtered", `Egg #${id} is filtered in this server.`, {
+                egg_id: id
+            });
+        }
+
+        if (!guildRow.allowExtLang && langBase(row.lang) !== langBase(guildRow.lang)) {
+            throw new ApiError(
+                403,
+                "lang_not_allowed",
+                `Egg #${id}'s language is not allowed in this server.`,
+                { egg_id: id }
+            );
+        }
+    }
+
+    const [hydrated] = await hydrateEggs([row]);
+    return hydrated;
+}
+
+export interface RandomEggOptions {
+    guildId?: bigint | null;
+    isNsfw?: boolean;
+    rating?: Rating | null;
+    excludeIds?: number[];
+    secretChance?: number;
+    allowedRatings?: Rating[];
+    collectForUserId?: bigint | null;
+}
+
+export async function pickRandomEgg(
+    opts: RandomEggOptions
+): Promise<{ egg: SerializedEgg | null; collected: boolean }> {
+    const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
+    const allowed = opts.allowedRatings ?? channelRatingsFor(guildRow, Boolean(opts.isNsfw));
+
+    if (opts.rating && !allowed.includes(opts.rating)) {
+        throw new ApiError(
+            403,
+            "rating_not_allowed",
+            "Selected rating is not allowed in this channel."
+        );
+    }
+
+    const conditions: SQL[] = [eq(egg.pendingScan, false)];
+
+    if (opts.guildId) {
+        const filteredRows = await db
+            .select({ eggId: guildFilteredEggs.eggId })
+            .from(guildFilteredEggs)
+            .where(eq(guildFilteredEggs.guildId, opts.guildId));
+        const filteredIds = filteredRows.map((r) => r.eggId);
+        if (filteredIds.length > 0) {
+            conditions.push(notInArray(egg.id, filteredIds));
+        }
+
+        if (guildRow && !guildRow.allowExtLang) {
+            conditions.push(eq(egg.lang, langBase(guildRow.lang)));
+        }
+    }
+
+    if (opts.rating) {
+        conditions.push(eq(egg.rating, opts.rating));
+    } else if (allowed.length > 0) {
+        conditions.push(inArray(egg.rating, allowed));
+    } else {
+        return { egg: null, collected: false };
+    }
+
+    if (opts.excludeIds && opts.excludeIds.length > 0) {
+        conditions.push(notInArray(egg.id, opts.excludeIds));
+    }
+
+    async function pick(secret: boolean): Promise<EggRow | null> {
+        const where = and(...conditions, eq(egg.secret, secret));
+        const [countRow] = await db.select({ c: count() }).from(egg).where(where);
+        const total = Number(countRow?.c ?? 0);
+        if (total === 0) return null;
+
+        const offset = Math.floor(Math.random() * total);
+        const [picked] = await db.select().from(egg).where(where).offset(offset).limit(1);
+        return picked ?? null;
+    }
+
+    let picked: EggRow | null = null;
+    const secretChance = opts.secretChance ?? 0;
+    if (secretChance > 0 && Math.random() < secretChance) {
+        picked = await pick(true);
+    }
+    if (!picked) {
+        picked = await pick(false);
+    }
+
+    if (!picked) {
+        return { egg: null, collected: false };
+    }
+
+    let collected = false;
+    if (opts.collectForUserId) {
+        await getOrCreateUser(opts.collectForUserId);
+        const inserted = await db
+            .insert(userCollectedEggs)
+            .values({ userId: opts.collectForUserId, eggId: picked.id })
+            .onConflictDoNothing()
+            .returning({ eggId: userCollectedEggs.eggId });
+        collected = inserted.length > 0;
+    }
+
+    const [hydrated] = await hydrateEggs([picked]);
+    return { egg: hydrated, collected };
+}
+
+export async function getLatestEgg(opts: {
+    guildId?: bigint | null;
+    isNsfw?: boolean;
+}): Promise<SerializedEgg | null> {
+    const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
+    const allowed = channelRatingsFor(guildRow, Boolean(opts.isNsfw));
+    if (allowed.length === 0) return null;
+
+    const conditions: SQL[] = [
+        eq(egg.secret, false),
+        eq(egg.pendingScan, false),
+        inArray(egg.rating, allowed)
+    ];
+
+    if (opts.guildId) {
+        const filteredRows = await db
+            .select({ eggId: guildFilteredEggs.eggId })
+            .from(guildFilteredEggs)
+            .where(eq(guildFilteredEggs.guildId, opts.guildId));
+        const filteredIds = filteredRows.map((r) => r.eggId);
+        if (filteredIds.length > 0) {
+            conditions.push(notInArray(egg.id, filteredIds));
+        }
+        if (guildRow && !guildRow.allowExtLang) {
+            conditions.push(eq(egg.lang, langBase(guildRow.lang)));
+        }
+    }
+
+    const [latest] = await db
+        .select()
+        .from(egg)
+        .where(and(...conditions))
+        .orderBy(sql`${egg.createdAt} DESC`)
+        .limit(1);
+
+    if (!latest) return null;
+    const [hydrated] = await hydrateEggs([latest]);
+    return hydrated;
+}
+
+export interface ListEggsOptions {
+    mode: "all" | "collected" | "created";
+    userId?: bigint | null;
+    guildId?: bigint | null;
+    isNsfw?: boolean;
+    checkId?: number | null;
+    rating?: Rating | null;
+    secretOnly?: boolean;
+    limit?: number;
+    offset?: number;
+}
+
+export async function listEggs(opts: ListEggsOptions): Promise<{
+    eggs: SerializedEgg[];
+    total: number;
+}> {
+    const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
+    const allowed = channelRatingsFor(guildRow, Boolean(opts.isNsfw));
+
+    if (opts.checkId !== undefined && opts.checkId !== null) {
+        if ((opts.mode === "collected" || opts.mode === "created") && !opts.userId) {
+            throw new ApiError(400, "invalid_id", "user_id is required.");
+        }
+
+        let found: EggRow | undefined;
+        if (opts.mode === "collected" && opts.userId) {
+            const [row] = await db
+                .select({ egg })
+                .from(egg)
+                .innerJoin(userCollectedEggs, eq(userCollectedEggs.eggId, egg.id))
+                .where(and(eq(userCollectedEggs.userId, opts.userId), eq(egg.id, opts.checkId)))
+                .limit(1);
+            found = row?.egg;
+        } else if (opts.mode === "created" && opts.userId) {
+            const [row] = await db
+                .select()
+                .from(egg)
+                .where(and(eq(egg.creatorId, opts.userId), eq(egg.id, opts.checkId)))
+                .limit(1);
+            found = row;
+        } else {
+            const [row] = await db.select().from(egg).where(eq(egg.id, opts.checkId)).limit(1);
+            found = row;
+        }
+
+        if (!found || found.pendingScan) {
+            const code =
+                opts.mode === "collected"
+                    ? "not_collected"
+                    : opts.mode === "created"
+                      ? "not_created"
+                      : "not_found";
+            throw new ApiError(404, code, `Egg #${opts.checkId} not found.`, {
+                egg_id: opts.checkId
+            });
+        }
+
+        if (!allowed.includes(found.rating)) {
+            throw new ApiError(
+                403,
+                "rating_not_allowed",
+                `Egg #${opts.checkId}'s rating is not allowed in this channel.`,
+                { egg_id: opts.checkId }
+            );
+        }
+
+        if (
+            guildRow &&
+            !guildRow.allowExtLang &&
+            langBase(found.lang) !== langBase(guildRow.lang)
+        ) {
+            throw new ApiError(
+                403,
+                "lang_not_allowed",
+                `Egg #${opts.checkId}'s language is not allowed in this server.`,
+                { egg_id: opts.checkId }
+            );
+        }
+
+        return { eggs: await hydrateEggs([found]), total: 1 };
+    }
+
+    if (opts.rating && !allowed.includes(opts.rating)) {
+        throw new ApiError(
+            403,
+            "rating_not_allowed_filter",
+            "You cannot filter by this rating in this channel."
+        );
+    }
+
+    if (allowed.length === 0) {
+        return { eggs: [], total: 0 };
+    }
+
+    const conditions: SQL[] = [eq(egg.pendingScan, false), inArray(egg.rating, allowed)];
+
+    if (opts.rating) {
+        conditions.push(eq(egg.rating, opts.rating));
+    }
+
+    if (opts.mode === "all") {
+        conditions.push(eq(egg.secret, false));
+        if (opts.guildId) {
+            const filteredRows = await db
+                .select({ eggId: guildFilteredEggs.eggId })
+                .from(guildFilteredEggs)
+                .where(eq(guildFilteredEggs.guildId, opts.guildId));
+            const filteredIds = filteredRows.map((r) => r.eggId);
+            if (filteredIds.length > 0) {
+                conditions.push(notInArray(egg.id, filteredIds));
+            }
+        }
+    } else if (opts.secretOnly) {
+        conditions.push(eq(egg.secret, true));
+    }
+
+    if (guildRow && !guildRow.allowExtLang) {
+        conditions.push(eq(egg.lang, langBase(guildRow.lang)));
+    }
+
+    if (opts.mode === "created") {
+        if (!opts.userId) throw new ApiError(400, "invalid_id", "user_id is required.");
+        conditions.push(eq(egg.creatorId, opts.userId));
+    }
+
+    const limit = Math.min(Math.max(opts.limit ?? 500, 1), 1000);
+    const offset = Math.max(opts.offset ?? 0, 0);
+
+    if (opts.mode === "collected") {
+        if (!opts.userId) throw new ApiError(400, "invalid_id", "user_id is required.");
+        const where = and(eq(userCollectedEggs.userId, opts.userId), ...conditions);
+
+        const [[countRow], rows] = await Promise.all([
+            db
+                .select({ c: count() })
+                .from(egg)
+                .innerJoin(userCollectedEggs, eq(userCollectedEggs.eggId, egg.id))
+                .where(where),
+            db
+                .select({ egg })
+                .from(egg)
+                .innerJoin(userCollectedEggs, eq(userCollectedEggs.eggId, egg.id))
+                .where(where)
+                .orderBy(sql`${egg.id} DESC`)
+                .limit(limit)
+                .offset(offset)
+        ]);
+
+        return {
+            eggs: await hydrateEggs(rows.map((r) => r.egg)),
+            total: Number(countRow?.c ?? 0)
+        };
+    }
+
+    const where = and(...conditions);
+    const [[countRow], rows] = await Promise.all([
+        db.select({ c: count() }).from(egg).where(where),
+        db
+            .select()
+            .from(egg)
+            .where(where)
+            .orderBy(sql`${egg.id} DESC`)
+            .limit(limit)
+            .offset(offset)
+    ]);
+
+    return { eggs: await hydrateEggs(rows), total: Number(countRow?.c ?? 0) };
+}
+
+export async function searchEggs(opts: {
+    query: string;
+    guildId?: bigint | null;
+    isNsfw?: boolean;
+    limit?: number;
+}): Promise<SerializedEgg[]> {
+    const query = opts.query.trim();
+    if (!query) return [];
+
+    const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
+    const allowed = channelRatingsFor(guildRow, Boolean(opts.isNsfw));
+    if (allowed.length === 0) return [];
+
+    const conditions: SQL[] = [
+        eq(egg.secret, false),
+        eq(egg.pendingScan, false),
+        inArray(egg.rating, allowed)
+    ];
+
+    if (guildRow && !guildRow.allowExtLang) {
+        conditions.push(eq(egg.lang, langBase(guildRow.lang)));
+    }
+
+    if (opts.guildId) {
+        const filteredRows = await db
+            .select({ eggId: guildFilteredEggs.eggId })
+            .from(guildFilteredEggs)
+            .where(eq(guildFilteredEggs.guildId, opts.guildId));
+        const filteredIds = filteredRows.map((r) => r.eggId);
+        if (filteredIds.length > 0) {
+            conditions.push(notInArray(egg.id, filteredIds));
+        }
+    }
+
+    const normQuery = normalizeSearchText(query);
+    const pattern = accentRegexPattern(query);
+    const terms = Array.from(expandSearchTerms(query)).filter((t) => t !== query);
+
+    const textPredicates: SQL[] = [sql`${egg.text} ~* ${pattern}`];
+    for (const alt of terms) {
+        textPredicates.push(sql`${egg.text} ILIKE ${`%${alt}%`}`);
+    }
+    const textFilter = textPredicates.length === 1 ? textPredicates[0] : or(...textPredicates)!;
+
+    const exactCandidates = await db
+        .select()
+        .from(egg)
+        .where(and(...conditions, textFilter));
+
+    let matched = exactCandidates.filter((row) =>
+        normalizeSearchText(row.text ?? "").includes(normQuery)
+    );
+
+    if (matched.length > 0) {
+        matched.sort((a, b) => {
+            const na = normalizeSearchText(a.text ?? "");
+            const nb = normalizeSearchText(b.text ?? "");
+            const exactDiff = Number(na !== normQuery) - Number(nb !== normQuery);
+            if (exactDiff !== 0) return exactDiff;
+            const prefixDiff =
+                Number(!na.startsWith(normQuery)) - Number(!nb.startsWith(normQuery));
+            if (prefixDiff !== 0) return prefixDiff;
+            const lenDiff = (a.text?.length ?? 0) - (b.text?.length ?? 0);
+            if (lenDiff !== 0) return lenDiff;
+            return a.id - b.id;
+        });
+    } else {
+        const fuzzyRows = await db.transaction(async (tx) => {
+            await tx.execute(
+                sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(FUZZY_THRESHOLD)}, true)`
+            );
+            return tx
+                .select({ id: egg.id })
+                .from(egg)
+                .where(and(...conditions, sql`${egg.text} %> ${query}`))
+                .orderBy(sql`${egg.text} <->> ${query}`)
+                .limit(FUZZY_LIMIT);
+        });
+
+        const ids = fuzzyRows.map((r) => r.id);
+        if (ids.length === 0) return [];
+
+        const fetched = await db
+            .select()
+            .from(egg)
+            .where(and(...conditions, inArray(egg.id, ids)));
+
+        const scored = fetched
+            .map((row) => ({
+                score: fuzzyWordScore(query, normalizeSearchText(row.text ?? "")),
+                row
+            }))
+            .filter((item) => item.score >= FUZZY_CUTOFF)
+            .sort((a, b) => {
+                if (b.score !== a.score) return b.score - a.score;
+                const lenDiff = (a.row.text?.length ?? 0) - (b.row.text?.length ?? 0);
+                if (lenDiff !== 0) return lenDiff;
+                return a.row.id - b.row.id;
+            });
+
+        matched = scored.map((item) => item.row);
+    }
+
+    if (matched.length === 0) return [];
+
+    const max = Math.min(Math.max(opts.limit ?? 200, 1), 500);
+    return hydrateEggs(matched.slice(0, max));
+}
+
+function truncateEggText(text: string | null | undefined): string | null {
+    if (text === undefined || text === null) return null;
+    const trimmed = text.trim();
+    if (!trimmed) return null;
+    return trimmed.length > 4000 ? `${trimmed.slice(0, 4000)}…` : trimmed;
+}
+
+async function checkLanguageAllowed(
+    lang: string,
+    guildRow: { allowExtLang: boolean; lang: string } | null
+): Promise<string> {
+    let languageName = lang;
+    try {
+        const languages = await getBotLanguages();
+        const found = languages.find((l) => l.code === lang);
+        if (!found) {
+            throw new ApiError(400, "bad_lang", "This language is not supported.");
+        }
+        languageName = found.name;
+
+        if (guildRow && !guildRow.allowExtLang && langBase(lang) !== langBase(guildRow.lang)) {
+            const guildBase = langBase(guildRow.lang);
+            const guildLangName =
+                languages.find((l) => l.code === guildBase)?.name ??
+                languages.find((l) => l.code === guildRow.lang)?.name ??
+                guildRow.lang;
+            throw new ApiError(
+                403,
+                "lang_not_allowed",
+                `You may not use a language other than ${guildLangName} in this server.`,
+                { language: guildLangName }
+            );
+        }
+    } catch (err) {
+        if (err instanceof ApiError) throw err;
+        if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(lang)) {
+            throw new ApiError(400, "bad_lang", "This language is not supported.");
+        }
+        if (guildRow && !guildRow.allowExtLang && langBase(lang) !== langBase(guildRow.lang)) {
+            throw new ApiError(403, "lang_not_allowed", "External languages are not allowed.", {
+                language: languageName
+            });
+        }
+    }
+
+    return langBase(lang);
+}
+
+async function prepareEggMedia(opts: {
+    file?: { bytes: Buffer; filename: string; mimeType?: string | null } | null;
+    link?: string | null;
+}): Promise<{
+    attachPath: string | null;
+    attachHash: string | null;
+    attachLink: string | null;
+    scanBytes: Buffer | null;
+    scanFilename: string | null;
+    needsScan: boolean;
+}> {
+    if (opts.file && opts.link) {
+        throw new ApiError(400, "toomanyattach", "Cannot use both file and link.");
+    }
+
+    let attachPath: string | null = null;
+    let attachHash: string | null = null;
+    let attachLink: string | null = null;
+    let scanBytes: Buffer | null = null;
+    let scanFilename: string | null = null;
+
+    if (opts.file) {
+        const contentType = getContentType(opts.file.filename, opts.file.mimeType);
+        if (!opts.file.mimeType || !contentType) {
+            throw new ApiError(400, "supported_only", "Unsupported media format.");
+        }
+        if (opts.file.bytes.byteLength > UPLOAD_LIMIT) {
+            throw new ApiError(400, "too_big", "Attachment exceeds 20 MB limit.");
+        }
+
+        scanBytes = opts.file.bytes;
+        scanFilename = opts.file.filename;
+
+        try {
+            const processed = await processAttachment(
+                opts.file.bytes,
+                opts.file.filename,
+                opts.file.mimeType
+            );
+            if (!processed) {
+                throw new ApiError(400, "convert_failed", "Failed to convert attachment.");
+            }
+            attachPath = processed.attachPath;
+            attachHash = processed.attachHash;
+        } catch (err) {
+            if (err instanceof ApiError) throw err;
+            if (err instanceof MediaTooBigError) {
+                throw new ApiError(400, "too_big", "Attachment exceeds 20 MB limit.");
+            }
+            if (err instanceof UnsupportedMediaError) {
+                throw new ApiError(400, "supported_only", "Unsupported media format.");
+            }
+            throw new ApiError(400, "convert_failed", "Failed to convert attachment.");
+        }
+    } else if (opts.link) {
+        attachLink = await resolveMediaUrl(opts.link);
+        if (!attachLink) {
+            throw new ApiError(400, "invalid_url", "URL does not resolve to supported media.");
+        }
+
+        if (!(await isNativeEmbed(attachLink))) {
+            let downloaded: { bytes: Buffer; filename: string; mimeType: string | null } | null;
+            try {
+                downloaded = await downloadUrlToBuffer(attachLink, UPLOAD_LIMIT);
+            } catch (err) {
+                if (err instanceof MediaTooBigError) {
+                    throw new ApiError(400, "too_big", "Attachment exceeds 20 MB limit.");
+                }
+                throw new ApiError(400, "could_not_scan", "Could not download URL media.");
+            }
+            if (!downloaded) {
+                throw new ApiError(400, "could_not_scan", "Could not download URL media.");
+            }
+            if (downloaded.bytes.byteLength > UPLOAD_LIMIT) {
+                throw new ApiError(400, "too_big", "Attachment exceeds 20 MB limit.");
+            }
+            scanBytes = downloaded.bytes;
+            scanFilename = downloaded.filename;
+        }
+    }
+
+    const needsScan = Boolean(scanBytes && scanFilename && csamScanNeeded(scanFilename));
+    return { attachPath, attachHash, attachLink, scanBytes, scanFilename, needsScan };
+}
+
+async function findDuplicateEgg(opts: {
+    excludeId?: number;
+    text: string | null;
+    attachHash: string | null;
+    attachLink: string | null;
+}): Promise<number | null> {
+    const checks: SQL[] = [];
+    if (opts.attachHash) {
+        checks.push(eq(egg.attachHash, opts.attachHash));
+    }
+    if (opts.attachLink) {
+        checks.push(eq(egg.attachLink, opts.attachLink));
+    }
+    if (checks.length === 0 && opts.text !== null) {
+        checks.push(and(eq(egg.text, opts.text), isNull(egg.attachHash), isNull(egg.attachLink))!);
+    }
+    if (checks.length === 0) return null;
+
+    const combined = checks.length === 1 ? checks[0] : or(...checks)!;
+    const where = opts.excludeId ? and(combined, sql`${egg.id} <> ${opts.excludeId}`) : combined;
+
+    const [existing] = await db.select({ id: egg.id }).from(egg).where(where).limit(1);
+    return existing?.id ?? null;
+}
+
+export interface CreateEggInput {
+    creatorId: bigint;
+    originId: bigint;
+    channelId?: bigint | null;
+    isNsfw?: boolean;
+    text?: string | null;
+    file?: { bytes: Buffer; filename: string; mimeType?: string | null } | null;
+    link?: string | null;
+    rating?: Rating | null;
+    secret?: boolean | null;
+    lang?: string | null;
+}
+
+export async function createEgg(input: CreateEggInput): Promise<{
+    egg: SerializedEgg;
+    creator_egg_count: number;
+}> {
+    const cleanText = truncateEggText(input.text);
+    const cleanLink = input.link?.trim() || null;
+
+    if (cleanText === null && !input.file && !cleanLink) {
+        throw new ApiError(400, "empty_create", "Cannot create an empty Egg.");
+    }
+    if (input.file && cleanLink) {
+        throw new ApiError(400, "toomanyattach", "Cannot use both file and link.");
+    }
+
+    const guildRow = await getOrCreateGuildRow(input.originId);
+    let rating = input.rating ?? null;
+    if (!rating) {
+        rating =
+            defaultChannelRatingFor(
+                parseChannelRatingsJson(guildRow.channelRatingsRaw),
+                input.channelId
+            ) ?? "SAFE";
+    }
+
+    const allowedRatings = channelRatingsFor(guildRow, Boolean(input.isNsfw));
+    if (!allowedRatings.includes(rating)) {
+        throw new ApiError(403, "rating_not_allowed", "Rating is not allowed in this channel.");
+    }
+
+    let finalLang = langBase(guildRow.lang);
+    if (input.lang) {
+        finalLang = await checkLanguageAllowed(input.lang, guildRow);
+    }
+
+    const userRow = await getOrCreateUser(input.creatorId);
+    if (userRow.banned) {
+        throw new ApiError(403, "banned", "You are banned from creating Eggs.");
+    }
+
+    const media = await prepareEggMedia({ file: input.file, link: cleanLink });
+    let committed = false;
+
+    try {
+        const dupId = await findDuplicateEgg({
+            text: cleanText,
+            attachHash: media.attachHash,
+            attachLink: media.attachLink
+        });
+        if (dupId !== null) {
+            safeRemoveMedia(media.attachPath);
+            throw new ApiError(409, "duplicate", `Duplicate of Egg #${dupId}.`, {
+                egg_id: dupId
+            });
+        }
+
+        const nowIso = new Date().toISOString();
+        const [created] = await db
+            .insert(egg)
+            .values({
+                text: cleanText,
+                attachPath: media.attachPath,
+                attachHash: media.attachHash,
+                attachLink: media.attachLink,
+                lang: finalLang,
+                rating,
+                secret: Boolean(input.secret),
+                pendingScan: media.needsScan,
+                creatorId: input.creatorId,
+                originId: input.originId,
+                createdAt: nowIso,
+                editedAt: nowIso
+            })
+            .returning();
+        committed = true;
+
+        const [[countRow], hydrated] = await Promise.all([
+            db.select({ c: count() }).from(egg).where(eq(egg.creatorId, input.creatorId)),
+            hydrateEggs([created])
+        ]);
+
+        const serialized = hydrated[0];
+
+        if (media.needsScan && media.scanBytes && media.scanFilename) {
+            scheduleCsamScan(created.id, media.scanBytes, media.scanFilename, {
+                expectedHash: created.attachHash,
+                expectedLink: created.attachLink,
+                guildId: input.originId,
+                actorId: input.creatorId,
+                isEdit: false
+            });
+        } else if (guildRow.logch) {
+            void postGuildModLog(
+                { logch: guildRow.logch, lang: guildRow.lang },
+                {
+                    id: created.id,
+                    text: serialized.text,
+                    attachPath: serialized.attach_path,
+                    attachLink: serialized.attach_link,
+                    rating: serialized.rating,
+                    secret: serialized.secret,
+                    creatorId: created.creatorId,
+                    creatorPublic: serialized.creator_public,
+                    originId: created.originId,
+                    originDescription: serialized.origin_description,
+                    collectionsCount: serialized.collections_count,
+                    battleWinsCount: serialized.battle_wins_count
+                },
+                input.creatorId,
+                false
+            );
+        }
+
+        return {
+            egg: serialized,
+            creator_egg_count: Number(countRow?.c ?? 0)
+        };
+    } catch (error) {
+        if (!committed) safeRemoveMedia(media.attachPath);
+        throw error;
+    }
+}
+
+export interface EditEggInput {
+    actorId: bigint;
+    canManageOverride?: boolean;
+    bypassChannelRatingCheck?: boolean;
+    notifyLog?: boolean;
+    guildId?: bigint | null;
+    isNsfw?: boolean;
+    text?: string | null;
+    hasText?: boolean;
+    file?: { bytes: Buffer; filename: string; mimeType?: string | null } | null;
+    link?: string | null;
+    rating?: Rating | null;
+    secret?: boolean | null;
+    lang?: string | null;
+}
+
+export async function editEgg(id: number, input: EditEggInput): Promise<SerializedEgg> {
+    const hasLink = input.link !== undefined && input.link !== null && input.link.trim() !== "";
+    const hasFile = Boolean(input.file);
+    const hasText = Boolean(input.hasText || input.text !== undefined);
+
+    if (
+        !hasText &&
+        !hasFile &&
+        !hasLink &&
+        input.secret === undefined &&
+        input.rating === undefined &&
+        input.lang === undefined
+    ) {
+        throw new ApiError(400, "empty_edit", "You did not specify any edits.");
+    }
+
+    if (hasFile && hasLink) {
+        throw new ApiError(400, "toomanyattach", "Cannot use both file and link.");
+    }
+
+    const guildRow = input.guildId ? await getOrCreateGuildRow(input.guildId) : null;
+
+    if (input.rating !== undefined && input.rating !== null && !input.bypassChannelRatingCheck) {
+        const allowed = channelRatingsFor(guildRow, Boolean(input.isNsfw));
+        if (!allowed.includes(input.rating)) {
+            throw new ApiError(403, "rating_not_allowed", "Rating is not allowed in this channel.");
+        }
+    }
+
+    let finalLang: string | undefined;
+    if (input.lang !== undefined && input.lang !== null && input.lang !== "") {
+        finalLang = await checkLanguageAllowed(input.lang, guildRow);
+    }
+
+    const userRow = await getOrCreateUser(input.actorId);
+    if (userRow.banned && !input.canManageOverride) {
+        throw new ApiError(403, "banned", "You are banned from editing Eggs.");
+    }
+
+    const existing = await getEggRowById(id);
+    if (!existing) {
+        throw new ApiError(404, "not_found", `Egg #${id} does not exist.`, { egg_id: id });
+    }
+
+    if (!input.canManageOverride && existing.creatorId !== input.actorId) {
+        throw new ApiError(403, "cannot", "You don't have permission to manage this Egg.");
+    }
+
+    const nextText = hasText ? truncateEggText(input.text) : existing.text;
+    const cleanLink = hasLink ? input.link!.trim() : null;
+
+    const media =
+        hasFile || hasLink ? await prepareEggMedia({ file: input.file, link: cleanLink }) : null;
+
+    const nextAttachPath = media ? media.attachPath : existing.attachPath;
+    const nextAttachHash = media ? media.attachHash : existing.attachHash;
+    const nextAttachLink = media ? media.attachLink : existing.attachLink;
+
+    if (nextText === null && !nextAttachPath && !nextAttachLink) {
+        if (media) safeRemoveMedia(media.attachPath);
+        throw new ApiError(400, "empty_create", "An Egg cannot become completely empty.");
+    }
+
+    let committed = false;
+
+    try {
+        const dupId = await findDuplicateEgg({
+            excludeId: id,
+            text: nextText,
+            attachHash: nextAttachHash,
+            attachLink: nextAttachLink
+        });
+
+        if (dupId !== null) {
+            if (media) safeRemoveMedia(media.attachPath);
+            throw new ApiError(409, "duplicate", `Duplicate of Egg #${dupId}.`, {
+                egg_id: dupId
+            });
+        }
+
+        const oldAttachPath = existing.attachPath;
+        const [updated] = await db
+            .update(egg)
+            .set({
+                text: nextText,
+                attachPath: nextAttachPath,
+                attachHash: nextAttachHash,
+                attachLink: nextAttachLink,
+                pendingScan: media ? media.needsScan : existing.pendingScan,
+                rating: input.rating ?? existing.rating,
+                secret:
+                    input.secret !== undefined && input.secret !== null
+                        ? input.secret
+                        : existing.secret,
+                lang: finalLang ?? existing.lang,
+                editedAt: new Date().toISOString()
+            })
+            .where(eq(egg.id, id))
+            .returning();
+        committed = true;
+
+        if (media && oldAttachPath && oldAttachPath !== nextAttachPath) {
+            safeRemoveMedia(oldAttachPath);
+        }
+
+        const [serialized] = await hydrateEggs([updated]);
+
+        const logGuildId = input.guildId ?? updated.originId;
+        const logGuildRow =
+            input.notifyLog === false || !logGuildId
+                ? null
+                : guildRow?.id === logGuildId
+                  ? guildRow
+                  : await findGuildRow(logGuildId);
+
+        if (media?.needsScan && media.scanBytes && media.scanFilename) {
+            scheduleCsamScan(updated.id, media.scanBytes, media.scanFilename, {
+                expectedHash: updated.attachHash,
+                expectedLink: updated.attachLink,
+                guildId: input.notifyLog === false ? null : logGuildId,
+                actorId: input.actorId,
+                isEdit: true
+            });
+        } else if (logGuildRow?.logch && !updated.pendingScan) {
+            void postGuildModLog(
+                { logch: logGuildRow.logch, lang: logGuildRow.lang },
+                {
+                    id: updated.id,
+                    text: serialized.text,
+                    attachPath: serialized.attach_path,
+                    attachLink: serialized.attach_link,
+                    rating: serialized.rating,
+                    secret: serialized.secret,
+                    creatorId: updated.creatorId,
+                    creatorPublic: serialized.creator_public,
+                    originId: updated.originId,
+                    originDescription: serialized.origin_description,
+                    collectionsCount: serialized.collections_count,
+                    battleWinsCount: serialized.battle_wins_count
+                },
+                input.actorId,
+                true
+            );
+        }
+
+        return serialized;
+    } catch (error) {
+        if (!committed && media) safeRemoveMedia(media.attachPath);
+        throw error;
+    }
+}
+
+export async function deleteEggById(id: number): Promise<boolean> {
+    const existing = await getEggRowById(id);
+    if (!existing) return false;
+
+    await db.delete(egg).where(eq(egg.id, id));
+    safeRemoveMedia(existing.attachPath);
+    return true;
+}
+
+export async function rollDailyEgg(userId: bigint): Promise<{
+    egg: SerializedEgg | null;
+    collected: boolean;
+}> {
+    const userRow = await getOrCreateUser(userId);
+    const collectedIds = await getUserCollectedIds(userId);
+    const allowed = allowedDailyRatings(userRow);
+
+    let result = await pickRandomEgg({
+        excludeIds: collectedIds,
+        secretChance: 0.25,
+        allowedRatings: allowed,
+        collectForUserId: userId
+    });
+
+    if (!result.egg) {
+        result = await pickRandomEgg({
+            excludeIds: collectedIds,
+            secretChance: 1.0,
+            allowedRatings: allowed,
+            collectForUserId: userId
+        });
+    }
+
+    if (!result.egg) {
+        result = await pickRandomEgg({
+            secretChance: 0.25,
+            allowedRatings: allowed,
+            collectForUserId: userId
+        });
+    }
+
+    return result;
+}

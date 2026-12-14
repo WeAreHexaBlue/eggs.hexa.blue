@@ -16,13 +16,12 @@ import {
 } from "drizzle-orm/pg-core";
 
 /**
- * Read-only mirror of the database owned by the Server Eggs bot.
- *
- * Tortoise migrations in the bot repository are the source of truth. Never
- * generate or push Drizzle migrations for these tables.
+ * Core Server Eggs database schema owned by the website and managed via Drizzle
+ * migrations (`drizzle/`).
  */
 
 export type Rating = "SAFE" | "QUESTIONABLE" | "EXPLICIT";
+export type BattleStatus = "OPEN" | "FINISHED";
 
 export interface GuildRatings {
     normal: Rating[];
@@ -41,16 +40,21 @@ export const egg = pgTable(
         id: serial().primaryKey().notNull(),
         text: text(),
         attachPath: text("attach_path"),
-        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull(),
-        editedAt: timestamp("edited_at", { withTimezone: true, mode: "string" }).notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull(),
+        editedAt: timestamp("edited_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .$onUpdate(() => new Date().toISOString())
+            .notNull(),
         creatorId: bigint("creator_id", { mode: "bigint" }),
         originId: bigint("origin_id", { mode: "bigint" }),
         attachHash: varchar("attach_hash", { length: 64 }),
         attachLink: text("attach_link"),
-        secret: boolean(),
-        rating: varchar({ length: 12 }).$type<Rating>().notNull(),
-        lang: varchar({ length: 5 }).notNull(),
-        pendingScan: boolean("pending_scan").notNull()
+        secret: boolean().default(false).notNull(),
+        rating: varchar({ length: 12 }).$type<Rating>().default("SAFE").notNull(),
+        lang: varchar({ length: 5 }).default("en").notNull(),
+        pendingScan: boolean("pending_scan").default(false).notNull()
     },
     (table) => [
         index("idx_egg_attach__91d888").using(
@@ -62,12 +66,12 @@ export const egg = pgTable(
             columns: [table.creatorId],
             foreignColumns: [duser.id],
             name: "egg_creator_id_fkey"
-        }).onDelete("cascade"),
+        }).onDelete("set null"),
         foreignKey({
             columns: [table.originId],
             foreignColumns: [guild.id],
             name: "egg_origin_id_fkey"
-        }).onDelete("cascade")
+        }).onDelete("set null")
     ]
 );
 
@@ -80,7 +84,7 @@ export const guildFilteredEggs = pgTable(
     (table) => [
         uniqueIndex("uidx_guild_filte_guild_i_905755").using(
             "btree",
-            table.guildId.asc().nullsLast().op("int4_ops"),
+            table.guildId.asc().nullsLast().op("int8_ops"),
             table.eggId.asc().nullsLast().op("int4_ops")
         ),
         foreignKey({
@@ -126,10 +130,10 @@ export const battle = pgTable(
         channelId: bigint("channel_id", { mode: "bigint" }),
         messageId: bigint("message_id", { mode: "bigint" }),
         endsAt: timestamp("ends_at", { withTimezone: true, mode: "string" }).notNull(),
-        status: varchar({ length: 10 }).notNull(),
+        status: varchar({ length: 10 }).$type<BattleStatus>().default("OPEN").notNull(),
         eggAId: integer("egg_a_id"),
         eggBId: integer("egg_b_id"),
-        guildId: bigint("guild_id", { mode: "bigint" }).notNull(),
+        guildId: bigint("guild_id", { mode: "bigint" }),
         userAId: bigint("user_a_id", { mode: "bigint" }),
         userBId: bigint("user_b_id", { mode: "bigint" }),
         winnerId: integer("winner_id"),
@@ -154,7 +158,7 @@ export const battle = pgTable(
             columns: [table.guildId],
             foreignColumns: [guild.id],
             name: "battle_guild_id_fkey"
-        }).onDelete("cascade"),
+        }).onDelete("set null"),
         foreignKey({
             columns: [table.userAId],
             foreignColumns: [duser.id],
@@ -183,9 +187,9 @@ export const duser = pgTable(
     {
         id: bigint({ mode: "bigint" }).primaryKey().notNull(),
         lang: varchar({ length: 5 }).default("").notNull(),
-        banned: boolean().notNull(),
-        public: boolean().notNull(),
-        allowExplicitDms: boolean("allow_explicit_dms").notNull(),
+        banned: boolean().default(false).notNull(),
+        public: boolean().default(true).notNull(),
+        allowExplicitDms: boolean("allow_explicit_dms").default(false).notNull(),
         lastDailyAt: timestamp("last_daily_at", { withTimezone: true, mode: "string" })
     },
     (table) => [
@@ -202,7 +206,9 @@ export const embedhost = pgTable(
     {
         id: bigserial({ mode: "bigint" }).primaryKey().notNull(),
         host: varchar({ length: 253 }).notNull(),
-        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull()
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull()
     },
     (table) => [unique("embedhost_host_key").on(table.host)]
 );
@@ -211,47 +217,51 @@ export const presence = pgTable("presence", {
     id: bigserial({ mode: "bigint" }).primaryKey().notNull(),
     text: text().notNull(),
     info: text(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+        .defaultNow()
+        .notNull(),
     code: text()
 });
 
 export const guild = pgTable(
     "guild",
     {
-        // You can use { mode: "bigint" } if numbers are exceeding js number limitations
         id: bigint({ mode: "bigint" }).primaryKey().notNull(),
         lang: varchar({ length: 5 }).default("en").notNull(),
-        allowExtLang: boolean("allow_ext_lang").notNull(),
+        allowExtLang: boolean("allow_ext_lang").default(true).notNull(),
         description: text(),
         invite: text(),
         logch: bigint({ mode: "bigint" }),
-        ratings: jsonb().$type<GuildRatings>().notNull(),
-        viewJoinButton: boolean("view_join_button").notNull(),
-        // You can use { mode: "bigint" } if numbers are exceeding js number limitations
-        battleTime: bigint("battle_time", { mode: "number" }).notNull(),
-        channelRatings: jsonb("channel_ratings").$type<GuildChannelRatings>().notNull()
+        ratings: jsonb()
+            .$type<GuildRatings>()
+            .default({
+                normal: ["SAFE", "QUESTIONABLE"],
+                nsfw: ["SAFE", "QUESTIONABLE", "EXPLICIT"]
+            })
+            .notNull(),
+        viewJoinButton: boolean("view_join_button").default(true).notNull(),
+        battleTime: bigint("battle_time", { mode: "number" }).default(600_000_000).notNull(),
+        channelRatings: jsonb("channel_ratings")
+            .$type<GuildChannelRatings>()
+            .default({
+                safe: [],
+                questionable: [],
+                explicit: []
+            })
+            .notNull()
     },
     (table) => [
         index("idx_guild_id_b011ce").using("btree", table.id.asc().nullsLast().op("int8_ops"))
     ]
 );
 
-export const tortoiseMigrations = pgTable(
-    "tortoise_migrations",
-    {
-        id: serial().primaryKey().notNull(),
-        app: varchar({ length: 255 }).notNull(),
-        name: varchar({ length: 255 }).notNull(),
-        appliedAt: timestamp("applied_at", { withTimezone: true, mode: "string" }).notNull()
-    },
-    (table) => [unique("uid_tortoise_mi_app_3803a5").on(table.app, table.name)]
-);
-
 export const report = pgTable(
     "report",
     {
         id: bigserial({ mode: "bigint" }).primaryKey().notNull(),
-        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull(),
         eggId: integer("egg_id").notNull(),
         reporterId: bigint("reporter_id", { mode: "bigint" }).notNull(),
         logMessageId: bigint("log_message_id", { mode: "bigint" }),
@@ -281,7 +291,7 @@ export const userCollectedEggs = pgTable(
     (table) => [
         uniqueIndex("uidx_user_collec_user_id_29d788").using(
             "btree",
-            table.userId.asc().nullsLast().op("int4_ops"),
+            table.userId.asc().nullsLast().op("int8_ops"),
             table.eggId.asc().nullsLast().op("int4_ops")
         ),
         foreignKey({
