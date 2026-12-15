@@ -153,12 +153,15 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
 
 const inFlightEmbedPreviews = new Map<number, Promise<EggEmbedPreview | null>>();
 
-export async function ensureEggEmbedPreview(row: EggRow): Promise<EggRow> {
+export async function ensureEggEmbedPreview(
+    row: EggRow,
+    opts: { force?: boolean } = {}
+): Promise<EggRow> {
     if (row.attachPath || !row.attachLink || getContentType(row.attachLink) !== null) {
         return row;
     }
 
-    if (isEmbedPreviewFresh(row.embedPreview, row.attachLink)) {
+    if (!opts.force && isEmbedPreviewFresh(row.embedPreview, row.attachLink)) {
         return row;
     }
 
@@ -186,7 +189,9 @@ export async function ensureEggEmbedPreview(row: EggRow): Promise<EggRow> {
 export async function refreshEggEmbedPreviewById(id: number): Promise<SerializedEgg | null> {
     const row = await getEggRowById(id);
     if (!row) return null;
-    const enriched = await ensureEggEmbedPreview(row);
+    const enriched = await ensureEggEmbedPreview(row, {
+        force: Boolean(!row.embedPreview || row.embedPreview.failed)
+    });
     const [hydrated] = await hydrateEggs([enriched]);
     return hydrated ?? null;
 }

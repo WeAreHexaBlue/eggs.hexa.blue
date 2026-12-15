@@ -44,6 +44,7 @@ export interface EggEmbedPreview {
     direct_media_url?: string | null;
     fetched_at: string;
     failed?: boolean;
+    v?: number;
 }
 
 export const egg = pgTable(

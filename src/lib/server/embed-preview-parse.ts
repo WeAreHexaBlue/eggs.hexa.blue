@@ -3,6 +3,7 @@ import { escapeDiscordMarkdown } from "./discord-egg-blocks";
 
 export const SUPPORTED_FILETYPE_REGEX =
     /\.(gif|png|jpg|jpeg|webp|mp4|webm|mp3|ogg|wav|opus|m4a)(?:[?#].*)?$/i;
+const AUDIO_FILETYPE_REGEX = /\.(mp3|ogg|wav|opus|m4a)(?:[?#].*)?$/i;
 
 export interface HtmlMediaCandidates {
     video: string | null;
@@ -18,6 +19,7 @@ export interface HtmlEmbedMeta {
     authorName: string | null;
     thumbnailUrl: string | null;
     oEmbedUrl: string | null;
+    hasActivityPub: boolean;
 }
 
 export function unescapeHtmlEntities(value: string): string {
@@ -28,6 +30,8 @@ export function unescapeHtmlEntities(value: string): string {
         .replaceAll("&quot;", '"')
         .replaceAll("&#39;", "'")
         .replaceAll("&#x27;", "'")
+        .replaceAll("&apos;", "'")
+        .replaceAll("&nbsp;", " ")
         .replace(/&#(\d+);/g, (_, dec: string) => {
             const code = Number(dec);
             return Number.isFinite(code) && code > 0 && code <= 0x10ffff
@@ -56,6 +60,10 @@ export function sanitizeHttpUrl(
     if (!rawUrl) return null;
     const trimmed = unescapeHtmlEntities(rawUrl.trim());
     if (!trimmed) return null;
+
+    if (baseUrl && !/^(?:https?:\/\/|\/\/|\/|\.\.?\/)/i.test(trimmed)) {
+        return null;
+    }
 
     let parsed: URL;
     try {
@@ -168,6 +176,48 @@ function cleanTextField(value: string | null | undefined, maxLen: number): strin
     return `${collapsed.slice(0, maxLen - 1)}…`;
 }
 
+export function cleanAuthorField(value: string | null | undefined): string | null {
+    const cleaned = cleanTextField(value, 80);
+    if (!cleaned || cleaned === "@") return null;
+    return cleaned;
+}
+
+export function isExpiringMediaUrlExpired(
+    rawUrl: string | null | undefined,
+    nowMs = Date.now()
+): boolean {
+    if (!rawUrl) return false;
+    let parsed: URL;
+    try {
+        parsed = new URL(rawUrl);
+    } catch {
+        return false;
+    }
+
+    for (const [rawKey, rawVal] of parsed.searchParams.entries()) {
+        const key = rawKey.toLowerCase();
+        const val = rawVal.trim();
+        if (key === "expires" || key === "x-expires") {
+            if (/^\d+$/.test(val)) {
+                const num = Number(val);
+                if (Number.isFinite(num)) {
+                    const expiryMs = num >= 1e12 ? num : num * 1000;
+                    if (expiryMs <= nowMs + 60_000) return true;
+                }
+            }
+        } else if (key === "ex") {
+            if (/^[0-9a-f]{6,12}$/i.test(val)) {
+                const sec = parseInt(val, 16);
+                if (Number.isFinite(sec) && sec * 1000 <= nowMs + 60_000) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
 export function extractHtmlMediaAndMeta(
     html: string,
     baseUrl: string
@@ -187,27 +237,58 @@ export function extractHtmlMediaAndMeta(
         siteName: null,
         authorName: null,
         thumbnailUrl: null,
-        oEmbedUrl: null
+        oEmbedUrl: null,
+        hasActivityPub: false
     };
 
-    for (const tagMatch of html.matchAll(/<meta\b[^>]*>/gi)) {
+    let pendingOgVideo: string | null = null;
+    let pendingStreamVideo: string | null = null;
+
+    for (const tagMatch of html.matchAll(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
         const attrs = readTagAttributes(tagMatch[0]);
         const prop = (attrs.property || attrs.name || attrs.itemprop || "").toLowerCase();
         const content = attrs.content;
         if (!prop || !content) continue;
 
-        if (
-            prop === "og:video" ||
-            prop === "og:video:url" ||
-            prop === "og:video:secure_url" ||
-            prop === "twitter:player:stream"
-        ) {
+        if (prop === "og:video" || prop === "og:video:url" || prop === "og:video:secure_url") {
             const normalized = sanitizeHttpUrl(content, baseUrl);
             if (normalized) {
                 const mediaLink = normalizeTenorUrl(normalized);
-                if (SUPPORTED_FILETYPE_REGEX.test(mediaLink) && !candidates.video) {
-                    candidates.video = mediaLink;
+                if (
+                    SUPPORTED_FILETYPE_REGEX.test(mediaLink) &&
+                    !AUDIO_FILETYPE_REGEX.test(mediaLink)
+                ) {
+                    candidates.video = candidates.video ?? mediaLink;
                 }
+                pendingOgVideo = mediaLink;
+            }
+        } else if (prop === "og:video:type") {
+            if (pendingOgVideo) {
+                const mime = content.trim().toLowerCase();
+                if (mime.startsWith("video/mp4") || mime.startsWith("video/webm")) {
+                    candidates.video = candidates.video ?? pendingOgVideo;
+                }
+                pendingOgVideo = null;
+            }
+        } else if (prop === "twitter:player:stream") {
+            const normalized = sanitizeHttpUrl(content, baseUrl);
+            if (normalized) {
+                const mediaLink = normalizeTenorUrl(normalized);
+                if (
+                    SUPPORTED_FILETYPE_REGEX.test(mediaLink) &&
+                    !AUDIO_FILETYPE_REGEX.test(mediaLink)
+                ) {
+                    candidates.video = candidates.video ?? mediaLink;
+                }
+                pendingStreamVideo = mediaLink;
+            }
+        } else if (prop === "twitter:player:stream:content_type") {
+            if (pendingStreamVideo) {
+                const mime = content.trim().toLowerCase();
+                if (mime.startsWith("video/mp4") || mime.startsWith("video/webm")) {
+                    candidates.video = candidates.video ?? pendingStreamVideo;
+                }
+                pendingStreamVideo = null;
             }
         } else if (
             prop === "og:audio" ||
@@ -251,7 +332,7 @@ export function extractHtmlMediaAndMeta(
         } else if (prop === "og:site_name") {
             if (!meta.siteName) meta.siteName = cleanTextField(content, 60);
         } else if (prop === "author" || prop === "article:author" || prop === "twitter:creator") {
-            if (!meta.authorName) meta.authorName = cleanTextField(content, 80);
+            if (!meta.authorName) meta.authorName = cleanAuthorField(content);
         }
     }
 
@@ -262,15 +343,22 @@ export function extractHtmlMediaAndMeta(
         }
     }
 
-    for (const linkMatch of html.matchAll(/<link\b[^>]*>/gi)) {
+    for (const linkMatch of html.matchAll(/<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
         const attrs = readTagAttributes(linkMatch[0]);
         const rel = (attrs.rel || "").toLowerCase().split(/\s+/);
         const type = (attrs.type || "").toLowerCase();
-        if (rel.includes("alternate") && type.includes("application/json+oembed") && attrs.href) {
+        if (type.includes("application/activity+json")) {
+            meta.hasActivityPub = true;
+        }
+        if (
+            !meta.oEmbedUrl &&
+            rel.includes("alternate") &&
+            type.includes("application/json+oembed") &&
+            attrs.href
+        ) {
             const href = sanitizeHttpUrl(attrs.href, baseUrl);
             if (href) {
                 meta.oEmbedUrl = href;
-                break;
             }
         }
     }
@@ -284,11 +372,18 @@ export function parseOEmbedJson(data: unknown, originalUrl: string): Partial<Egg
 
     const str = (key: string) => (typeof record[key] === "string" ? (record[key] as string) : null);
 
+    const rawTitle = cleanTextField(str("title"), 200);
+    const title = rawTitle && !/^embed$/i.test(rawTitle) ? rawTitle : null;
+    const rawDesc = str("description");
+    const description = rawDesc
+        ? cleanTextField(unescapeHtmlEntities(rawDesc.replace(/<[^>]+>/g, " ")), 220)
+        : null;
+
     return {
-        title: cleanTextField(str("title"), 200),
-        description: cleanTextField(str("description"), 220),
+        title,
+        description,
         site_name: cleanTextField(str("provider_name"), 60),
-        author_name: cleanTextField(str("author_name"), 80),
+        author_name: cleanAuthorField(str("author_name")),
         thumbnail_url: sanitizeHttpUrl(str("thumbnail_url"), originalUrl, { disallowSvg: true })
     };
 }
@@ -299,11 +394,12 @@ export function sanitizeEmbedPreview(preview: EggEmbedPreview): EggEmbedPreview 
         title: cleanTextField(preview.title, 200),
         description: cleanTextField(preview.description, 220),
         site_name: cleanTextField(preview.site_name, 60),
-        author_name: cleanTextField(preview.author_name, 80),
+        author_name: cleanAuthorField(preview.author_name),
         thumbnail_url: sanitizeHttpUrl(preview.thumbnail_url, preview.url, { disallowSvg: true }),
         direct_media_url: sanitizeHttpUrl(preview.direct_media_url, preview.url),
         fetched_at: preview.fetched_at,
-        ...(preview.failed ? { failed: true } : {})
+        ...(preview.failed ? { failed: true } : {}),
+        ...(typeof preview.v === "number" ? { v: preview.v } : {})
     };
 }
 
@@ -334,19 +430,24 @@ export function buildEmbedPreviewDisplay(
     mediaUrl: string | null;
 } {
     const lines: string[] = [];
+    const rawTitle = preview?.title || hostLabelFromUrl(url) || url;
+    const author = cleanAuthorField(preview?.author_name);
+    const authorNeedle = author ? author.replace(/^@+/, "").toLowerCase() : "";
+    const includeAuthor = Boolean(
+        author && authorNeedle && !rawTitle.toLowerCase().includes(authorNeedle)
+    );
 
     const metaParts: string[] = [];
     if (preview?.site_name) {
         metaParts.push(`**${escapeDiscordMarkdown(preview.site_name)}**`);
     }
-    if (preview?.author_name) {
-        metaParts.push(escapeDiscordMarkdown(preview.author_name));
+    if (includeAuthor && author) {
+        metaParts.push(escapeDiscordMarkdown(author));
     }
     if (metaParts.length > 0) {
         lines.push(`-# ${metaParts.join(" · ")}`);
     }
 
-    const rawTitle = preview?.title || hostLabelFromUrl(url) || url;
     const label = escapeMarkdownLinkLabel(rawTitle);
     const safeLinkUrl = escapeMarkdownLinkUrl(url);
     lines.push(`**[${label}](${safeLinkUrl})**`);

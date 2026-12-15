@@ -46,6 +46,11 @@ import {
 } from "./media-files";
 
 export const MAX_HTML_RESOLVE_BYTES = 2 * 1024 * 1024;
+export const DISCORDBOT_USER_AGENT =
+    "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)";
+export const TELEGRAMBOT_USER_AGENT = "TelegramBot (like TwitterBot)";
+export const BROWSER_USER_AGENT =
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 export {
     getStreamInfo,
     MediaTooBigError,
@@ -262,6 +267,56 @@ export async function fetchUrlBytesCapped(
             };
         } catch (error) {
             if (error instanceof MediaTooBigError) throw error;
+            return null;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    return null;
+}
+
+export async function resolveRedirectUrl(
+    rawUrl: string,
+    timeoutMs = 5_000,
+    headers: Record<string, string> = {}
+): Promise<string | null> {
+    let currentUrl = rawUrl;
+    const deadline = Date.now() + timeoutMs;
+
+    for (let hop = 0; hop < 5; hop++) {
+        if (!(await isSafeExternalUrl(currentUrl))) {
+            return null;
+        }
+
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) return null;
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), remaining);
+
+        try {
+            const res = await fetch(currentUrl, {
+                method: "HEAD",
+                headers,
+                redirect: "manual",
+                signal: controller.signal
+            });
+            await res.body?.cancel();
+
+            if (res.status >= 300 && res.status < 400) {
+                if (hop === 4) return null;
+                const location = res.headers.get("location");
+                if (!location) return null;
+                currentUrl = new URL(location, currentUrl).toString();
+                continue;
+            }
+
+            if (res.status >= 200 && res.status < 400) {
+                return currentUrl;
+            }
+            return null;
+        } catch {
             return null;
         } finally {
             clearTimeout(timer);
@@ -644,31 +699,38 @@ export async function resolveMediaUrl(url: string): Promise<string | null> {
         return null;
     }
 
+    if (await isNativeEmbed(url)) {
+        return url;
+    }
+
     if (SUPPORTED_FILETYPE_REGEX.test(url)) {
         return normalizeTenorUrl(url);
     }
 
-    const native = await isNativeEmbed(url);
+    const accept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 
-    try {
-        const res = await fetchUrlBytesCapped(url, MAX_HTML_RESOLVE_BYTES, 20_000, {
-            "User-Agent": "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discord.com)",
-            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-        });
+    for (const ua of [DISCORDBOT_USER_AGENT, TELEGRAMBOT_USER_AGENT]) {
+        try {
+            const res = await fetchUrlBytesCapped(url, MAX_HTML_RESOLVE_BYTES, 20_000, {
+                "User-Agent": ua,
+                Accept: accept
+            });
 
-        if (!res || res.status !== 200) {
-            return native ? url : null;
+            if (!res || res.status !== 200) {
+                continue;
+            }
+
+            const { candidates } = extractHtmlMediaAndMeta(
+                res.bytes.toString("utf8"),
+                res.finalUrl
+            );
+            const found =
+                candidates.gif ?? candidates.video ?? candidates.audio ?? candidates.image;
+            if (found) return found;
+        } catch {
+            // Try next fallback User-Agent
         }
-
-        const { candidates } = extractHtmlMediaAndMeta(res.bytes.toString("utf8"), res.finalUrl);
-
-        if (native) {
-            // Never replace an iframe host link (YouTube, Spotify, etc.) with a static og:image
-            return candidates.gif ?? candidates.video ?? candidates.audio ?? url;
-        }
-
-        return candidates.gif ?? candidates.video ?? candidates.audio ?? candidates.image;
-    } catch {
-        return native ? url : null;
     }
+
+    return null;
 }
