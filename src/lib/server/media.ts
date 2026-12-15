@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { existsSync } from "node:fs";
@@ -10,44 +9,58 @@ import path from "node:path";
 import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
 import { embedhost } from "$lib/server/db/bot-schema";
+import {
+    extractHtmlMediaAndMeta,
+    normalizeTenorUrl,
+    SUPPORTED_FILETYPE_REGEX
+} from "$lib/server/embed-preview-parse";
 import { averageHashFromGray8x8 } from "$lib/server/pdq";
 import {
+    countMediaPackets,
+    getStreamInfo,
+    MediaTooBigError,
+    NATIVE_AUDIO_CODECS,
+    NATIVE_VIDEO_CODECS,
+    runMediaCommand,
+    SUPPORTED_MEDIA_EXTS,
+    supportedMediaExt,
+    UnsupportedMediaError,
+    UPLOAD_LIMIT,
+    wrapAudioBufferToMp4,
+    wrapAudioFileToMp4,
+    type MediaContentType,
+    type StreamInfo
+} from "./media-ffmpeg";
+import {
+    audioWrapperSourceFilename,
+    eggAudioLinkFilename,
     EXT_TO_MIME,
+    isAudioFilename,
+    isAudioUrl,
     mediaFilenameFromPath,
     mimeForFilename,
+    parseEggAudioLinkId,
     readMediaFile as readMediaFileInDir,
     resolveExistingMediaPath as resolveExistingMediaPathInDir,
     resolveSafeMediaFileInDir
 } from "./media-files";
 
-export const UPLOAD_LIMIT = 20 * 1024 * 1024;
 export const MAX_HTML_RESOLVE_BYTES = 2 * 1024 * 1024;
-
-export const SUPPORTED_FILETYPE_REGEX =
-    /\.(gif|png|jpg|jpeg|webp|mp4|webm|mp3|ogg|wav|opus|m4a)(?:[?#].*)?$/i;
-
-export const NATIVE_VIDEO_CODECS = new Set(["h264", "vp8", "vp9", "av1"]);
-export const NATIVE_AUDIO_CODECS = new Set(["aac", "mp3", "opus", "vorbis"]);
-export const SUPPORTED_MEDIA_EXTS: Record<string, Set<string>> = {
-    video: new Set(["mp4", "webm"]),
-    audio: new Set(["mp3", "ogg", "m4a", "wav", "opus"])
+export {
+    getStreamInfo,
+    MediaTooBigError,
+    NATIVE_AUDIO_CODECS,
+    NATIVE_VIDEO_CODECS,
+    SUPPORTED_FILETYPE_REGEX,
+    SUPPORTED_MEDIA_EXTS,
+    supportedMediaExt,
+    UnsupportedMediaError,
+    UPLOAD_LIMIT,
+    wrapAudioBufferToMp4,
+    wrapAudioFileToMp4,
+    type MediaContentType,
+    type StreamInfo
 };
-
-export type MediaContentType = "image" | "video" | "audio";
-
-export class UnsupportedMediaError extends Error {
-    constructor(message = "Unsupported media format.") {
-        super(message);
-        this.name = "UnsupportedMediaError";
-    }
-}
-
-export class MediaTooBigError extends Error {
-    constructor(message = "Media exceeds 20 MB limit.") {
-        super(message);
-        this.name = "MediaTooBigError";
-    }
-}
 
 const MIME_TO_EXT: Record<string, string> = {
     "image/webp": ".webp",
@@ -275,115 +288,6 @@ export async function downloadUrlToBuffer(
     return { bytes: result.bytes, filename, mimeType: result.contentType };
 }
 
-function runCommand(
-    cmd: string,
-    args: string[],
-    timeoutMs = 60_000
-): Promise<{ code: number; stdout: Buffer; stderr: Buffer }> {
-    return new Promise((resolve, reject) => {
-        const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
-        const stdoutChunks: Buffer[] = [];
-        const stderrChunks: Buffer[] = [];
-
-        const timer = setTimeout(() => {
-            child.kill("SIGKILL");
-            reject(new Error(`${cmd} timed out after ${timeoutMs}ms.`));
-        }, timeoutMs);
-
-        child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
-        child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
-        child.on("error", (err) => {
-            clearTimeout(timer);
-            reject(err);
-        });
-        child.on("close", (code) => {
-            clearTimeout(timer);
-            resolve({
-                code: code ?? -1,
-                stdout: Buffer.concat(stdoutChunks),
-                stderr: Buffer.concat(stderrChunks)
-            });
-        });
-    });
-}
-
-export interface StreamInfo {
-    codec_type?: string;
-    codec_name?: string;
-    disposition?: { attached_pic?: number };
-}
-
-export async function getStreamInfo(filebytes: Buffer): Promise<StreamInfo[]> {
-    const tmpPath = path.join(tmpdir(), `seggs-probe-${randomUUID()}.tmp`);
-
-    try {
-        await writeFile(tmpPath, filebytes);
-        const { code, stdout } = await runCommand("ffprobe", [
-            "-v",
-            "error",
-            "-show_entries",
-            "stream=codec_type,codec_name,disposition",
-            "-of",
-            "json",
-            tmpPath
-        ]);
-
-        if (code !== 0) return [];
-        const data = JSON.parse(stdout.toString("utf8")) as { streams?: StreamInfo[] };
-        return Array.isArray(data.streams) ? data.streams : [];
-    } catch {
-        return [];
-    } finally {
-        await unlink(tmpPath).catch(() => {});
-    }
-}
-
-export function supportedMediaExt(
-    filename: string,
-    contentType: MediaContentType,
-    streams: StreamInfo[]
-): string | null {
-    const match = /\.([a-zA-Z0-9]+)$/.exec(filename);
-    if (!match) return null;
-
-    const ext = match[1].toLowerCase();
-    if (!SUPPORTED_MEDIA_EXTS[contentType]?.has(ext)) return null;
-
-    for (const stream of streams) {
-        const codec = stream.codec_name ?? "";
-        if (stream.codec_type === "video") {
-            if (contentType === "audio" && stream.disposition?.attached_pic) continue;
-            if (!NATIVE_VIDEO_CODECS.has(codec)) return null;
-        } else if (stream.codec_type === "audio") {
-            if (!NATIVE_AUDIO_CODECS.has(codec) && !codec.startsWith("pcm")) return null;
-        }
-    }
-
-    return ext;
-}
-
-async function countMediaPackets(tmpPath: string): Promise<number> {
-    try {
-        const { code, stdout } = await runCommand("ffprobe", [
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-count_packets",
-            "-show_entries",
-            "stream=nb_read_packets",
-            "-of",
-            "csv=p=0",
-            tmpPath
-        ]);
-        if (code !== 0) return 1;
-        const count = Number(stdout.toString("utf8").trim());
-        return Number.isFinite(count) && count > 0 ? count : 1;
-    } catch {
-        return 1;
-    }
-}
-
 export function mediaDirectory(): string {
     const dir = env.MEDIA_PATH?.trim();
     if (!dir) {
@@ -412,7 +316,7 @@ export async function processAttachment(
         try {
             await writeFile(tmpPath, attachBytes);
 
-            const hashRes = await runCommand("ffmpeg", [
+            const hashRes = await runMediaCommand("ffmpeg", [
                 "-v",
                 "error",
                 "-i",
@@ -475,7 +379,7 @@ export async function processAttachment(
                           outPath
                       ];
 
-            const encRes = await runCommand("ffmpeg", webpArgs);
+            const encRes = await runMediaCommand("ffmpeg", webpArgs);
             if (encRes.code !== 0 || !existsSync(outPath)) {
                 await rm(outPath, { force: true });
                 return null;
@@ -499,8 +403,16 @@ export async function processAttachment(
         throw new UnsupportedMediaError();
     }
 
-    const outPath = path.join(mediaDir, `${fileId}.${ext}`);
     const attachHash = createHash("sha256").update(attachBytes).digest("hex");
+
+    if (contentType === "audio") {
+        const outPath = path.join(mediaDir, `${fileId}.mp4`);
+        const wrapped = await wrapAudioBufferToMp4(attachBytes, filename, outPath, streams);
+        if (!wrapped) return null;
+        return { attachPath: outPath, attachHash };
+    }
+
+    const outPath = path.join(mediaDir, `${fileId}.${ext}`);
     await writeFile(outPath, attachBytes);
 
     return { attachPath: outPath, attachHash };
@@ -511,10 +423,147 @@ export function optionalMediaDirectory(): string | null {
     return dir || null;
 }
 
+const inFlightAudioWraps = new Map<string, Promise<string | null>>();
+
+function runDeduplicatedAudioWrap(
+    targetPath: string,
+    producer: () => Promise<string | null>
+): Promise<string | null> {
+    if (existsSync(targetPath)) return Promise.resolve(targetPath);
+
+    const existing = inFlightAudioWraps.get(targetPath);
+    if (existing) return existing;
+
+    const task = producer()
+        .catch(() => null)
+        .finally(() => {
+            inFlightAudioWraps.delete(targetPath);
+        });
+    inFlightAudioWraps.set(targetPath, task);
+    return task;
+}
+
+export async function ensurePlayableAudioFile(
+    filename: string,
+    lookupEggAttachLink?: (eggId: number) => Promise<string | null>
+): Promise<string | null> {
+    const mediaDir = optionalMediaDirectory();
+    if (!mediaDir) return null;
+
+    const target = resolveSafeMediaFileInDir(filename, mediaDir);
+    if (!target) return null;
+    if (existsSync(target)) return target;
+
+    const sourceName = audioWrapperSourceFilename(filename);
+    if (sourceName) {
+        const sourcePath = resolveExistingMediaPath(sourceName, mediaDir);
+        if (!sourcePath) return null;
+
+        return runDeduplicatedAudioWrap(target, async () => {
+            const ok = await wrapAudioFileToMp4(sourcePath, target);
+            return ok && existsSync(target) ? target : null;
+        });
+    }
+
+    const eggId = parseEggAudioLinkId(filename);
+    if (eggId !== null && lookupEggAttachLink) {
+        return runDeduplicatedAudioWrap(target, async () => {
+            const link = await lookupEggAttachLink(eggId);
+            if (!link || !isAudioUrl(link)) return null;
+
+            const downloaded = await downloadUrlToBuffer(link, UPLOAD_LIMIT);
+            if (!downloaded) return null;
+
+            const streams = await getStreamInfo(downloaded.bytes);
+            if (streams.length === 0) return null;
+
+            const ok = await wrapAudioBufferToMp4(
+                downloaded.bytes,
+                downloaded.filename,
+                target,
+                streams
+            );
+            return ok && existsSync(target) ? target : null;
+        });
+    }
+
+    return null;
+}
+
+export async function readPlayableMediaForEgg(egg: {
+    id: number;
+    attachPath: string | null;
+    attachLink: string | null;
+}): Promise<{ bytes: Buffer; filename: string } | null> {
+    if (egg.attachPath) {
+        const base = mediaFilenameFromPath(egg.attachPath);
+        if (!base) return null;
+
+        if (isAudioFilename(base)) {
+            const mediaDir = optionalMediaDirectory();
+            const sourcePath = resolveExistingMediaPath(egg.attachPath, mediaDir);
+            if (!mediaDir || !sourcePath) return null;
+
+            const wrappedName = `${base}.mp4`;
+            const target = resolveSafeMediaFileInDir(wrappedName, mediaDir);
+            if (!target) return null;
+
+            const wrappedPath = await runDeduplicatedAudioWrap(target, async () => {
+                const ok = await wrapAudioFileToMp4(sourcePath, target);
+                return ok && existsSync(target) ? target : null;
+            });
+            if (!wrappedPath) return null;
+
+            const bytes = await readMediaFile(wrappedPath, mediaDir);
+            return bytes ? { bytes, filename: wrappedName } : null;
+        }
+
+        const kind = getContentType(base);
+        if (kind === "image" || kind === "video") {
+            const bytes = await readMediaFile(egg.attachPath);
+            return bytes ? { bytes, filename: base } : null;
+        }
+
+        return null;
+    }
+
+    if (egg.attachLink && isAudioUrl(egg.attachLink)) {
+        const wrappedName = eggAudioLinkFilename(egg.id);
+        const wrappedPath = await ensurePlayableAudioFile(wrappedName, async () => egg.attachLink);
+        if (!wrappedPath) return null;
+
+        const bytes = await readMediaFile(wrappedPath);
+        return bytes ? { bytes, filename: wrappedName } : null;
+    }
+
+    return null;
+}
+
 export function safeRemoveMedia(attachPath: string | null | undefined): void {
     if (!attachPath) return;
     const target = resolveExistingMediaPath(attachPath) ?? attachPath;
     rm(target, { force: true }).catch(() => {});
+
+    const base = mediaFilenameFromPath(attachPath);
+    if (base && isAudioFilename(base)) {
+        rm(`${target}.mp4`, { force: true }).catch(() => {});
+        const mediaDir = optionalMediaDirectory();
+        if (mediaDir) {
+            const sidecar = resolveSafeMediaFileInDir(`${base}.mp4`, mediaDir);
+            if (sidecar && sidecar !== `${target}.mp4`) {
+                rm(sidecar, { force: true }).catch(() => {});
+            }
+        }
+    }
+}
+
+export function removeCachedEggAudioLink(eggId: number): void {
+    const mediaDir = optionalMediaDirectory();
+    if (!mediaDir) return;
+    const target = resolveSafeMediaFileInDir(eggAudioLinkFilename(eggId), mediaDir);
+    if (target) {
+        rm(target, { force: true }).catch(() => {});
+    }
 }
 
 export function resolveSafeMediaFile(filename: string): string | null {
@@ -590,34 +639,16 @@ export async function isNativeEmbed(url: string): Promise<boolean> {
     return hosts.some((host) => netloc === host || netloc.endsWith(`.${host}`));
 }
 
-function normalizeTenorUrl(url: string): string {
-    if (!url.toLowerCase().includes("tenor.com")) return url;
-    const match = /tenor\.com\/(?:m\/)?([a-zA-Z0-9_-]+)\//.exec(url);
-    return match ? `https://c.tenor.com/${match[1]}/tenor.gif` : url;
-}
-
-function unescapeHtmlEntities(value: string): string {
-    return value
-        .replaceAll("&amp;", "&")
-        .replaceAll("&lt;", "<")
-        .replaceAll("&gt;", ">")
-        .replaceAll("&quot;", '"')
-        .replaceAll("&#39;", "'")
-        .replaceAll("&#x27;", "'");
-}
-
 export async function resolveMediaUrl(url: string): Promise<string | null> {
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
         return null;
     }
 
-    if (await isNativeEmbed(url)) {
-        return url;
-    }
-
     if (SUPPORTED_FILETYPE_REGEX.test(url)) {
         return normalizeTenorUrl(url);
     }
+
+    const native = await isNativeEmbed(url);
 
     try {
         const res = await fetchUrlBytesCapped(url, MAX_HTML_RESOLVE_BYTES, 20_000, {
@@ -625,57 +656,19 @@ export async function resolveMediaUrl(url: string): Promise<string | null> {
             Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
         });
 
-        if (!res || res.status !== 200) return null;
+        if (!res || res.status !== 200) {
+            return native ? url : null;
+        }
 
-        const htmlText = res.bytes.toString("utf8");
-        const candidates: {
-            video: string | null;
-            audio: string | null;
-            image: string | null;
-            gif: string | null;
-        } = { video: null, audio: null, image: null, gif: null };
+        const { candidates } = extractHtmlMediaAndMeta(res.bytes.toString("utf8"), res.finalUrl);
 
-        for (const tagMatch of htmlText.matchAll(/<meta[^>]+>/gi)) {
-            const tag = tagMatch[0];
-            const propMatch = /(?:property|name|itemprop)=['"]([^'"]+)['"]/i.exec(tag);
-            const contMatch = /content=['"]([^'"]+)['"]/i.exec(tag);
-
-            if (!propMatch || !contMatch) continue;
-
-            const prop = propMatch[1].toLowerCase();
-            const mediaLink = normalizeTenorUrl(unescapeHtmlEntities(contMatch[1].trim()));
-
-            if (!SUPPORTED_FILETYPE_REGEX.test(mediaLink)) continue;
-
-            if (
-                prop === "og:video" ||
-                prop === "og:video:url" ||
-                prop === "og:video:secure_url" ||
-                prop === "twitter:player:stream"
-            ) {
-                if (!candidates.video) candidates.video = mediaLink;
-            } else if (
-                prop === "og:audio" ||
-                prop === "og:audio:url" ||
-                prop === "og:audio:secure_url"
-            ) {
-                if (!candidates.audio) candidates.audio = mediaLink;
-            } else if (
-                prop === "og:image" ||
-                prop === "og:image:url" ||
-                prop === "og:image:secure_url" ||
-                prop === "twitter:image" ||
-                prop === "twitter:image:src"
-            ) {
-                if (!candidates.image) candidates.image = mediaLink;
-                if (!candidates.gif && /\.gif(?:[?#].*)?$/i.test(mediaLink)) {
-                    candidates.gif = mediaLink;
-                }
-            }
+        if (native) {
+            // Never replace an iframe host link (YouTube, Spotify, etc.) with a static og:image
+            return candidates.gif ?? candidates.video ?? candidates.audio ?? url;
         }
 
         return candidates.gif ?? candidates.video ?? candidates.audio ?? candidates.image;
     } catch {
-        return null;
+        return native ? url : null;
     }
 }

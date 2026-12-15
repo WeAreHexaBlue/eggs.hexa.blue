@@ -15,6 +15,13 @@
       "when": 1797321242981,
       "tag": "0001_feat_media_credit",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797368123192,
+      "tag": "0002_feat_embed_preview",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 
 import { buildEggDataAndStatsBlocks, type EggCardLabels } from "./discord-egg-blocks";
 import { buildDiscordMessageFormData } from "./discord-multipart";
+import { buildEmbedPreviewDisplay } from "./embed-preview-parse";
 
 const BASE_LABELS: EggCardLabels = {
     dataHeading: "Egg Data",
@@ -122,5 +125,31 @@ describe("discord egg data and stats blocks", () => {
                 "**Media Credit**: Source link"
             ].join("\n")
         );
+    });
+
+    it("renders rich embed preview display and omits Show Extra Attachment from discord.ts", async () => {
+        const preview = buildEmbedPreviewDisplay(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            {
+                url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                title: "Rick Roll [4K]",
+                site_name: "YouTube",
+                author_name: "Rick Astley",
+                thumbnail_url: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+                fetched_at: "2026-12-15T00:00:00.000Z"
+            },
+            "Open"
+        );
+
+        assert.equal(
+            preview.text,
+            "-# **YouTube** · Rick Astley\n**[Rick Roll \\[4K\\]](https://www.youtube.com/watch?v=dQw4w9WgXcQ)**"
+        );
+        assert.equal(preview.buttonUrl, "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        assert.equal(preview.mediaUrl, "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
+
+        const discordSource = await readFile(path.join(import.meta.dirname, "discord.ts"), "utf8");
+        assert.doesNotMatch(discordSource, /seggs:egg:extra:/);
+        assert.doesNotMatch(discordSource, /Show Extra Attachment/);
     });
 });

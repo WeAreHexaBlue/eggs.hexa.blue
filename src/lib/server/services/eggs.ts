@@ -7,25 +7,27 @@ import {
     guild,
     guildFilteredEggs,
     userCollectedEggs,
+    type EggEmbedPreview,
     type Rating
 } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
 import { postGuildModLog } from "$lib/server/discord";
 import { normalizeMediaCredit, truncateEggText } from "$lib/server/egg-fields";
+import { fetchEmbedPreview, isEmbedPreviewFresh } from "$lib/server/embed-preview";
 import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
 import { getBotLanguages, langBase } from "$lib/server/languages";
 import {
     downloadUrlToBuffer,
     getContentType,
-    isNativeEmbed,
-    mediaFilenameFromPath,
     MediaTooBigError,
     processAttachment,
+    removeCachedEggAudioLink,
     resolveMediaUrl,
     safeRemoveMedia,
     UnsupportedMediaError,
     UPLOAD_LIMIT
 } from "$lib/server/media";
+import { playableMediaFilename } from "$lib/server/media-files";
 import { csamScanNeeded, scheduleCsamScan } from "$lib/server/scan";
 import {
     accentRegexPattern,
@@ -60,6 +62,7 @@ export interface SerializedEgg {
     attach_hash: string | null;
     attach_link: string | null;
     media_credit: string | null;
+    embed_preview: EggEmbedPreview | null;
     lang: string;
     rating: Rating;
     secret: boolean;
@@ -115,7 +118,7 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
 
     return rows.map((row) => {
         const origin = row.originId !== null ? originMap.get(row.originId) : undefined;
-        const filename = mediaFilenameFromPath(row.attachPath);
+        const filename = playableMediaFilename(row.attachPath, row.attachLink, row.id);
         const battleStats = battleStatsMap.get(row.id);
 
         return {
@@ -127,6 +130,7 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
             attach_hash: row.attachHash,
             attach_link: row.attachLink,
             media_credit: row.mediaCredit,
+            embed_preview: row.embedPreview ?? null,
             lang: row.lang,
             rating: row.rating,
             secret: row.secret,
@@ -147,6 +151,46 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
     });
 }
 
+const inFlightEmbedPreviews = new Map<number, Promise<EggEmbedPreview | null>>();
+
+export async function ensureEggEmbedPreview(row: EggRow): Promise<EggRow> {
+    if (row.attachPath || !row.attachLink || getContentType(row.attachLink) !== null) {
+        return row;
+    }
+
+    if (isEmbedPreviewFresh(row.embedPreview, row.attachLink)) {
+        return row;
+    }
+
+    let task = inFlightEmbedPreviews.get(row.id);
+    if (!task) {
+        const targetUrl = row.attachLink;
+        task = (async () => {
+            try {
+                const preview = await fetchEmbedPreview(targetUrl);
+                await db.update(egg).set({ embedPreview: preview }).where(eq(egg.id, row.id));
+                return preview;
+            } catch {
+                return null;
+            } finally {
+                inFlightEmbedPreviews.delete(row.id);
+            }
+        })();
+        inFlightEmbedPreviews.set(row.id, task);
+    }
+
+    const preview = await task;
+    return preview ? { ...row, embedPreview: preview } : row;
+}
+
+export async function refreshEggEmbedPreviewById(id: number): Promise<SerializedEgg | null> {
+    const row = await getEggRowById(id);
+    if (!row) return null;
+    const enriched = await ensureEggEmbedPreview(row);
+    const [hydrated] = await hydrateEggs([enriched]);
+    return hydrated ?? null;
+}
+
 export async function getEggRowById(id: number): Promise<EggRow | null> {
     const [row] = await db.select().from(egg).where(eq(egg.id, id)).limit(1);
     return row ?? null;
@@ -155,7 +199,8 @@ export async function getEggRowById(id: number): Promise<EggRow | null> {
 export async function getHydratedEggById(id: number): Promise<SerializedEgg | null> {
     const row = await getEggRowById(id);
     if (!row) return null;
-    const [hydrated] = await hydrateEggs([row]);
+    const enriched = await ensureEggEmbedPreview(row);
+    const [hydrated] = await hydrateEggs([enriched]);
     return hydrated ?? null;
 }
 
@@ -221,7 +266,8 @@ export async function getEggForSend(
         }
     }
 
-    const [hydrated] = await hydrateEggs([row]);
+    const enriched = await ensureEggEmbedPreview(row);
+    const [hydrated] = await hydrateEggs([enriched]);
     return hydrated;
 }
 
@@ -313,7 +359,8 @@ export async function pickRandomEgg(
         collected = inserted.length > 0;
     }
 
-    const [hydrated] = await hydrateEggs([picked]);
+    const enriched = await ensureEggEmbedPreview(picked);
+    const [hydrated] = await hydrateEggs([enriched]);
     return { egg: hydrated, collected };
 }
 
@@ -353,7 +400,8 @@ export async function getLatestEgg(opts: {
         .limit(1);
 
     if (!latest) return null;
-    const [hydrated] = await hydrateEggs([latest]);
+    const enriched = await ensureEggEmbedPreview(latest);
+    const [hydrated] = await hydrateEggs([enriched]);
     return hydrated;
 }
 
@@ -683,6 +731,7 @@ async function prepareEggMedia(opts: {
     attachPath: string | null;
     attachHash: string | null;
     attachLink: string | null;
+    embedPreview: EggEmbedPreview | null;
     scanBytes: Buffer | null;
     scanFilename: string | null;
     needsScan: boolean;
@@ -694,6 +743,7 @@ async function prepareEggMedia(opts: {
     let attachPath: string | null = null;
     let attachHash: string | null = null;
     let attachLink: string | null = null;
+    let embedPreview: EggEmbedPreview | null = null;
     let scanBytes: Buffer | null = null;
     let scanFilename: string | null = null;
 
@@ -736,7 +786,44 @@ async function prepareEggMedia(opts: {
             throw new ApiError(400, "invalid_url", "URL does not resolve to supported media.");
         }
 
-        if (!(await isNativeEmbed(attachLink))) {
+        const linkKind = getContentType(attachLink);
+        if (linkKind === "audio") {
+            let downloaded: { bytes: Buffer; filename: string; mimeType: string | null } | null;
+            try {
+                downloaded = await downloadUrlToBuffer(attachLink, UPLOAD_LIMIT);
+            } catch (err) {
+                if (err instanceof MediaTooBigError) {
+                    throw new ApiError(400, "too_big", "Attachment exceeds 20 MB limit.");
+                }
+                throw new ApiError(400, "could_not_scan", "Could not download URL media.");
+            }
+            if (!downloaded) {
+                throw new ApiError(400, "could_not_scan", "Could not download URL media.");
+            }
+
+            try {
+                const processed = await processAttachment(
+                    downloaded.bytes,
+                    downloaded.filename,
+                    downloaded.mimeType ?? "audio/mpeg"
+                );
+                if (!processed) {
+                    throw new ApiError(400, "convert_failed", "Failed to convert attachment.");
+                }
+                attachPath = processed.attachPath;
+                attachHash = processed.attachHash;
+                attachLink = null;
+            } catch (err) {
+                if (err instanceof ApiError) throw err;
+                if (err instanceof MediaTooBigError) {
+                    throw new ApiError(400, "too_big", "Attachment exceeds 20 MB limit.");
+                }
+                if (err instanceof UnsupportedMediaError) {
+                    throw new ApiError(400, "supported_only", "Unsupported media format.");
+                }
+                throw new ApiError(400, "convert_failed", "Failed to convert attachment.");
+            }
+        } else if (linkKind === "image" || linkKind === "video") {
             let downloaded: { bytes: Buffer; filename: string; mimeType: string | null } | null;
             try {
                 downloaded = await downloadUrlToBuffer(attachLink, UPLOAD_LIMIT);
@@ -754,11 +841,13 @@ async function prepareEggMedia(opts: {
             }
             scanBytes = downloaded.bytes;
             scanFilename = downloaded.filename;
+        } else {
+            embedPreview = await fetchEmbedPreview(attachLink).catch(() => null);
         }
     }
 
     const needsScan = Boolean(scanBytes && scanFilename && csamScanNeeded(scanFilename));
-    return { attachPath, attachHash, attachLink, scanBytes, scanFilename, needsScan };
+    return { attachPath, attachHash, attachLink, embedPreview, scanBytes, scanFilename, needsScan };
 }
 
 async function findDuplicateEgg(opts: {
@@ -865,6 +954,7 @@ export async function createEgg(input: CreateEggInput): Promise<{
                 attachHash: media.attachHash,
                 attachLink: media.attachLink,
                 mediaCredit: cleanMediaCredit,
+                embedPreview: media.embedPreview,
                 lang: finalLang,
                 rating,
                 secret: Boolean(input.secret),
@@ -901,6 +991,7 @@ export async function createEgg(input: CreateEggInput): Promise<{
                     attachPath: serialized.attach_path,
                     attachLink: serialized.attach_link,
                     mediaCredit: serialized.media_credit,
+                    embedPreview: serialized.embed_preview,
                     rating: serialized.rating,
                     secret: serialized.secret,
                     creatorId: created.creatorId,
@@ -1009,6 +1100,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
     const nextAttachPath = media ? media.attachPath : existing.attachPath;
     const nextAttachHash = media ? media.attachHash : existing.attachHash;
     const nextAttachLink = media ? media.attachLink : existing.attachLink;
+    const nextEmbedPreview = media ? media.embedPreview : existing.embedPreview;
 
     if (nextText === null && !nextAttachPath && !nextAttachLink) {
         if (media) safeRemoveMedia(media.attachPath);
@@ -1041,6 +1133,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                 attachHash: nextAttachHash,
                 attachLink: nextAttachLink,
                 mediaCredit: nextMediaCredit,
+                embedPreview: nextEmbedPreview,
                 pendingScan: media ? media.needsScan : existing.pendingScan,
                 rating: input.rating ?? existing.rating,
                 secret:
@@ -1057,8 +1150,12 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
         if (media && oldAttachPath && oldAttachPath !== nextAttachPath) {
             safeRemoveMedia(oldAttachPath);
         }
+        if (media) {
+            removeCachedEggAudioLink(id);
+        }
 
-        const [serialized] = await hydrateEggs([updated]);
+        const enriched = await ensureEggEmbedPreview(updated);
+        const [serialized] = await hydrateEggs([enriched]);
 
         const logGuildId = input.guildId ?? updated.originId;
         const logGuildRow =
@@ -1085,6 +1182,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                     attachPath: serialized.attach_path,
                     attachLink: serialized.attach_link,
                     mediaCredit: serialized.media_credit,
+                    embedPreview: serialized.embed_preview,
                     rating: serialized.rating,
                     secret: serialized.secret,
                     creatorId: updated.creatorId,
@@ -1114,6 +1212,7 @@ export async function deleteEggById(id: number): Promise<boolean> {
 
     await db.delete(egg).where(eq(egg.id, id));
     safeRemoveMedia(existing.attachPath);
+    removeCachedEggAudioLink(id);
     return true;
 }
 
