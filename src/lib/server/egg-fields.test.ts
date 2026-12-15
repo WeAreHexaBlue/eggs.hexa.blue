@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
     EGG_TEXT_MAX_LENGTH,
     MEDIA_CREDIT_MAX_LENGTH,
+    mergeEggBattleStatRows,
     normalizeMediaCredit,
     truncateEggText
 } from "./egg-fields";
@@ -37,5 +38,23 @@ describe("egg-fields", () => {
         const normalized = normalizeMediaCredit(over);
         assert.equal(normalized, `${"c".repeat(MEDIA_CREDIT_MAX_LENGTH - 1)}…`);
         assert.equal(normalized?.length, MEDIA_CREDIT_MAX_LENGTH);
+    });
+
+    it("merges battle W/L/T stat rows across side A and side B", () => {
+        const merged = mergeEggBattleStatRows(
+            [
+                { eggId: 10, wins: 2, losses: "1", ties: 0 },
+                { eggId: null, wins: 5, losses: 5, ties: 5 }
+            ],
+            [
+                { eggId: 10, wins: "1", losses: 3, ties: "2" },
+                { eggId: 20, wins: 0, losses: 1, ties: 4 }
+            ]
+        );
+
+        assert.equal(merged.size, 2);
+        assert.deepEqual(merged.get(10), { wins: 3, losses: 4, ties: 2 });
+        assert.deepEqual(merged.get(20), { wins: 0, losses: 1, ties: 4 });
+        assert.equal(merged.get(999), undefined);
     });
 });

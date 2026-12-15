@@ -1,6 +1,7 @@
 import { env } from "$env/dynamic/private";
 import type { Rating } from "$lib/server/db/bot-schema";
 import { BRAND, formatTemplate, getAllBotLocaleData, pickLocale } from "$lib/server/languages";
+import { buildEggDataAndStatsBlocks, escapeDiscordMarkdown } from "./discord-egg-blocks";
 import { buildDiscordMessageFormData } from "./discord-multipart";
 import { getContentType, mediaFilenameFromPath, readMediaFile } from "$lib/server/media";
 
@@ -44,6 +45,8 @@ export interface LogEggPayload {
     originDescription: string | null;
     collectionsCount: number;
     battleWinsCount: number;
+    battleLossesCount: number;
+    battleTiesCount: number;
 }
 
 const userCache = new Map<string, { value: DiscordUserInfo | null; at: number }>();
@@ -52,10 +55,6 @@ const memberRolesCache = new Map<string, { value: string[] | null; at: number }>
 
 function botHeaders(extra: Record<string, string> = {}): Record<string, string> {
     return { Authorization: `Bot ${env.DISCORD_TOKEN ?? ""}`, ...extra };
-}
-
-function escapeMarkdown(text: string): string {
-    return text.replace(/([\\_*~|`>#[\]()])/g, "\\$1");
 }
 
 function formatUserDisplay(
@@ -67,11 +66,11 @@ function formatUserDisplay(
     }
 
     const display = user.global_name || user.username;
-    const base = `**${escapeMarkdown(display)}**`;
+    const base = `**${escapeDiscordMarkdown(display)}**`;
     const parts: string[] = [];
 
     if (opts.includeUsername && user.username) {
-        parts.push(escapeMarkdown(user.username));
+        parts.push(escapeDiscordMarkdown(user.username));
     }
     if (opts.includeId) {
         parts.push(user.id);
@@ -301,7 +300,6 @@ async function buildEggContainerPayload(
     const creator = egg.creatorId ? await fetchDiscordUser(egg.creatorId) : null;
     const origin = egg.originId ? await fetchDiscordGuild(egg.originId) : null;
 
-    const creatorHeading = getNestedString(lines, ["eggs", "send", "creator"], "Created by");
     const creatorValue = creator
         ? formatUserDisplay(creator, {
               includeUsername: egg.creatorPublic || includeCreatorId,
@@ -313,64 +311,51 @@ async function buildEggContainerPayload(
               { user_id: egg.creatorId?.toString() ?? "" }
           );
 
-    const originHeading = getNestedString(lines, ["eggs", "send", "origin"], "In server");
-    let originValue: string;
-    if (!origin) {
-        originValue = formatTemplate(
-            getNestedString(lines, ["eggs", "send", "unknown_origin"], "Unknown Server {guild_id}"),
-            { guild_id: egg.originId?.toString() ?? "" }
-        );
-    } else {
-        const originNameLabel = getNestedString(lines, ["eggs", "send", "origin_name"], "Name");
-        const parts = [`**${originNameLabel}**: ${escapeMarkdown(origin.name)}`];
-        if (egg.originDescription) {
-            const originDescLabel = getNestedString(
-                lines,
-                ["eggs", "send", "origin_desc"],
-                "Description"
-            );
-            parts.push(`**${originDescLabel}**: ${egg.originDescription}`);
+    const unknownOrigin = formatTemplate(
+        getNestedString(lines, ["eggs", "send", "unknown_origin"], "Unknown Server {guild_id}"),
+        { guild_id: egg.originId?.toString() ?? "" }
+    );
+    const battlesRecord = formatTemplate(
+        getNestedString(
+            lines,
+            ["eggs", "send", "battles_record"],
+            "{wins} W, {losses} L, {ties} T"
+        ),
+        {
+            wins: egg.battleWinsCount,
+            losses: egg.battleLossesCount,
+            ties: egg.battleTiesCount
         }
-        originValue = parts.join("\n");
-    }
-
-    const collHeading = getNestedString(
-        lines,
-        ["eggs", "send", "collection_status"],
-        "Collection Status"
-    );
-    const collValue = formatTemplate(
-        getNestedString(
-            lines,
-            ["eggs", "send", "collections"],
-            "**Egg #{egg_id}** was collected **{count} times**."
-        ),
-        { egg_id: egg.id, count: egg.collectionsCount }
-    );
-    const winHeading = getNestedString(lines, ["eggs", "send", "battle_wins"], "Battle Wins");
-    const winValue = formatTemplate(
-        getNestedString(
-            lines,
-            ["eggs", "send", "wins"],
-            "**Egg #{egg_id}** has won **{count} battles**."
-        ),
-        { egg_id: egg.id, count: egg.battleWinsCount }
     );
 
-    const fields = [`### ${creatorHeading}\n${creatorValue}`];
-    if (egg.mediaCredit) {
-        const creditHeading = getNestedString(
-            lines,
-            ["eggs", "send", "media_credit"],
-            "Media Credit"
-        );
-        fields.push(`### ${creditHeading}\n${egg.mediaCredit}`);
-    }
-    fields.push(
-        `### ${originHeading}\n${originValue}`,
-        `### ${collHeading}\n${collValue}`,
-        `### ${winHeading}\n${winValue}`
-    );
+    const fields = buildEggDataAndStatsBlocks({
+        creatorValue,
+        originName: origin ? origin.name : null,
+        originDescription: egg.originDescription,
+        mediaCredit: egg.mediaCredit,
+        collectionsCount: egg.collectionsCount,
+        labels: {
+            dataHeading: getNestedString(lines, ["eggs", "send", "data_heading"], "Egg Data"),
+            creatorLabel: getNestedString(lines, ["eggs", "send", "creator_label"], "Creator"),
+            serverLabel: getNestedString(lines, ["eggs", "send", "server_label"], "Server"),
+            originName: getNestedString(lines, ["eggs", "send", "origin_name"], "Name"),
+            originDesc: getNestedString(lines, ["eggs", "send", "origin_desc"], "Description"),
+            unknownOrigin,
+            mediaCredit: getNestedString(lines, ["eggs", "send", "media_credit"], "Media Credit"),
+            statsHeading: getNestedString(
+                lines,
+                ["eggs", "send", "stats_heading"],
+                "Egg Statistics"
+            ),
+            collectionsLabel: getNestedString(
+                lines,
+                ["eggs", "send", "collections_label"],
+                "Collections"
+            ),
+            battlesLabel: getNestedString(lines, ["eggs", "send", "battles_label"], "Battles"),
+            battlesRecord
+        }
+    });
 
     const desc = fitDescription(egg.text, [header, footerText, ...fields]);
     const bodyTexts = [desc ? `${header}\n\n${desc}` : header, ...fields];
@@ -480,10 +465,12 @@ export async function postGuildModLog(
     );
 
     const actor = actorId ? await fetchDiscordUser(actorId) : null;
-    const actorName = escapeMarkdown(
+    const actorName = escapeDiscordMarkdown(
         actor?.global_name || actor?.username || (actorId ? `User ${actorId}` : "Unknown")
     );
-    const username = escapeMarkdown(actor?.username || (actorId ? actorId.toString() : "unknown"));
+    const username = escapeDiscordMarkdown(
+        actor?.username || (actorId ? actorId.toString() : "unknown")
+    );
     const action = getNestedString(
         lines,
         ["eggs", "create_edit", isEdit ? "edited" : "created"],

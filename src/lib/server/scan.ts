@@ -7,9 +7,10 @@ import { count, eq } from "drizzle-orm";
 
 import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
-import { battle, duser, egg, guild, userCollectedEggs } from "$lib/server/db/bot-schema";
+import { duser, egg, guild, userCollectedEggs } from "$lib/server/db/bot-schema";
 import { logDevError, postGuildModLog, sendUserDm } from "$lib/server/discord";
 import { getAllBotLocaleData, pickLocale } from "$lib/server/languages";
+import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
 import {
     downloadUrlToBuffer,
     getContentType,
@@ -295,7 +296,7 @@ export async function finishCsamScan(
         const [guildRow] = await db.select().from(guild).where(eq(guild.id, opts.guildId)).limit(1);
 
         if (guildRow?.logch) {
-            const [creatorRow, [collRow], [winRow]] = await Promise.all([
+            const [creatorRow, [collRow], battleStatsMap] = await Promise.all([
                 eggRow.creatorId
                     ? db
                           .select({ public: duser.public })
@@ -308,8 +309,9 @@ export async function finishCsamScan(
                     .select({ c: count() })
                     .from(userCollectedEggs)
                     .where(eq(userCollectedEggs.eggId, eggRow.id)),
-                db.select({ c: count() }).from(battle).where(eq(battle.winnerId, eggRow.id))
+                fetchEggBattleStats([eggRow.id])
             ]);
+            const battleStats = battleStatsMap.get(eggRow.id);
 
             await postGuildModLog(
                 { logch: guildRow.logch, lang: guildRow.lang },
@@ -326,7 +328,9 @@ export async function finishCsamScan(
                     originId: eggRow.originId,
                     originDescription: guildRow.description,
                     collectionsCount: Number(collRow?.c ?? 0),
-                    battleWinsCount: Number(winRow?.c ?? 0)
+                    battleWinsCount: battleStats?.wins ?? 0,
+                    battleLossesCount: battleStats?.losses ?? 0,
+                    battleTiesCount: battleStats?.ties ?? 0
                 },
                 opts.actorId ?? eggRow.creatorId,
                 Boolean(opts.isEdit)

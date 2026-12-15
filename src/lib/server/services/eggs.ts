@@ -2,7 +2,6 @@ import { and, count, eq, inArray, isNull, notInArray, or, sql, type SQL } from "
 
 import { db } from "$lib/server/db";
 import {
-    battle,
     duser,
     egg,
     guild,
@@ -13,6 +12,7 @@ import {
 import { ApiError } from "$lib/server/api/http";
 import { postGuildModLog } from "$lib/server/discord";
 import { normalizeMediaCredit, truncateEggText } from "$lib/server/egg-fields";
+import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
 import { getBotLanguages, langBase } from "$lib/server/languages";
 import {
     downloadUrlToBuffer,
@@ -71,6 +71,8 @@ export interface SerializedEgg {
     origin_invite: string | null;
     collections_count: number;
     battle_wins_count: number;
+    battle_losses_count: number;
+    battle_ties_count: number;
     created_at: string;
     edited_at: string;
 }
@@ -86,7 +88,7 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
         ...new Set(rows.map((r) => r.originId).filter((id): id is bigint => id !== null))
     ];
 
-    const [creatorRows, originRows, collCounts, winCounts] = await Promise.all([
+    const [creatorRows, originRows, collCounts, battleStatsMap] = await Promise.all([
         creatorIds.length > 0
             ? db
                   .select({ id: duser.id, public: duser.public })
@@ -104,25 +106,17 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
             .from(userCollectedEggs)
             .where(inArray(userCollectedEggs.eggId, eggIds))
             .groupBy(userCollectedEggs.eggId),
-        db
-            .select({ winnerId: battle.winnerId, c: count() })
-            .from(battle)
-            .where(inArray(battle.winnerId, eggIds))
-            .groupBy(battle.winnerId)
+        fetchEggBattleStats(eggIds)
     ]);
 
     const creatorMap = new Map(creatorRows.map((c) => [c.id, c.public]));
     const originMap = new Map(originRows.map((o) => [o.id, o]));
     const collMap = new Map(collCounts.map((r) => [r.eggId, Number(r.c)]));
-    const winMap = new Map(
-        winCounts
-            .filter((r): r is { winnerId: number; c: number } => r.winnerId !== null)
-            .map((r) => [r.winnerId, Number(r.c)])
-    );
 
     return rows.map((row) => {
         const origin = row.originId !== null ? originMap.get(row.originId) : undefined;
         const filename = mediaFilenameFromPath(row.attachPath);
+        const battleStats = battleStatsMap.get(row.id);
 
         return {
             id: row.id,
@@ -144,7 +138,9 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
             origin_description: origin?.description ?? null,
             origin_invite: origin?.invite ?? null,
             collections_count: collMap.get(row.id) ?? 0,
-            battle_wins_count: winMap.get(row.id) ?? 0,
+            battle_wins_count: battleStats?.wins ?? 0,
+            battle_losses_count: battleStats?.losses ?? 0,
+            battle_ties_count: battleStats?.ties ?? 0,
             created_at: row.createdAt,
             edited_at: row.editedAt
         };
@@ -912,7 +908,9 @@ export async function createEgg(input: CreateEggInput): Promise<{
                     originId: created.originId,
                     originDescription: serialized.origin_description,
                     collectionsCount: serialized.collections_count,
-                    battleWinsCount: serialized.battle_wins_count
+                    battleWinsCount: serialized.battle_wins_count,
+                    battleLossesCount: serialized.battle_losses_count,
+                    battleTiesCount: serialized.battle_ties_count
                 },
                 input.creatorId,
                 false
@@ -1094,7 +1092,9 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                     originId: updated.originId,
                     originDescription: serialized.origin_description,
                     collectionsCount: serialized.collections_count,
-                    battleWinsCount: serialized.battle_wins_count
+                    battleWinsCount: serialized.battle_wins_count,
+                    battleLossesCount: serialized.battle_losses_count,
+                    battleTiesCount: serialized.battle_ties_count
                 },
                 input.actorId,
                 true
