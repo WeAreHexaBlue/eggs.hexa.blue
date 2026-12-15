@@ -35,6 +35,7 @@ export interface LogEggPayload {
     text: string | null;
     attachPath: string | null;
     attachLink: string | null;
+    mediaCredit: string | null;
     rating: Rating;
     secret: boolean;
     creatorId: bigint | null;
@@ -356,12 +357,20 @@ async function buildEggContainerPayload(
         { egg_id: egg.id, count: egg.battleWinsCount }
     );
 
-    const fields = [
-        `### ${creatorHeading}\n${creatorValue}`,
+    const fields = [`### ${creatorHeading}\n${creatorValue}`];
+    if (egg.mediaCredit) {
+        const creditHeading = getNestedString(
+            lines,
+            ["eggs", "send", "media_credit"],
+            "Media Credit"
+        );
+        fields.push(`### ${creditHeading}\n${egg.mediaCredit}`);
+    }
+    fields.push(
         `### ${originHeading}\n${originValue}`,
         `### ${collHeading}\n${collValue}`,
         `### ${winHeading}\n${winValue}`
-    ];
+    );
 
     const desc = fitDescription(egg.text, [header, footerText, ...fields]);
     const bodyTexts = [desc ? `${header}\n\n${desc}` : header, ...fields];

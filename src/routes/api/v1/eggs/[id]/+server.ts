@@ -131,6 +131,12 @@ export async function PATCH(event) {
         const hasText = "text" in fields;
         const text = hasText ? (typeof fields.text === "string" ? fields.text : null) : undefined;
         const link = typeof fields.link === "string" ? fields.link : null;
+        const hasMediaCredit = "media_credit" in fields;
+        const mediaCredit = hasMediaCredit
+            ? typeof fields.media_credit === "string"
+                ? fields.media_credit
+                : null
+            : undefined;
         const rating =
             fields.rating !== undefined && fields.rating !== null
                 ? parseRating(fields.rating)
@@ -158,6 +164,8 @@ export async function PATCH(event) {
             hasText,
             file: fileInput,
             link,
+            mediaCredit,
+            hasMediaCredit,
             rating,
             secret,
             lang

@@ -318,6 +318,7 @@ export async function finishCsamScan(
                     text: eggRow.text,
                     attachPath: eggRow.attachPath,
                     attachLink: eggRow.attachLink,
+                    mediaCredit: eggRow.mediaCredit,
                     rating: eggRow.rating,
                     secret: eggRow.secret,
                     creatorId: eggRow.creatorId,

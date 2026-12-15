@@ -98,6 +98,7 @@ export async function POST(event) {
         const isNsfw = Boolean(fields.is_nsfw);
         const text = typeof fields.text === "string" ? fields.text : null;
         const link = typeof fields.link === "string" ? fields.link : null;
+        const mediaCredit = typeof fields.media_credit === "string" ? fields.media_credit : null;
         const rating =
             fields.rating !== undefined && fields.rating !== null
                 ? parseRating(fields.rating)
@@ -114,6 +115,7 @@ export async function POST(event) {
             text,
             file: fileInput,
             link,
+            mediaCredit,
             rating,
             secret,
             lang

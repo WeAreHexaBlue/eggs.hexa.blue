@@ -12,6 +12,7 @@ import {
 } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
 import { postGuildModLog } from "$lib/server/discord";
+import { normalizeMediaCredit, truncateEggText } from "$lib/server/egg-fields";
 import { getBotLanguages, langBase } from "$lib/server/languages";
 import {
     downloadUrlToBuffer,
@@ -58,6 +59,7 @@ export interface SerializedEgg {
     media_url: string | null;
     attach_hash: string | null;
     attach_link: string | null;
+    media_credit: string | null;
     lang: string;
     rating: Rating;
     secret: boolean;
@@ -130,6 +132,7 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
             media_url: filename ? `/api/v1/media/${encodeURIComponent(filename)}` : null,
             attach_hash: row.attachHash,
             attach_link: row.attachLink,
+            media_credit: row.mediaCredit,
             lang: row.lang,
             rating: row.rating,
             secret: row.secret,
@@ -636,13 +639,6 @@ export async function searchEggs(opts: {
     return hydrateEggs(matched.slice(0, max));
 }
 
-function truncateEggText(text: string | null | undefined): string | null {
-    if (text === undefined || text === null) return null;
-    const trimmed = text.trim();
-    if (!trimmed) return null;
-    return trimmed.length > 4000 ? `${trimmed.slice(0, 4000)}…` : trimmed;
-}
-
 async function checkLanguageAllowed(
     lang: string,
     guildRow: { allowExtLang: boolean; lang: string } | null
@@ -802,6 +798,7 @@ export interface CreateEggInput {
     text?: string | null;
     file?: { bytes: Buffer; filename: string; mimeType?: string | null } | null;
     link?: string | null;
+    mediaCredit?: string | null;
     rating?: Rating | null;
     secret?: boolean | null;
     lang?: string | null;
@@ -813,6 +810,7 @@ export async function createEgg(input: CreateEggInput): Promise<{
 }> {
     const cleanText = truncateEggText(input.text);
     const cleanLink = input.link?.trim() || null;
+    const cleanMediaCredit = normalizeMediaCredit(input.mediaCredit);
 
     if (cleanText === null && !input.file && !cleanLink) {
         throw new ApiError(400, "empty_create", "Cannot create an empty Egg.");
@@ -870,6 +868,7 @@ export async function createEgg(input: CreateEggInput): Promise<{
                 attachPath: media.attachPath,
                 attachHash: media.attachHash,
                 attachLink: media.attachLink,
+                mediaCredit: cleanMediaCredit,
                 lang: finalLang,
                 rating,
                 secret: Boolean(input.secret),
@@ -905,6 +904,7 @@ export async function createEgg(input: CreateEggInput): Promise<{
                     text: serialized.text,
                     attachPath: serialized.attach_path,
                     attachLink: serialized.attach_link,
+                    mediaCredit: serialized.media_credit,
                     rating: serialized.rating,
                     secret: serialized.secret,
                     creatorId: created.creatorId,
@@ -940,6 +940,8 @@ export interface EditEggInput {
     hasText?: boolean;
     file?: { bytes: Buffer; filename: string; mimeType?: string | null } | null;
     link?: string | null;
+    mediaCredit?: string | null;
+    hasMediaCredit?: boolean;
     rating?: Rating | null;
     secret?: boolean | null;
     lang?: string | null;
@@ -949,11 +951,15 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
     const hasLink = input.link !== undefined && input.link !== null && input.link.trim() !== "";
     const hasFile = Boolean(input.file);
     const hasText = Boolean(input.hasText || (input.text !== undefined && input.text !== null));
+    const hasMediaCredit = Boolean(
+        input.hasMediaCredit || (input.mediaCredit !== undefined && input.mediaCredit !== null)
+    );
 
     if (
         !hasText &&
         !hasFile &&
         !hasLink &&
+        !hasMediaCredit &&
         input.secret === undefined &&
         input.rating === undefined &&
         input.lang === undefined
@@ -995,6 +1001,9 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
 
     const nextText = hasText ? truncateEggText(input.text) : existing.text;
     const cleanLink = hasLink ? input.link!.trim() : null;
+    const nextMediaCredit = hasMediaCredit
+        ? normalizeMediaCredit(input.mediaCredit)
+        : existing.mediaCredit;
 
     const media =
         hasFile || hasLink ? await prepareEggMedia({ file: input.file, link: cleanLink }) : null;
@@ -1033,6 +1042,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                 attachPath: nextAttachPath,
                 attachHash: nextAttachHash,
                 attachLink: nextAttachLink,
+                mediaCredit: nextMediaCredit,
                 pendingScan: media ? media.needsScan : existing.pendingScan,
                 rating: input.rating ?? existing.rating,
                 secret:
@@ -1076,6 +1086,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                     text: serialized.text,
                     attachPath: serialized.attach_path,
                     attachLink: serialized.attach_link,
+                    mediaCredit: serialized.media_credit,
                     rating: serialized.rating,
                     secret: serialized.secret,
                     creatorId: updated.creatorId,

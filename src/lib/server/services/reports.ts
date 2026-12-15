@@ -72,6 +72,7 @@ export async function createReport(opts: {
             text: eggInfo.text,
             attachPath: eggInfo.attach_path,
             attachLink: eggInfo.attach_link,
+            mediaCredit: eggInfo.media_credit,
             rating: eggInfo.rating,
             secret: eggInfo.secret,
             creatorId: eggInfo.creator_id !== null ? BigInt(eggInfo.creator_id) : null,
