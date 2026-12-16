@@ -4,58 +4,18 @@ import assert from "node:assert/strict";
 import {
     buildEmbedPreviewDisplay,
     extractHtmlMediaAndMeta,
-    extractYouTubeVideoId,
     isExpiringMediaUrlExpired,
-    oEmbedEndpointForUrl,
     parseOEmbedJson,
     sanitizeEmbedPreview
 } from "./embed-preview-parse";
 
 describe("embed-preview-parse", () => {
-    it("extracts YouTube video IDs across standard, short, shorts, live, and music URLs", () => {
-        assert.equal(
-            extractYouTubeVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=12s"),
-            "dQw4w9WgXcQ"
-        );
-        assert.equal(extractYouTubeVideoId("https://youtu.be/dQw4w9WgXcQ?si=abc"), "dQw4w9WgXcQ");
-        assert.equal(
-            extractYouTubeVideoId("https://youtube.com/shorts/AbCdEf12345"),
-            "AbCdEf12345"
-        );
-        assert.equal(
-            extractYouTubeVideoId("https://music.youtube.com/watch?v=XyZ_9876543"),
-            "XyZ_9876543"
-        );
-        assert.equal(extractYouTubeVideoId("https://example.com/watch?v=dQw4w9WgXcQ"), null);
-        assert.equal(extractYouTubeVideoId("not-a-url"), null);
-    });
-
-    it("resolves known oEmbed endpoints and returns null for unknown hosts", () => {
-        assert.equal(
-            oEmbedEndpointForUrl("https://youtu.be/dQw4w9WgXcQ"),
-            "https://www.youtube.com/oembed?url=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ&format=json"
-        );
-        assert.equal(
-            oEmbedEndpointForUrl("https://open.spotify.com/track/12345"),
-            "https://open.spotify.com/oembed?url=https%3A%2F%2Fopen.spotify.com%2Ftrack%2F12345"
-        );
-        assert.equal(
-            oEmbedEndpointForUrl("https://soundcloud.com/artist/track"),
-            "https://soundcloud.com/oembed?format=json&url=https%3A%2F%2Fsoundcloud.com%2Fartist%2Ftrack"
-        );
-        assert.equal(
-            oEmbedEndpointForUrl("https://bsky.app/profile/alice.bsky.social/post/3abc"),
-            "https://embed.bsky.app/oembed?url=https%3A%2F%2Fbsky.app%2Fprofile%2Falice.bsky.social%2Fpost%2F3abc"
-        );
-        assert.equal(oEmbedEndpointForUrl("https://example.com/video"), null);
-    });
-
-    it("parses HTML OpenGraph, Twitter cards, <title>, oEmbed link, and Tenor URLs", () => {
+    it("parses HTML OpenGraph, Twitter cards, <title>, and oEmbed link discovery", () => {
         const html = `
             <html>
               <head>
                 <title>Fallback Title</title>
-                <meta content="https://tenor.com/m/AbC123_/cool" property="og:image" />
+                <meta content="https://media.example.com/AbC123_/anim.gif" property="og:image" />
                 <meta property="og:title" content="Egg &amp; Toast [Official]" />
                 <meta name="description" content="A &quot;crispy&quot; description" />
                 <meta property="og:site_name" content="ExampleMedia" />
@@ -70,8 +30,21 @@ describe("embed-preview-parse", () => {
         assert.equal(meta.siteName, "ExampleMedia");
         assert.equal(meta.authorName, "EggArtist");
         assert.equal(meta.oEmbedUrl, "https://media.example.com/oembed.json?id=9");
-        assert.equal(candidates.gif, "https://c.tenor.com/AbC123_/tenor.gif");
-        assert.equal(candidates.image, "https://c.tenor.com/AbC123_/tenor.gif");
+        assert.equal(candidates.gif, "https://media.example.com/AbC123_/anim.gif");
+        assert.equal(candidates.image, "https://media.example.com/AbC123_/anim.gif");
+
+        const textJsonOEmbedHtml = `
+            <html>
+              <head>
+                <link rel="alternate" type="text/json+oembed" href="https://audio.example.org/oembed?id=5" />
+              </head>
+            </html>
+        `;
+        const parsedOEmbedText = extractHtmlMediaAndMeta(
+            textJsonOEmbedHtml,
+            "https://audio.example.org/track/5"
+        );
+        assert.equal(parsedOEmbedText.meta.oEmbedUrl, "https://audio.example.org/oembed?id=5");
 
         const svgAndFallbackHtml = `
             <html>

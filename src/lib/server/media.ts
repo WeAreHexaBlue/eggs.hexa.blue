@@ -9,11 +9,7 @@ import path from "node:path";
 import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
 import { embedhost } from "$lib/server/db/bot-schema";
-import {
-    extractHtmlMediaAndMeta,
-    normalizeTenorUrl,
-    SUPPORTED_FILETYPE_REGEX
-} from "$lib/server/embed-preview-parse";
+import { extractHtmlMediaAndMeta, SUPPORTED_FILETYPE_REGEX } from "$lib/server/embed-preview-parse";
 import { averageHashFromGray8x8 } from "$lib/server/pdq";
 import {
     countMediaPackets,
@@ -704,7 +700,7 @@ export async function resolveMediaUrl(url: string): Promise<string | null> {
     }
 
     if (SUPPORTED_FILETYPE_REGEX.test(url)) {
-        return normalizeTenorUrl(url);
+        return url;
     }
 
     const accept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";

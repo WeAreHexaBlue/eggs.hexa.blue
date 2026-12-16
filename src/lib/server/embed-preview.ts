@@ -2,13 +2,10 @@ import type { EggEmbedPreview } from "./db/bot-schema";
 import {
     SUPPORTED_FILETYPE_REGEX,
     extractHtmlMediaAndMeta,
-    extractYouTubeVideoId,
     hostLabelFromUrl,
     isExpiringMediaUrlExpired,
-    oEmbedEndpointForUrl,
     parseOEmbedJson,
-    sanitizeEmbedPreview,
-    sanitizeHttpUrl
+    sanitizeEmbedPreview
 } from "./embed-preview-parse";
 import {
     BROWSER_USER_AGENT,
@@ -91,16 +88,6 @@ export async function fetchEmbedPreview(rawUrl: string): Promise<EggEmbedPreview
     let finalHtmlUrl = rawUrl;
     let hasActivityPub = false;
 
-    const knownOEmbed = oEmbedEndpointForUrl(rawUrl);
-    if (knownOEmbed) {
-        const oembed = await fetchOEmbedMetadata(knownOEmbed, rawUrl);
-        title = oembed.title ?? null;
-        description = oembed.description ?? null;
-        siteName = oembed.site_name ?? null;
-        authorName = oembed.author_name ?? null;
-        thumbnailUrl = oembed.thumbnail_url ?? null;
-    }
-
     const mergeHtml = (htmlRes: NonNullable<Awaited<ReturnType<typeof fetchHtmlForPreview>>>) => {
         title = title || htmlRes.meta.title;
         description = description || htmlRes.meta.description;
@@ -113,41 +100,33 @@ export async function fetchEmbedPreview(rawUrl: string): Promise<EggEmbedPreview
         if (htmlRes.meta.hasActivityPub) hasActivityPub = true;
     };
 
-    if (!title || !thumbnailUrl) {
-        const discordHtml = await fetchHtmlForPreview(rawUrl, DISCORDBOT_USER_AGENT, 10_000);
-        if (discordHtml) {
-            mergeHtml(discordHtml);
-        }
+    const discordHtml = await fetchHtmlForPreview(rawUrl, DISCORDBOT_USER_AGENT, 10_000);
+    if (discordHtml) {
+        mergeHtml(discordHtml);
+    }
 
-        const noUsefulMeta = !title && !thumbnailUrl && !directMediaUrl;
-        if (!discordHtml || noUsefulMeta || (hasActivityPub && !thumbnailUrl && !directMediaUrl)) {
-            const telegramHtml = await fetchHtmlForPreview(rawUrl, TELEGRAMBOT_USER_AGENT, 8_000);
-            if (telegramHtml) {
-                mergeHtml(telegramHtml);
-            }
+    const noUsefulMeta = !title && !thumbnailUrl && !directMediaUrl;
+    if (!discordHtml || noUsefulMeta || (hasActivityPub && !thumbnailUrl && !directMediaUrl)) {
+        const telegramHtml = await fetchHtmlForPreview(rawUrl, TELEGRAMBOT_USER_AGENT, 8_000);
+        if (telegramHtml) {
+            mergeHtml(telegramHtml);
         }
+    }
 
-        if (!title && !thumbnailUrl && !directMediaUrl) {
-            const browserHtml = await fetchHtmlForPreview(rawUrl, BROWSER_USER_AGENT, 6_000);
-            if (browserHtml) {
-                mergeHtml(browserHtml);
-            }
+    if (!title && !thumbnailUrl && !directMediaUrl) {
+        const browserHtml = await fetchHtmlForPreview(rawUrl, BROWSER_USER_AGENT, 6_000);
+        if (browserHtml) {
+            mergeHtml(browserHtml);
         }
+    }
 
-        if ((!title || !thumbnailUrl) && oEmbedUrl) {
-            const discovered = await fetchOEmbedMetadata(oEmbedUrl, finalHtmlUrl);
-            title = title || discovered.title || null;
-            description = description || discovered.description || null;
-            siteName = siteName || discovered.site_name || null;
-            if (
-                !authorName &&
-                discovered.author_name &&
-                !(title && discovered.author_name === "Twitter")
-            ) {
-                authorName = discovered.author_name;
-            }
-            thumbnailUrl = thumbnailUrl || discovered.thumbnail_url || null;
-        }
+    if ((!title || !thumbnailUrl) && oEmbedUrl) {
+        const discovered = await fetchOEmbedMetadata(oEmbedUrl, finalHtmlUrl);
+        title = title || discovered.title || null;
+        description = description || discovered.description || null;
+        siteName = siteName || discovered.site_name || null;
+        authorName = authorName || discovered.author_name || null;
+        thumbnailUrl = thumbnailUrl || discovered.thumbnail_url || null;
     }
 
     if (directMediaUrl && !SUPPORTED_FILETYPE_REGEX.test(directMediaUrl)) {
@@ -156,16 +135,6 @@ export async function fetchEmbedPreview(rawUrl: string): Promise<EggEmbedPreview
         });
         if (resolved) {
             directMediaUrl = resolved;
-        }
-    }
-
-    if (!thumbnailUrl) {
-        const ytId = extractYouTubeVideoId(rawUrl);
-        if (ytId) {
-            thumbnailUrl = sanitizeHttpUrl(`https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`, rawUrl, {
-                disallowSvg: true
-            });
-            siteName = siteName || "YouTube";
         }
     }
 

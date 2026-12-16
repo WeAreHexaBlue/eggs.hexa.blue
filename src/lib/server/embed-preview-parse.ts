@@ -46,12 +46,6 @@ export function unescapeHtmlEntities(value: string): string {
         });
 }
 
-export function normalizeTenorUrl(url: string): string {
-    if (!url.toLowerCase().includes("tenor.com")) return url;
-    const match = /tenor\.com\/(?:m\/)?([a-zA-Z0-9_-]+)\//.exec(url);
-    return match ? `https://c.tenor.com/${match[1]}/tenor.gif` : url;
-}
-
 export function sanitizeHttpUrl(
     rawUrl: string | null | undefined,
     baseUrl?: string,
@@ -82,78 +76,6 @@ export function sanitizeHttpUrl(
     }
 
     return finalUrl;
-}
-
-export function extractYouTubeVideoId(rawUrl: string): string | null {
-    let parsed: URL;
-    try {
-        parsed = new URL(rawUrl);
-    } catch {
-        return null;
-    }
-
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
-    if (host === "youtu.be") {
-        const id = parsed.pathname.split("/").filter(Boolean)[0];
-        return id && /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : null;
-    }
-
-    if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
-        const v = parsed.searchParams.get("v");
-        if (v && /^[a-zA-Z0-9_-]{6,20}$/.test(v)) return v;
-
-        const segments = parsed.pathname.split("/").filter(Boolean);
-        if (
-            segments.length >= 2 &&
-            (segments[0] === "shorts" || segments[0] === "live" || segments[0] === "embed")
-        ) {
-            const id = segments[1];
-            return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : null;
-        }
-    }
-
-    return null;
-}
-
-export function oEmbedEndpointForUrl(rawUrl: string): string | null {
-    let parsed: URL;
-    try {
-        parsed = new URL(rawUrl);
-    } catch {
-        return null;
-    }
-
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
-    const encoded = encodeURIComponent(rawUrl);
-
-    if (
-        host === "youtube.com" ||
-        host === "m.youtube.com" ||
-        host === "music.youtube.com" ||
-        host === "youtu.be"
-    ) {
-        return `https://www.youtube.com/oembed?url=${encoded}&format=json`;
-    }
-    if (host === "open.spotify.com") {
-        return `https://open.spotify.com/oembed?url=${encoded}`;
-    }
-    if (host === "soundcloud.com" || host === "on.soundcloud.com") {
-        return `https://soundcloud.com/oembed?format=json&url=${encoded}`;
-    }
-    if (host === "tiktok.com" || host === "vm.tiktok.com" || host === "vt.tiktok.com") {
-        return `https://www.tiktok.com/oembed?url=${encoded}`;
-    }
-    if (host === "vimeo.com" || host === "player.vimeo.com") {
-        return `https://vimeo.com/api/oembed.json?url=${encoded}`;
-    }
-    if (host === "reddit.com" || host === "old.reddit.com" || host === "redd.it") {
-        return `https://www.reddit.com/oembed?url=${encoded}`;
-    }
-    if (host === "bsky.app") {
-        return `https://embed.bsky.app/oembed?url=${encoded}`;
-    }
-
-    return null;
 }
 
 function readTagAttributes(tag: string): Record<string, string> {
@@ -253,14 +175,13 @@ export function extractHtmlMediaAndMeta(
         if (prop === "og:video" || prop === "og:video:url" || prop === "og:video:secure_url") {
             const normalized = sanitizeHttpUrl(content, baseUrl);
             if (normalized) {
-                const mediaLink = normalizeTenorUrl(normalized);
                 if (
-                    SUPPORTED_FILETYPE_REGEX.test(mediaLink) &&
-                    !AUDIO_FILETYPE_REGEX.test(mediaLink)
+                    SUPPORTED_FILETYPE_REGEX.test(normalized) &&
+                    !AUDIO_FILETYPE_REGEX.test(normalized)
                 ) {
-                    candidates.video = candidates.video ?? mediaLink;
+                    candidates.video = candidates.video ?? normalized;
                 }
-                pendingOgVideo = mediaLink;
+                pendingOgVideo = normalized;
             }
         } else if (prop === "og:video:type") {
             if (pendingOgVideo) {
@@ -273,14 +194,13 @@ export function extractHtmlMediaAndMeta(
         } else if (prop === "twitter:player:stream") {
             const normalized = sanitizeHttpUrl(content, baseUrl);
             if (normalized) {
-                const mediaLink = normalizeTenorUrl(normalized);
                 if (
-                    SUPPORTED_FILETYPE_REGEX.test(mediaLink) &&
-                    !AUDIO_FILETYPE_REGEX.test(mediaLink)
+                    SUPPORTED_FILETYPE_REGEX.test(normalized) &&
+                    !AUDIO_FILETYPE_REGEX.test(normalized)
                 ) {
-                    candidates.video = candidates.video ?? mediaLink;
+                    candidates.video = candidates.video ?? normalized;
                 }
-                pendingStreamVideo = mediaLink;
+                pendingStreamVideo = normalized;
             }
         } else if (prop === "twitter:player:stream:content_type") {
             if (pendingStreamVideo) {
@@ -308,12 +228,11 @@ export function extractHtmlMediaAndMeta(
         ) {
             const normalized = sanitizeHttpUrl(content, baseUrl, { disallowSvg: true });
             if (normalized) {
-                const mediaLink = normalizeTenorUrl(normalized);
-                if (!meta.thumbnailUrl) meta.thumbnailUrl = mediaLink;
-                if (SUPPORTED_FILETYPE_REGEX.test(mediaLink)) {
-                    if (!candidates.image) candidates.image = mediaLink;
-                    if (!candidates.gif && /\.gif(?:[?#].*)?$/i.test(mediaLink)) {
-                        candidates.gif = mediaLink;
+                if (!meta.thumbnailUrl) meta.thumbnailUrl = normalized;
+                if (SUPPORTED_FILETYPE_REGEX.test(normalized)) {
+                    if (!candidates.image) candidates.image = normalized;
+                    if (!candidates.gif && /\.gif(?:[?#].*)?$/i.test(normalized)) {
+                        candidates.gif = normalized;
                     }
                 }
             }
@@ -353,7 +272,7 @@ export function extractHtmlMediaAndMeta(
         if (
             !meta.oEmbedUrl &&
             rel.includes("alternate") &&
-            type.includes("application/json+oembed") &&
+            type.includes("json+oembed") &&
             attrs.href
         ) {
             const href = sanitizeHttpUrl(attrs.href, baseUrl);
