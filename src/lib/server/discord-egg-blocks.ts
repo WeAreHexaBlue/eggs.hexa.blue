@@ -43,7 +43,7 @@ export function buildEggDataAndStatsBlocks(opts: {
     }
 
     if (opts.mediaCredit) {
-        dataLines.push("", `**${labels.mediaCredit}**: ${opts.mediaCredit}`);
+        dataLines.push(`**${labels.mediaCredit}**: ${opts.mediaCredit}`);
     }
 
     const statsLines = [
