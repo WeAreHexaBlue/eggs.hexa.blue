@@ -196,7 +196,9 @@ export const battle = pgTable(
         userAId: bigint("user_a_id", { mode: "bigint" }),
         userBId: bigint("user_b_id", { mode: "bigint" }),
         winnerId: integer("winner_id"),
-        winnerUserId: bigint("winner_user_id", { mode: "bigint" })
+        winnerUserId: bigint("winner_user_id", { mode: "bigint" }),
+        stolenEggId: integer("stolen_egg_id"),
+        stolenAt: timestamp("stolen_at", { withTimezone: true, mode: "string" })
     },
     (table) => [
         index("idx_battle_ends_at_447025").using(
@@ -237,6 +239,11 @@ export const battle = pgTable(
             columns: [table.winnerUserId],
             foreignColumns: [duser.id],
             name: "fk_battle_winner_user"
+        }).onDelete("set null"),
+        foreignKey({
+            columns: [table.stolenEggId],
+            foreignColumns: [egg.id],
+            name: "fk_battle_stolen_egg"
         }).onDelete("set null")
     ]
 );
