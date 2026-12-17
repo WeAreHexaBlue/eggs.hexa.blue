@@ -329,6 +329,7 @@ export async function finishCsamScan(
                     originId: eggRow.originId,
                     originDescription: guildRow.description,
                     collectionsCount: Number(collRow?.c ?? 0),
+                    voteScore: eggRow.voteScore,
                     battleWinsCount: battleStats?.wins ?? 0,
                     battleLossesCount: battleStats?.losses ?? 0,
                     battleTiesCount: battleStats?.ties ?? 0

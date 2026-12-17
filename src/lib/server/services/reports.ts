@@ -81,6 +81,7 @@ export async function createReport(opts: {
             originId: eggInfo.origin_id !== null ? BigInt(eggInfo.origin_id) : null,
             originDescription: eggInfo.origin_description,
             collectionsCount: eggInfo.collections_count,
+            voteScore: eggInfo.vote_score,
             battleWinsCount: eggInfo.battle_wins_count,
             battleLossesCount: eggInfo.battle_losses_count,
             battleTiesCount: eggInfo.battle_ties_count

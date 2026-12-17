@@ -5,7 +5,8 @@ const VALID_CATEGORIES = new Set<LeaderboardCategory>([
     "collections",
     "creations",
     "battles",
-    "battlers"
+    "battlers",
+    "votes"
 ]);
 
 export async function GET({ params, url }) {

@@ -27,8 +27,11 @@ export async function GET(event) {
         const guildId = parseOptionalSnowflake(params.get("guild_id"), "guild_id");
         const isNsfw = params.get("is_nsfw") === "true";
 
+        const skipPreview = params.get("skip_preview") === "true";
+        const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
+
         if (context === "send") {
-            const egg = await getEggForSend(eggId, { guildId, isNsfw });
+            const egg = await getEggForSend(eggId, { guildId, isNsfw, viewerUserId });
             return jsonOk({ egg });
         }
 
@@ -38,8 +41,7 @@ export async function GET(event) {
             return jsonOk({ egg });
         }
 
-        const skipPreview = params.get("skip_preview") === "true";
-        const egg = await getHydratedEggById(eggId, { skipPreview });
+        const egg = await getHydratedEggById(eggId, { skipPreview, viewerUserId });
         if (!egg) {
             throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
                 egg_id: eggId

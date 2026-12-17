@@ -11,6 +11,7 @@ export interface EggCardLabels {
     unknownOrigin: string;
     mediaCredit: string;
     statsHeading: string;
+    votesLabel: string;
     collectionsLabel: string;
     battlesLabel: string;
     battlesRecord: string;
@@ -21,6 +22,7 @@ export function buildEggDataAndStatsBlocks(opts: {
     originName: string | null;
     originDescription: string | null;
     mediaCredit: string | null;
+    voteScore: number;
     collectionsCount: number;
     labels: EggCardLabels;
 }): [string, string] {
@@ -48,6 +50,7 @@ export function buildEggDataAndStatsBlocks(opts: {
 
     const statsLines = [
         `### ${labels.statsHeading}`,
+        `* **${labels.votesLabel}**: ${opts.voteScore}`,
         `* **${labels.collectionsLabel}**: ${opts.collectionsCount}`,
         `* **${labels.battlesLabel}**: ${labels.battlesRecord}`
     ];

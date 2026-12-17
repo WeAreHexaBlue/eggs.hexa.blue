@@ -3,7 +3,7 @@ import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "$lib/server/db";
 import { battle, duser, egg, userCollectedEggs } from "$lib/server/db/bot-schema";
 
-export type LeaderboardCategory = "collections" | "creations" | "battles" | "battlers";
+export type LeaderboardCategory = "collections" | "creations" | "battles" | "battlers" | "votes";
 
 export interface LeaderboardEntry {
     id: string;
@@ -171,6 +171,31 @@ export async function getLeaderboard(
         const entries: LeaderboardEntry[] = rows.map((row, idx) => ({
             id: row.id.toString(),
             count: Number(row.c),
+            rank: idx + 1,
+            creator_id: row.creatorId !== null ? row.creatorId.toString() : null,
+            creator_public: row.creatorPublic ?? true
+        }));
+
+        return { category, entries, self: null };
+    }
+
+    if (category === "votes") {
+        const rows = await db
+            .select({
+                id: egg.id,
+                creatorId: egg.creatorId,
+                creatorPublic: duser.public,
+                score: egg.voteScore
+            })
+            .from(egg)
+            .leftJoin(duser, eq(duser.id, egg.creatorId))
+            .where(and(eq(egg.pendingScan, false), eq(egg.secret, false)))
+            .orderBy(sql`${egg.voteScore} DESC`, egg.id)
+            .limit(limit);
+
+        const entries: LeaderboardEntry[] = rows.map((row, idx) => ({
+            id: row.id.toString(),
+            count: Number(row.score),
             rank: idx + 1,
             creator_id: row.creatorId !== null ? row.creatorId.toString() : null,
             creator_public: row.creatorPublic ?? true

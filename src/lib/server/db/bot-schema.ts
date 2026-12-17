@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
     pgTable,
     index,
@@ -10,9 +11,11 @@ import {
     boolean,
     uniqueIndex,
     integer,
+    smallint,
     unique,
     bigserial,
-    jsonb
+    jsonb,
+    check
 } from "drizzle-orm/pg-core";
 
 /**
@@ -69,12 +72,17 @@ export const egg = pgTable(
         secret: boolean().default(false).notNull(),
         rating: varchar({ length: 12 }).$type<Rating>().default("SAFE").notNull(),
         lang: varchar({ length: 5 }).default("en").notNull(),
-        pendingScan: boolean("pending_scan").default(false).notNull()
+        pendingScan: boolean("pending_scan").default(false).notNull(),
+        voteScore: integer("vote_score").default(0).notNull()
     },
     (table) => [
         index("idx_egg_attach__91d888").using(
             "btree",
             table.attachHash.asc().nullsLast().op("text_ops")
+        ),
+        index("idx_egg_vote_score").using(
+            "btree",
+            table.voteScore.desc().nullsLast().op("int4_ops")
         ),
         index("idx_egg_text_trgm").using("gin", table.text.asc().nullsLast().op("gin_trgm_ops")),
         foreignKey({
@@ -87,6 +95,42 @@ export const egg = pgTable(
             foreignColumns: [guild.id],
             name: "egg_origin_id_fkey"
         }).onDelete("set null")
+    ]
+);
+
+export const eggVote = pgTable(
+    "egg_vote",
+    {
+        id: bigserial({ mode: "bigint" }).primaryKey().notNull(),
+        eggId: integer("egg_id").notNull(),
+        voterId: bigint("voter_id", { mode: "bigint" }).notNull(),
+        value: smallint().notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull(),
+        updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .$onUpdate(() => new Date().toISOString())
+            .notNull()
+    },
+    (table) => [
+        foreignKey({
+            columns: [table.eggId],
+            foreignColumns: [egg.id],
+            name: "egg_vote_egg_id_fkey"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.voterId],
+            foreignColumns: [duser.id],
+            name: "egg_vote_voter_id_fkey"
+        }).onDelete("cascade"),
+        unique("uid_egg_vote_egg_voter").on(table.eggId, table.voterId),
+        index("idx_egg_vote_egg_id").using("btree", table.eggId.asc().nullsLast().op("int4_ops")),
+        index("idx_egg_vote_voter_id").using(
+            "btree",
+            table.voterId.asc().nullsLast().op("int8_ops")
+        ),
+        check("chk_egg_vote_value", sql`${table.value} IN (-1, 1)`)
     ]
 );
 

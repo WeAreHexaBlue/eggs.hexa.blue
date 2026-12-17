@@ -46,6 +46,7 @@ export interface LogEggPayload {
     originId: bigint | null;
     originDescription: string | null;
     collectionsCount: number;
+    voteScore: number;
     battleWinsCount: number;
     battleLossesCount: number;
     battleTiesCount: number;
@@ -334,6 +335,7 @@ async function buildEggContainerPayload(
         originName: origin ? origin.name : null,
         originDescription: egg.originDescription,
         mediaCredit: egg.mediaCredit,
+        voteScore: egg.voteScore,
         collectionsCount: egg.collectionsCount,
         labels: {
             dataHeading: getNestedString(lines, ["eggs", "send", "data_heading"], "Egg Data"),
@@ -348,6 +350,7 @@ async function buildEggContainerPayload(
                 ["eggs", "send", "stats_heading"],
                 "Egg Statistics"
             ),
+            votesLabel: getNestedString(lines, ["eggs", "send", "votes_label"], "Votes"),
             collectionsLabel: getNestedString(
                 lines,
                 ["eggs", "send", "collections_label"],
