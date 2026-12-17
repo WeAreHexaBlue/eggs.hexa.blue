@@ -108,6 +108,7 @@ export async function POST(event) {
                 : null;
         const secret =
             fields.secret !== undefined && fields.secret !== null ? Boolean(fields.secret) : null;
+        const eggboard = Boolean(fields.eggboard);
         const lang = typeof fields.lang === "string" ? fields.lang : null;
 
         const result = await createEgg({
@@ -121,6 +122,7 @@ export async function POST(event) {
             mediaCredit,
             rating,
             secret,
+            eggboard,
             lang
         });
 

@@ -3,12 +3,18 @@ import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { count, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 
 import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
-import { duser, egg, guild, userCollectedEggs } from "$lib/server/db/bot-schema";
-import { logDevError, postGuildModLog, sendUserDm } from "$lib/server/discord";
+import { duser, egg, eggboardEntry, guild, userCollectedEggs } from "$lib/server/db/bot-schema";
+import {
+    logDevError,
+    postEggboardMessage,
+    postGuildModLog,
+    sendUserDm,
+    type LogEggPayload
+} from "$lib/server/discord";
 import { getAllBotLocaleData, pickLocale } from "$lib/server/languages";
 import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
 import {
@@ -276,6 +282,7 @@ export async function finishCsamScan(
 
     if (result.harmful || result.tooLong) {
         safeRemoveMedia(eggRow.attachPath);
+        await db.delete(eggboardEntry).where(eq(eggboardEntry.eggId, eggId));
         await db.delete(egg).where(eq(egg.id, eggId));
 
         if (result.harmful && eggRow.creatorId !== null) {
@@ -292,51 +299,118 @@ export async function finishCsamScan(
 
     await db.update(egg).set({ pendingScan: false }).where(eq(egg.id, eggId));
 
-    if (opts.guildId) {
-        const [guildRow] = await db.select().from(guild).where(eq(guild.id, opts.guildId)).limit(1);
+    const [guildRow, pendingBoardEntries] = await Promise.all([
+        opts.guildId
+            ? db
+                  .select()
+                  .from(guild)
+                  .where(eq(guild.id, opts.guildId))
+                  .limit(1)
+                  .then((rows) => rows[0] ?? null)
+            : Promise.resolve(null),
+        db
+            .select()
+            .from(eggboardEntry)
+            .where(and(eq(eggboardEntry.eggId, eggRow.id), isNull(eggboardEntry.boardMessageId)))
+    ]);
 
-        if (guildRow?.logch) {
-            const [creatorRow, [collRow], battleStatsMap] = await Promise.all([
-                eggRow.creatorId
-                    ? db
-                          .select({ public: duser.public })
-                          .from(duser)
-                          .where(eq(duser.id, eggRow.creatorId))
-                          .limit(1)
-                          .then((rows) => rows[0])
-                    : Promise.resolve(undefined),
-                db
-                    .select({ c: count() })
-                    .from(userCollectedEggs)
-                    .where(eq(userCollectedEggs.eggId, eggRow.id)),
-                fetchEggBattleStats([eggRow.id])
-            ]);
-            const battleStats = battleStatsMap.get(eggRow.id);
+    if (!guildRow?.logch && pendingBoardEntries.length === 0) {
+        return;
+    }
 
-            await postGuildModLog(
-                { logch: guildRow.logch, lang: guildRow.lang },
-                {
-                    id: eggRow.id,
-                    text: eggRow.text,
-                    attachPath: eggRow.attachPath,
-                    attachLink: eggRow.attachLink,
-                    mediaCredit: eggRow.mediaCredit,
-                    embedPreview: eggRow.embedPreview ?? null,
-                    rating: eggRow.rating,
-                    secret: eggRow.secret,
-                    creatorId: eggRow.creatorId,
-                    creatorPublic: creatorRow?.public ?? true,
-                    originId: eggRow.originId,
-                    originDescription: guildRow.description,
-                    collectionsCount: Number(collRow?.c ?? 0),
-                    voteScore: eggRow.voteScore,
-                    battleWinsCount: battleStats?.wins ?? 0,
-                    battleLossesCount: battleStats?.losses ?? 0,
-                    battleTiesCount: battleStats?.ties ?? 0
-                },
-                opts.actorId ?? eggRow.creatorId,
-                Boolean(opts.isEdit)
-            );
+    const [creatorRow, [collRow], battleStatsMap, originRow] = await Promise.all([
+        eggRow.creatorId
+            ? db
+                  .select({ public: duser.public })
+                  .from(duser)
+                  .where(eq(duser.id, eggRow.creatorId))
+                  .limit(1)
+                  .then((rows) => rows[0])
+            : Promise.resolve(undefined),
+        db
+            .select({ c: count() })
+            .from(userCollectedEggs)
+            .where(eq(userCollectedEggs.eggId, eggRow.id)),
+        fetchEggBattleStats([eggRow.id]),
+        eggRow.originId === null
+            ? Promise.resolve(null)
+            : guildRow && eggRow.originId === guildRow.id
+              ? Promise.resolve(guildRow)
+              : db
+                    .select()
+                    .from(guild)
+                    .where(eq(guild.id, eggRow.originId))
+                    .limit(1)
+                    .then((rows) => rows[0] ?? null)
+    ]);
+    const battleStats = battleStatsMap.get(eggRow.id);
+
+    const logEggPayload: LogEggPayload = {
+        id: eggRow.id,
+        text: eggRow.text,
+        attachPath: eggRow.attachPath,
+        attachLink: eggRow.attachLink,
+        mediaCredit: eggRow.mediaCredit,
+        embedPreview: eggRow.embedPreview ?? null,
+        rating: eggRow.rating,
+        secret: eggRow.secret,
+        eggboard: eggRow.eggboard,
+        creatorId: eggRow.creatorId,
+        creatorPublic: creatorRow?.public ?? true,
+        originId: eggRow.originId,
+        originDescription: originRow?.description ?? null,
+        originInvite: originRow?.invite ?? null,
+        collectionsCount: Number(collRow?.c ?? 0),
+        voteScore: eggRow.voteScore,
+        battleWinsCount: battleStats?.wins ?? 0,
+        battleLossesCount: battleStats?.losses ?? 0,
+        battleTiesCount: battleStats?.ties ?? 0
+    };
+
+    if (guildRow?.logch) {
+        await postGuildModLog(
+            { logch: guildRow.logch, lang: guildRow.lang },
+            logEggPayload,
+            opts.actorId ?? eggRow.creatorId,
+            Boolean(opts.isEdit)
+        );
+    }
+
+    for (const entry of pendingBoardEntries) {
+        const boardGuildRow =
+            guildRow && entry.guildId === guildRow.id
+                ? guildRow
+                : await db
+                      .select()
+                      .from(guild)
+                      .where(eq(guild.id, entry.guildId))
+                      .limit(1)
+                      .then((rows) => rows[0] ?? null);
+
+        if (!boardGuildRow?.eggboardChannelId) {
+            await db.delete(eggboardEntry).where(eq(eggboardEntry.id, entry.id));
+            continue;
+        }
+
+        const boardMsgId = await postEggboardMessage({
+            guildId: boardGuildRow.id,
+            guildLang: boardGuildRow.lang,
+            viewJoinButton: boardGuildRow.viewJoinButton,
+            boardChannelId: boardGuildRow.eggboardChannelId,
+            sourceChannelId: entry.sourceChannelId,
+            sourceMessageId: entry.sourceMessageId,
+            reactionCount: entry.reactionCount,
+            egg: logEggPayload
+        });
+
+        if (boardMsgId !== null) {
+            await db
+                .update(eggboardEntry)
+                .set({
+                    boardChannelId: boardGuildRow.eggboardChannelId,
+                    boardMessageId: boardMsgId
+                })
+                .where(eq(eggboardEntry.id, entry.id));
         }
     }
 }

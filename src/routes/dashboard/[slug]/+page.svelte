@@ -36,6 +36,8 @@
         invalid_channel_ratings: m["dashboard.slug.errors.invalid_channel_ratings"],
         invalid_logch: m["dashboard.slug.errors.invalid_logch"],
         invalid_battle_time: m["dashboard.slug.errors.invalid_battle_time"],
+        invalid_eggboard_channel: m["dashboard.slug.errors.invalid_eggboard_channel"],
+        invalid_eggboard_threshold: m["dashboard.slug.errors.invalid_eggboard_threshold"],
         invite_failed: m["dashboard.slug.errors.invite_failed"],
         save_failed: m["dashboard.slug.errors.save_failed"],
         unknown: m["dashboard.slug.errors.unknown"]
@@ -81,7 +83,9 @@
             channelRatingsKey(formState.channelRatings) !==
                 channelRatingsKey(data.settings.channelRatings) ||
             formState.logch !== data.settings.logch ||
-            formState.battleTime !== data.settings.battleTime
+            formState.battleTime !== data.settings.battleTime ||
+            formState.eggboardChannelId !== data.settings.eggboardChannelId ||
+            formState.eggboardThreshold !== data.settings.eggboardThreshold
     );
 
     function initForm() {
@@ -94,7 +98,9 @@
             ratings: structuredClone(data.settings.ratings) as GuildRatings,
             channelRatings: structuredClone(data.settings.channelRatings) as GuildChannelRatings,
             logch: data.settings.logch,
-            battleTime: data.settings.battleTime
+            battleTime: data.settings.battleTime,
+            eggboardChannelId: data.settings.eggboardChannelId,
+            eggboardThreshold: data.settings.eggboardThreshold
         };
     }
 
@@ -532,6 +538,63 @@
                             bind:value={formState.battleTime}
                         />
                         <span>{m["dashboard.slug.battles.minutes"]()}</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="section">
+            <div class="section-label">
+                <h2>{m["dashboard.slug.eggboard.title"]()}</h2>
+                <p class="section-desc">{m["dashboard.slug.eggboard.desc"]()}</p>
+            </div>
+
+            <div class="settings-list">
+                <div class="setting-row">
+                    <div class="setting-info">
+                        <label for="eggboardChannelId">
+                            {m["dashboard.slug.eggboard.channel.title"]()}
+                        </label>
+                        <p>{m["dashboard.slug.eggboard.channel.desc"]()}</p>
+                    </div>
+                    <select
+                        id="eggboardChannelId"
+                        name="eggboardChannelId"
+                        bind:value={formState.eggboardChannelId}
+                    >
+                        <option value="">{m["dashboard.slug.eggboard.none"]()}</option>
+                        {#if formState.eggboardChannelId && !textChannels.some((channel) => channel.id === formState.eggboardChannelId)}
+                            <option value={formState.eggboardChannelId}>
+                                {m["dashboard.slug.channels.unknown"]({
+                                    id: formState.eggboardChannelId
+                                })}
+                            </option>
+                        {/if}
+                        {#each textChannels as channel (channel.id)}
+                            <option value={channel.id}>{channelName(channel)}</option>
+                        {/each}
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div class="setting-info">
+                        <label for="eggboardThreshold">
+                            {m["dashboard.slug.eggboard.threshold.title"]()}
+                        </label>
+                        <p>{m["dashboard.slug.eggboard.threshold.desc"]()}</p>
+                    </div>
+                    <div class="field inline">
+                        <input
+                            id="eggboardThreshold"
+                            name="eggboardThreshold"
+                            type="number"
+                            min="1"
+                            max="1000"
+                            step="1"
+                            required
+                            bind:value={formState.eggboardThreshold}
+                        />
+                        <span>{m["dashboard.slug.eggboard.reactions"]()}</span>
                     </div>
                 </div>
             </div>

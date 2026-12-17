@@ -3,6 +3,7 @@ import { fail, redirect } from "@sveltejs/kit";
 import { RATINGS } from "$lib";
 import { localizedHref } from "$lib/i18n";
 import { ApiError } from "$lib/server/api/http";
+import { isValidEggboardThreshold, normalizeEggboardThreshold } from "$lib/server/eggboard";
 import { getBotLanguages } from "$lib/server/languages";
 import {
     CHANNEL_RATING_KEYS,
@@ -123,7 +124,9 @@ export async function load({ locals, request, params }) {
             logch: row.logch?.toString() ?? "",
             ratings: normalizeRatings(row.ratings),
             channelRatings: parseChannelRatingsJson(row.channelRatingsRaw),
-            battleTime: microsecondsToMinutes(Number(row.battleTime))
+            battleTime: microsecondsToMinutes(Number(row.battleTime)),
+            eggboardChannelId: row.eggboardChannelId?.toString() ?? "",
+            eggboardThreshold: normalizeEggboardThreshold(row.eggboardThreshold)
         },
         languages,
         channels
@@ -212,6 +215,25 @@ export const actions = {
             return fail(400, { error: "invalid_battle_time" });
         }
 
+        const eggboardChannelValue = String(data.get("eggboardChannelId") ?? "");
+
+        if (eggboardChannelValue && !/^\d+$/.test(eggboardChannelValue)) {
+            return fail(400, { error: "invalid_eggboard_channel" });
+        }
+
+        if (
+            eggboardChannelValue &&
+            !validTextChannelIds.has(eggboardChannelValue) &&
+            eggboardChannelValue !== current.eggboardChannelId?.toString()
+        ) {
+            return fail(400, { error: "invalid_eggboard_channel" });
+        }
+
+        const eggboardThreshold = Number(data.get("eggboardThreshold"));
+        if (!isValidEggboardThreshold(eggboardThreshold)) {
+            return fail(400, { error: "invalid_eggboard_threshold" });
+        }
+
         const isPublic = data.get("public") === "on";
         let invite = current.invite;
 
@@ -237,7 +259,9 @@ export const actions = {
                 logch: logchValue ? BigInt(logchValue) : null,
                 ratings: { normal: normalRatings, nsfw: nsfwRatings },
                 battle_time_minutes: battleMinutes,
-                channel_ratings: channelRatings
+                channel_ratings: channelRatings,
+                eggboard_channel_id: eggboardChannelValue ? BigInt(eggboardChannelValue) : null,
+                eggboard_threshold: eggboardThreshold
             });
         } catch (error) {
             if (error instanceof ApiError) {

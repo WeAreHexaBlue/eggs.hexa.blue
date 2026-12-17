@@ -145,6 +145,20 @@
                 },
                 "minutes": "Minutes"
             },
+            "eggboard": {
+                "title": "Eggboard",
+                "desc": "Automatically showcase messages that receive enough 🥚 reactions as Eggs in a dedicated channel.",
+                "channel": {
+                    "title": "Eggboard Channel",
+                    "desc": "Pick a text channel to showcase starred messages, or disable Eggboard."
+                },
+                "none": "Disabled",
+                "threshold": {
+                    "title": "Reaction Threshold",
+                    "desc": "Number of 🥚 reactions needed (excluding bots and the author)."
+                },
+                "reactions": "🥚 Reactions"
+            },
             "save": "Save changes",
             "reset": "Reset",
             "saving": "Saving…",
@@ -160,6 +174,8 @@
                 "invalid_channel_ratings": "One or more channel overrides are invalid.",
                 "invalid_logch": "Please choose a valid text channel for logs.",
                 "invalid_battle_time": "Battle duration must be a whole number of minutes.",
+                "invalid_eggboard_channel": "Please choose a valid text channel for the Eggboard.",
+                "invalid_eggboard_threshold": "Eggboard reaction threshold must be a whole number between 1 and 1000.",
                 "invite_failed": "Could not create an invite. Make sure Server Eggs can create invites in this server.",
                 "save_failed": "Something went wrong while saving. Please try again.",
                 "unknown": "Something went wrong. Please try again."

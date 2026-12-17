@@ -11,6 +11,11 @@ import {
 } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
 import {
+    DEFAULT_EGGBOARD_THRESHOLD,
+    isValidEggboardThreshold,
+    normalizeEggboardThreshold
+} from "$lib/server/eggboard";
+import {
     CHANNEL_RATING_KEYS,
     DEFAULT_BATTLE_MINUTES,
     DEFAULT_RATINGS,
@@ -34,7 +39,9 @@ const GUILD_SELECTION = {
     ratings: guild.ratings,
     viewJoinButton: guild.viewJoinButton,
     battleTime: guild.battleTime,
-    channelRatingsRaw: sql<string>`${guild.channelRatings}::text`
+    channelRatingsRaw: sql<string>`${guild.channelRatings}::text`,
+    eggboardChannelId: guild.eggboardChannelId,
+    eggboardThreshold: guild.eggboardThreshold
 };
 
 export type GuildRow = NonNullable<Awaited<ReturnType<typeof findGuildRow>>>;
@@ -51,6 +58,8 @@ export interface SerializedGuild {
     battle_time_us: number;
     battle_time_minutes: number;
     channel_ratings: GuildChannelRatings;
+    eggboard_channel_id: string | null;
+    eggboard_threshold: number;
     egg_count?: number;
     filtered_count?: number;
 }
@@ -71,7 +80,10 @@ export function serializeGuild(
         view_join_button: row.viewJoinButton,
         battle_time_us: battleTimeUs,
         battle_time_minutes: microsecondsToMinutes(battleTimeUs),
-        channel_ratings: parseChannelRatingsJson(row.channelRatingsRaw)
+        channel_ratings: parseChannelRatingsJson(row.channelRatingsRaw),
+        eggboard_channel_id:
+            row.eggboardChannelId !== null ? row.eggboardChannelId.toString() : null,
+        eggboard_threshold: normalizeEggboardThreshold(row.eggboardThreshold)
     };
 
     if (stats?.egg_count !== undefined) out.egg_count = stats.egg_count;
@@ -101,7 +113,9 @@ export async function getOrCreateGuildRow(id: bigint) {
             ratings: DEFAULT_RATINGS,
             viewJoinButton: true,
             battleTime: minutesToMicroseconds(DEFAULT_BATTLE_MINUTES),
-            channelRatings: EMPTY_CHANNEL_RATINGS
+            channelRatings: EMPTY_CHANNEL_RATINGS,
+            eggboardChannelId: null,
+            eggboardThreshold: DEFAULT_EGGBOARD_THRESHOLD
         })
         .onConflictDoNothing();
 
@@ -136,6 +150,8 @@ export interface GuildPatchInput {
     battle_time_minutes?: number;
     battle_time_us?: number;
     channel_ratings?: GuildChannelRatings;
+    eggboard_channel_id?: bigint | null;
+    eggboard_threshold?: number;
 }
 
 export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promise<GuildRow> {
@@ -215,6 +231,18 @@ export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promis
             ? patch.description?.trim().slice(0, 300) || null
             : current.description;
 
+    let nextEggboardThreshold = normalizeEggboardThreshold(current.eggboardThreshold);
+    if (patch.eggboard_threshold !== undefined) {
+        if (!isValidEggboardThreshold(patch.eggboard_threshold)) {
+            throw new ApiError(
+                400,
+                "invalid_eggboard_threshold",
+                "Eggboard threshold must be between 1 and 1000."
+            );
+        }
+        nextEggboardThreshold = patch.eggboard_threshold;
+    }
+
     await db
         .update(guild)
         .set({
@@ -226,7 +254,12 @@ export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promis
             ratings: nextRatings,
             viewJoinButton: patch.view_join_button ?? current.viewJoinButton,
             battleTime: nextBattleTimeUs,
-            channelRatings: sql`${serializeChannelRatings(nextChannelRatings)}::jsonb`
+            channelRatings: sql`${serializeChannelRatings(nextChannelRatings)}::jsonb`,
+            eggboardChannelId:
+                patch.eggboard_channel_id !== undefined
+                    ? patch.eggboard_channel_id
+                    : current.eggboardChannelId,
+            eggboardThreshold: nextEggboardThreshold
         })
         .where(eq(guild.id, id));
 
