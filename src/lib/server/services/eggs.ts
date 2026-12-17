@@ -12,7 +12,11 @@ import {
 } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
 import { postGuildModLog } from "$lib/server/discord";
-import { normalizeMediaCredit, truncateEggText } from "$lib/server/egg-fields";
+import {
+    normalizeMediaCredit,
+    resolveEditedAttachmentClear,
+    truncateEggText
+} from "$lib/server/egg-fields";
 import { fetchEmbedPreview, isEmbedPreviewFresh } from "$lib/server/embed-preview";
 import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
 import { getBotLanguages, langBase } from "$lib/server/languages";
@@ -201,10 +205,13 @@ export async function getEggRowById(id: number): Promise<EggRow | null> {
     return row ?? null;
 }
 
-export async function getHydratedEggById(id: number): Promise<SerializedEgg | null> {
+export async function getHydratedEggById(
+    id: number,
+    opts: { skipPreview?: boolean } = {}
+): Promise<SerializedEgg | null> {
     const row = await getEggRowById(id);
     if (!row) return null;
-    const enriched = await ensureEggEmbedPreview(row);
+    const enriched = opts.skipPreview ? row : await ensureEggEmbedPreview(row);
     const [hydrated] = await hydrateEggs([enriched]);
     return hydrated ?? null;
 }
@@ -888,6 +895,7 @@ export interface CreateEggInput {
     text?: string | null;
     file?: { bytes: Buffer; filename: string; mimeType?: string | null } | null;
     link?: string | null;
+    clearAttachment?: boolean;
     mediaCredit?: string | null;
     rating?: Rating | null;
     secret?: boolean | null;
@@ -1034,6 +1042,7 @@ export interface EditEggInput {
     hasText?: boolean;
     file?: { bytes: Buffer; filename: string; mimeType?: string | null } | null;
     link?: string | null;
+    clearAttachment?: boolean;
     mediaCredit?: string | null;
     hasMediaCredit?: boolean;
     rating?: Rating | null;
@@ -1044,6 +1053,7 @@ export interface EditEggInput {
 export async function editEgg(id: number, input: EditEggInput): Promise<SerializedEgg> {
     const hasLink = input.link !== undefined && input.link !== null && input.link.trim() !== "";
     const hasFile = Boolean(input.file);
+    const requestedClearAttachment = Boolean(input.clearAttachment) && !hasFile && !hasLink;
     const hasText = Boolean(input.hasText || (input.text !== undefined && input.text !== null));
     const hasMediaCredit = Boolean(
         input.hasMediaCredit || (input.mediaCredit !== undefined && input.mediaCredit !== null)
@@ -1053,6 +1063,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
         !hasText &&
         !hasFile &&
         !hasLink &&
+        !requestedClearAttachment &&
         !hasMediaCredit &&
         input.secret === undefined &&
         input.rating === undefined &&
@@ -1093,6 +1104,27 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
         throw new ApiError(403, "cannot", "You don't have permission to manage this Egg.");
     }
 
+    const clearAttachment = resolveEditedAttachmentClear({
+        requestedClear: requestedClearAttachment,
+        hasFile,
+        hasLink,
+        existingAttachPath: existing.attachPath,
+        existingAttachLink: existing.attachLink
+    });
+
+    if (
+        !hasText &&
+        !hasFile &&
+        !hasLink &&
+        !clearAttachment &&
+        !hasMediaCredit &&
+        input.secret === undefined &&
+        input.rating === undefined &&
+        input.lang === undefined
+    ) {
+        throw new ApiError(400, "empty_edit", "You did not specify any edits.");
+    }
+
     const nextText = hasText ? truncateEggText(input.text) : existing.text;
     const cleanLink = hasLink ? input.link!.trim() : null;
     const nextMediaCredit = hasMediaCredit
@@ -1102,10 +1134,19 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
     const media =
         hasFile || hasLink ? await prepareEggMedia({ file: input.file, link: cleanLink }) : null;
 
-    const nextAttachPath = media ? media.attachPath : existing.attachPath;
-    const nextAttachHash = media ? media.attachHash : existing.attachHash;
-    const nextAttachLink = media ? media.attachLink : existing.attachLink;
-    const nextEmbedPreview = media ? media.embedPreview : existing.embedPreview;
+    const nextAttachPath = clearAttachment ? null : media ? media.attachPath : existing.attachPath;
+    const nextAttachHash = clearAttachment ? null : media ? media.attachHash : existing.attachHash;
+    const nextAttachLink = clearAttachment ? null : media ? media.attachLink : existing.attachLink;
+    const nextEmbedPreview = clearAttachment
+        ? null
+        : media
+          ? media.embedPreview
+          : existing.embedPreview;
+    const nextPendingScan = clearAttachment
+        ? false
+        : media
+          ? media.needsScan
+          : existing.pendingScan;
 
     if (nextText === null && !nextAttachPath && !nextAttachLink) {
         if (media) safeRemoveMedia(media.attachPath);
@@ -1139,7 +1180,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                 attachLink: nextAttachLink,
                 mediaCredit: nextMediaCredit,
                 embedPreview: nextEmbedPreview,
-                pendingScan: media ? media.needsScan : existing.pendingScan,
+                pendingScan: nextPendingScan,
                 rating: input.rating ?? existing.rating,
                 secret:
                     input.secret !== undefined && input.secret !== null
@@ -1152,10 +1193,10 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
             .returning();
         committed = true;
 
-        if (media && oldAttachPath && oldAttachPath !== nextAttachPath) {
+        if ((media || clearAttachment) && oldAttachPath && oldAttachPath !== nextAttachPath) {
             safeRemoveMedia(oldAttachPath);
         }
-        if (media) {
+        if (media || clearAttachment) {
             removeCachedEggAudioLink(id);
         }
 

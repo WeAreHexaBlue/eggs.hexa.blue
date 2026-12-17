@@ -38,7 +38,8 @@ export async function GET(event) {
             return jsonOk({ egg });
         }
 
-        const egg = await getHydratedEggById(eggId);
+        const skipPreview = params.get("skip_preview") === "true";
+        const egg = await getHydratedEggById(eggId, { skipPreview });
         if (!egg) {
             throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
                 egg_id: eggId
@@ -131,6 +132,7 @@ export async function PATCH(event) {
         const hasText = "text" in fields;
         const text = hasText ? (typeof fields.text === "string" ? fields.text : null) : undefined;
         const link = typeof fields.link === "string" ? fields.link : null;
+        const clearAttachment = Boolean(fields.clear_attachment);
         const hasMediaCredit = "media_credit" in fields;
         const mediaCredit = hasMediaCredit
             ? typeof fields.media_credit === "string"
@@ -164,6 +166,7 @@ export async function PATCH(event) {
             hasText,
             file: fileInput,
             link,
+            clearAttachment,
             mediaCredit,
             hasMediaCredit,
             rating,

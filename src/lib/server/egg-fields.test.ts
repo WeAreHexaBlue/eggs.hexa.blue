@@ -6,6 +6,7 @@ import {
     MEDIA_CREDIT_MAX_LENGTH,
     mergeEggBattleStatRows,
     normalizeMediaCredit,
+    resolveEditedAttachmentClear,
     truncateEggText
 } from "./egg-fields";
 
@@ -56,5 +57,58 @@ describe("egg-fields", () => {
         assert.deepEqual(merged.get(10), { wins: 3, losses: 4, ties: 2 });
         assert.deepEqual(merged.get(20), { wins: 0, losses: 1, ties: 4 });
         assert.equal(merged.get(999), undefined);
+    });
+
+    it("resolves whether an edit clears an existing attachment", () => {
+        assert.equal(
+            resolveEditedAttachmentClear({
+                requestedClear: true,
+                hasFile: false,
+                hasLink: false,
+                existingAttachPath: "/media/a.webp",
+                existingAttachLink: null
+            }),
+            true
+        );
+        assert.equal(
+            resolveEditedAttachmentClear({
+                requestedClear: true,
+                hasFile: false,
+                hasLink: false,
+                existingAttachPath: null,
+                existingAttachLink: "https://example.com/a.gif"
+            }),
+            true
+        );
+        assert.equal(
+            resolveEditedAttachmentClear({
+                requestedClear: true,
+                hasFile: true,
+                hasLink: false,
+                existingAttachPath: "/media/a.webp",
+                existingAttachLink: null
+            }),
+            false
+        );
+        assert.equal(
+            resolveEditedAttachmentClear({
+                requestedClear: true,
+                hasFile: false,
+                hasLink: true,
+                existingAttachPath: null,
+                existingAttachLink: "https://example.com/a.gif"
+            }),
+            false
+        );
+        assert.equal(
+            resolveEditedAttachmentClear({
+                requestedClear: true,
+                hasFile: false,
+                hasLink: false,
+                existingAttachPath: null,
+                existingAttachLink: null
+            }),
+            false
+        );
     });
 });
