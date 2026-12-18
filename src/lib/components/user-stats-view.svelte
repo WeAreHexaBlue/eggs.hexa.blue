@@ -179,7 +179,7 @@
     }
 
     .stat-card {
-        @apply flex flex-col gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 text-left shadow-lg;
+        @apply flex flex-col gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 text-center shadow-lg sm:text-left;
 
         h3 {
             @apply text-lg font-bold text-white;
@@ -203,7 +203,7 @@
     }
 
     .rows {
-        @apply grid gap-1.5 text-sm;
+        @apply grid gap-1.5 text-left text-sm;
 
         div {
             @apply flex items-center justify-between gap-2 border-b border-white/5 pb-1 last:border-b-0 last:pb-0;

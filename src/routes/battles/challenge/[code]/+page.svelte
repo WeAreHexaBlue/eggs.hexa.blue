@@ -110,7 +110,7 @@
 <ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
 
 <main class="shell">
-    <div>
+    <div class="crumbs">
         <a href={resolve(localizedHref("/battles") as "/")} class="back-link">
             ← {m["back"]()}
         </a>
@@ -183,7 +183,7 @@
             {:else if isChallenger}
                 <div class="status-box">
                     <p>{m["battles.challenge.own_notice"]()}</p>
-                    <div class="flex flex-wrap gap-2">
+                    <div class="flex flex-wrap justify-center gap-2 sm:justify-end">
                         <button type="button" class="btn-muted" onclick={copyInviteUrl}>
                             {copied ? m["app.common.copied"]() : m["app.common.copy_link"]()}
                         </button>
@@ -231,7 +231,11 @@
     @reference "../../../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-16 text-left;
+        @apply mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-16 text-center sm:text-left;
+    }
+
+    .crumbs {
+        @apply text-left;
     }
 
     .back-link {
@@ -239,7 +243,7 @@
     }
 
     .gate-card {
-        @apply grid justify-items-start gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6;
+        @apply grid justify-items-center gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-center sm:justify-items-start sm:text-left;
 
         h2 {
             @apply text-xl font-bold text-white;
@@ -254,7 +258,7 @@
     }
 
     .invite-head {
-        @apply flex flex-wrap items-center justify-between gap-3;
+        @apply flex flex-col items-center gap-3 sm:flex-row sm:flex-wrap sm:justify-between;
 
         h1 {
             @apply text-2xl font-extrabold text-white;
@@ -274,7 +278,7 @@
     }
 
     .status-box {
-        @apply flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/30 p-4 text-sm text-gray-200;
+        @apply flex flex-col items-center justify-center gap-3 rounded-xl border border-white/10 bg-black/30 p-4 text-center text-sm text-gray-200 sm:flex-row sm:flex-wrap sm:justify-between sm:text-left;
 
         &.success {
             @apply border-emerald-400/35 bg-emerald-500/15 text-emerald-100;
@@ -282,7 +286,7 @@
     }
 
     .accept-form {
-        @apply grid gap-3 rounded-xl border border-blurple-light/30 bg-black/30 p-4;
+        @apply grid gap-3 rounded-xl border border-blurple-light/30 bg-black/30 p-4 text-left;
     }
 
     .field-label {

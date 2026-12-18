@@ -122,11 +122,11 @@
     }
 
     .top-row {
-        @apply flex flex-wrap items-center justify-between gap-2;
+        @apply flex flex-col items-center gap-2 sm:flex-row sm:flex-wrap sm:justify-between;
     }
 
     .badges {
-        @apply flex flex-wrap items-center gap-1.5;
+        @apply flex flex-wrap items-center justify-center gap-1.5 sm:justify-start;
     }
 
     .status-pill {

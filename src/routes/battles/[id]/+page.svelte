@@ -112,7 +112,7 @@
 <ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
 
 <main class="shell">
-    <div>
+    <div class="crumbs">
         <a href={resolve(localizedHref("/battles") as "/")} class="back-link">
             ← {m["back"]()}
         </a>
@@ -283,7 +283,11 @@
     @reference "../../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 text-left;
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 text-center sm:text-left;
+    }
+
+    .crumbs {
+        @apply text-left;
     }
 
     .back-link {
@@ -291,7 +295,7 @@
     }
 
     .gate-card {
-        @apply grid justify-items-start gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6;
+        @apply grid justify-items-center gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-center sm:justify-items-start sm:text-left;
 
         h2 {
             @apply text-xl font-bold text-white;
@@ -302,7 +306,7 @@
     }
 
     .arena-head {
-        @apply flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-mist-800/90 p-5;
+        @apply flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-mist-800/90 p-5 sm:flex-row sm:flex-wrap sm:justify-between;
 
         h1 {
             @apply text-2xl font-extrabold text-white sm:text-3xl;
@@ -310,7 +314,7 @@
     }
 
     .badges {
-        @apply flex flex-wrap items-center gap-2;
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-start;
     }
 
     .status-pill {
@@ -330,7 +334,7 @@
     }
 
     .winner-banner {
-        @apply flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-yellow-400/40 bg-yellow-500/15 p-4 text-white;
+        @apply flex flex-col items-center justify-center gap-3 rounded-2xl border border-yellow-400/40 bg-yellow-500/15 p-4 text-center text-white sm:flex-row sm:flex-wrap sm:justify-between sm:text-left;
     }
 
     .muted {
@@ -370,7 +374,7 @@
     }
 
     .contender-head {
-        @apply flex items-center justify-between gap-2;
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-between;
 
         h2 {
             @apply text-lg font-extrabold text-white;

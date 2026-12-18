@@ -128,7 +128,7 @@
             <input type="checkbox" bind:checked={allowExplicitDms} class="toggle-box" />
         </label>
 
-        <div class="setting-row">
+        <div class="setting-row-stack">
             <div>
                 <strong>{m["profile.settings.lang"]()}</strong>
             </div>
@@ -140,7 +140,7 @@
             </select>
         </div>
 
-        <div class="setting-row">
+        <div class="setting-row-stack">
             <div>
                 <strong>🌶️ {m["profile.settings.explicit_web"]()}</strong>
                 <p>{m["profile.settings.explicit_web_desc"]()}</p>
@@ -162,7 +162,7 @@
             <p class="text-sm font-semibold text-red-300">{errorMsg}</p>
         {/if}
 
-        <div class="flex justify-end pt-2">
+        <div class="flex justify-center pt-2 sm:justify-end">
             <button type="submit" class="btn-primary" disabled={saving}>
                 {saving ? m["app.common.saving"]() : m["app.common.save"]()}
             </button>
@@ -174,11 +174,11 @@
     @reference "../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-16 text-left;
+        @apply mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
     }
 
     .profile-head {
-        @apply flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl;
+        @apply flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl sm:flex-row sm:flex-wrap sm:justify-between;
 
         h1 {
             @apply text-2xl font-extrabold text-white sm:text-3xl;
@@ -186,7 +186,7 @@
     }
 
     .identity {
-        @apply flex items-center gap-4;
+        @apply flex flex-col items-center gap-3 sm:flex-row sm:gap-4;
     }
 
     .avatar {
@@ -198,7 +198,7 @@
     }
 
     .quick-links {
-        @apply flex flex-wrap items-center gap-2;
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
     }
 
     .settings-card {
@@ -210,7 +210,19 @@
     }
 
     .setting-row {
-        @apply flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-3 last:border-b-0 last:pb-0;
+        @apply flex items-center justify-between gap-4 border-b border-white/10 pb-3 text-left last:border-b-0 last:pb-0;
+
+        strong {
+            @apply block text-sm font-bold text-white;
+        }
+
+        p {
+            @apply text-xs text-gray-400;
+        }
+    }
+
+    .setting-row-stack {
+        @apply flex flex-col items-center gap-3 border-b border-white/10 pb-3 text-center last:border-b-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:text-left;
 
         strong {
             @apply block text-sm font-bold text-white;

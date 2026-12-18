@@ -369,7 +369,7 @@
                 bind:value={searchQuery}
                 oninput={handleSearchInput}
                 placeholder={m["eggs.search.placeholder"]()}
-                class="field-input flex-1"
+                class="field-input w-full min-w-0 sm:w-auto sm:flex-1"
             />
             <button type="submit" class="btn-primary">{m["eggs.search.submit"]()}</button>
             {#if hasActiveFilters}
@@ -500,11 +500,11 @@
     @reference "../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-left;
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
     }
 
     .page-head {
-        @apply flex flex-wrap items-center justify-between gap-4;
+        @apply flex flex-col items-center gap-4 sm:flex-row sm:flex-wrap sm:justify-between;
 
         h1 {
             @apply text-3xl font-extrabold text-white sm:text-4xl;
@@ -524,7 +524,7 @@
     }
 
     .random-panel {
-        @apply grid gap-4 rounded-2xl border border-blurple-light/35 bg-mist-800/95 p-5 shadow-xl;
+        @apply grid justify-items-center gap-4 rounded-2xl border border-blurple-light/35 bg-mist-800/95 p-5 shadow-xl sm:justify-items-stretch;
 
         h2 {
             @apply text-xl font-extrabold text-white;
@@ -536,7 +536,7 @@
     }
 
     .random-controls {
-        @apply flex flex-wrap items-center gap-3;
+        @apply flex flex-wrap items-center justify-center gap-3 sm:justify-start;
     }
 
     .roll-btn {
@@ -544,11 +544,11 @@
     }
 
     .roll-result {
-        @apply grid gap-3 border-t border-white/10 pt-3;
+        @apply grid w-full gap-3 border-t border-white/10 pt-3;
     }
 
     .roll-banners {
-        @apply flex flex-wrap gap-2;
+        @apply flex flex-wrap justify-center gap-2 sm:justify-start;
     }
 
     .pill-new {
@@ -568,7 +568,7 @@
     }
 
     .tabs {
-        @apply flex flex-wrap gap-2 border-b border-white/10 pb-2;
+        @apply flex flex-wrap justify-center gap-2 border-b border-white/10 pb-2 sm:justify-start;
 
         a {
             @apply rounded-xl px-4 py-2 text-sm font-bold text-gray-300 transition hover:bg-mist-800 hover:text-white;
@@ -584,11 +584,11 @@
     }
 
     .search-row {
-        @apply flex flex-wrap gap-2;
+        @apply flex flex-wrap justify-center gap-2 sm:justify-start;
     }
 
     .filter-controls {
-        @apply flex flex-wrap items-center gap-2.5;
+        @apply flex flex-wrap items-center justify-center gap-2.5 sm:justify-start;
     }
 
     .field-input,

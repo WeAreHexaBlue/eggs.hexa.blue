@@ -62,11 +62,11 @@
 
     .modal {
         @apply w-full max-w-md rounded-2xl border border-red-400/40 bg-mist-900 p-6 shadow-2xl;
-        @apply grid gap-4 text-left;
+        @apply grid gap-4 text-center sm:text-left;
     }
 
     .header {
-        @apply flex items-center gap-3;
+        @apply flex flex-col items-center gap-2 sm:flex-row sm:gap-3;
 
         h2 {
             @apply text-xl font-bold text-white;
@@ -82,7 +82,7 @@
     }
 
     .actions {
-        @apply flex flex-wrap justify-end gap-3 pt-2;
+        @apply flex flex-wrap justify-center gap-3 pt-2 sm:justify-end;
     }
 
     .btn-secondary {

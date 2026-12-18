@@ -38,6 +38,61 @@
 
     const entries = $derived(data.leaderboard.entries);
     const podium = $derived(entries.slice(0, 3));
+
+    function autoWrapPodium(node: HTMLElement, key: string) {
+        let currentKey = key;
+        let lastWidth = -1;
+        let destroyed = false;
+
+        function measure(force = false) {
+            if (destroyed || typeof window === "undefined") return;
+            if (window.innerWidth >= 640) {
+                node.removeAttribute("data-wrapped");
+                node.removeAttribute("data-measuring");
+                lastWidth = -1;
+                return;
+            }
+
+            const width = node.clientWidth;
+            if (!force && width === lastWidth) return;
+            lastWidth = width;
+
+            node.removeAttribute("data-wrapped");
+            node.setAttribute("data-measuring", "true");
+            const overflows = node.scrollWidth > node.clientWidth + 1;
+            node.removeAttribute("data-measuring");
+            if (overflows) {
+                node.setAttribute("data-wrapped", "true");
+            }
+        }
+
+        measure(true);
+
+        const ro =
+            typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => measure()) : null;
+        ro?.observe(node);
+
+        const onResize = () => measure(true);
+        window.addEventListener("resize", onResize);
+
+        void document.fonts?.ready.then(() => {
+            if (!destroyed) measure(true);
+        });
+
+        return {
+            update(nextKey: string) {
+                if (nextKey === currentKey) return;
+                currentKey = nextKey;
+                lastWidth = -1;
+                measure(true);
+            },
+            destroy() {
+                destroyed = true;
+                ro?.disconnect();
+                window.removeEventListener("resize", onResize);
+            }
+        };
+    }
 </script>
 
 <svelte:head>
@@ -85,48 +140,57 @@
                     {@const profile = data.isEggCategory ? null : data.profiles[entry.id]}
                     {@const preview = data.isEggCategory ? data.eggPreviews[entry.id] : null}
                     <div class={`podium-card rank-${entry.rank}`}>
-                        <span class="medal">{medal(entry.rank)}</span>
-                        {#if data.isEggCategory}
-                            {#if preview?.linkable}
-                                <a
-                                    href={resolve(localizedHref(`/eggs/${entry.id}`) as "/")}
-                                    class="entry-title hover:underline"
-                                >
-                                    Egg #{entry.id}
-                                </a>
-                            {:else}
-                                <span class="entry-title">
-                                    {#if preview?.secret}
-                                        ⭐ {m["leaderboards.secret_egg"]()} #{entry.id}
+                        <div
+                            class="podium-main"
+                            use:autoWrapPodium={`${data.category}:${entry.id}:${entry.count}`}
+                        >
+                            <span class="medal">{medal(entry.rank)}</span>
+                            <div class="podium-identity">
+                                {#if data.isEggCategory}
+                                    {#if preview?.linkable}
+                                        <a
+                                            href={resolve(
+                                                localizedHref(`/eggs/${entry.id}`) as "/"
+                                            )}
+                                            class="entry-title hover:underline"
+                                        >
+                                            Egg #{entry.id}
+                                        </a>
                                     {:else}
-                                        🌶️ Egg #{entry.id}
+                                        <span class="entry-title">
+                                            {#if preview?.secret}
+                                                ⭐ {m["leaderboards.secret_egg"]()} #{entry.id}
+                                            {:else}
+                                                🌶️ Egg #{entry.id}
+                                            {/if}
+                                        </span>
                                     {/if}
-                                </span>
-                            {/if}
-                            {#if preview?.snippet}
-                                <p class="snippet">{preview.snippet}</p>
-                            {/if}
-                        {:else if profile?.linkable}
-                            <a
-                                href={resolve(localizedHref(`/users/${entry.id}`) as "/")}
-                                class="user-row hover:underline"
-                            >
-                                {#if profile.avatarUrl}
-                                    <img
-                                        src={profile.avatarUrl}
-                                        alt=""
-                                        class="avatar"
-                                        referrerpolicy="no-referrer"
-                                    />
+                                {:else if profile?.linkable}
+                                    <a
+                                        href={resolve(localizedHref(`/users/${entry.id}`) as "/")}
+                                        class="user-row hover:underline"
+                                    >
+                                        {#if profile.avatarUrl}
+                                            <img
+                                                src={profile.avatarUrl}
+                                                alt=""
+                                                class="avatar"
+                                                referrerpolicy="no-referrer"
+                                            />
+                                        {/if}
+                                        <span class="entry-title">{profile.displayName}</span>
+                                    </a>
+                                {:else}
+                                    <span class="entry-title">
+                                        {profile?.displayName ?? m["app.common.private_user"]()}
+                                    </span>
                                 {/if}
-                                <span class="entry-title">{profile.displayName}</span>
-                            </a>
-                        {:else}
-                            <span class="entry-title">
-                                {profile?.displayName ?? m["app.common.private_user"]()}
-                            </span>
+                            </div>
+                            <span class="podium-score">{entry.count}</span>
+                        </div>
+                        {#if data.isEggCategory && preview?.snippet}
+                            <p class="snippet">{preview.snippet}</p>
                         {/if}
-                        <span class="podium-score">{entry.count}</span>
                     </div>
                 {/each}
             </section>
@@ -224,7 +288,7 @@
     @reference "../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-16 text-left;
+        @apply mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
     }
 
     .page-head h1 {
@@ -236,7 +300,7 @@
     }
 
     .tabs {
-        @apply flex flex-wrap gap-2 border-b border-white/10 pb-2;
+        @apply flex flex-wrap justify-center gap-2 border-b border-white/10 pb-2 sm:justify-start;
 
         a {
             @apply rounded-xl px-4 py-2 text-sm font-bold text-gray-300 transition hover:bg-mist-800 hover:text-white;
@@ -248,15 +312,15 @@
     }
 
     .self-banner {
-        @apply flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blurple-light/40 bg-blurple/15 px-5 py-3;
+        @apply flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-blurple-light/40 bg-blurple/15 px-5 py-3 sm:justify-between;
     }
 
     .podium {
-        @apply grid grid-cols-1 gap-4 sm:grid-cols-3;
+        @apply grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4;
     }
 
     .podium-card {
-        @apply flex flex-col items-start gap-2 rounded-2xl border border-white/10 bg-mist-800/95 p-5 shadow-lg;
+        @apply flex flex-col items-center gap-2 rounded-2xl border border-white/10 bg-mist-800/95 p-4 text-center shadow-lg sm:p-5;
 
         &.rank-1 {
             @apply border-yellow-400/50 bg-yellow-500/10;
@@ -271,12 +335,32 @@
         }
     }
 
+    .podium-main {
+        @apply flex w-full flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 sm:flex-col sm:gap-2;
+
+        &[data-measuring="true"] {
+            @apply flex-nowrap;
+
+            .podium-identity {
+                @apply w-auto shrink-0 whitespace-nowrap;
+            }
+
+            .entry-title {
+                @apply whitespace-nowrap;
+            }
+        }
+    }
+
+    .podium-identity {
+        @apply flex min-w-0 items-center justify-center gap-2;
+    }
+
     .medal {
-        @apply text-2xl;
+        @apply shrink-0 text-2xl;
     }
 
     .entry-title {
-        @apply text-lg font-extrabold text-white;
+        @apply text-lg font-extrabold break-words text-white;
     }
 
     .snippet {
@@ -284,15 +368,33 @@
     }
 
     .podium-score {
-        @apply mt-auto rounded-full bg-black/40 px-3 py-1 font-mono text-sm font-extrabold text-white;
+        @apply shrink-0 rounded-full bg-black/40 px-3 py-1 font-mono text-sm font-extrabold text-white sm:mt-auto;
     }
 
     .user-row {
-        @apply inline-flex items-center gap-2;
+        @apply inline-flex min-w-0 items-center justify-center gap-2;
     }
 
     .avatar {
-        @apply size-8 rounded-full object-cover;
+        @apply size-8 shrink-0 rounded-full object-cover;
+    }
+
+    @media (width < 40rem) {
+        .podium-main[data-wrapped="true"] {
+            @apply flex-wrap justify-center gap-x-3 gap-y-2;
+
+            .podium-identity {
+                @apply order-1 w-full justify-center;
+            }
+
+            .medal {
+                @apply order-2;
+            }
+
+            .podium-score {
+                @apply order-3;
+            }
+        }
     }
 
     .avatar-sm {

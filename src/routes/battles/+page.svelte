@@ -236,7 +236,7 @@
             {#if publicError}
                 <p class="error-msg">{publicError}</p>
             {/if}
-            <div class="flex justify-end gap-2">
+            <div class="flex flex-wrap justify-center gap-2 sm:justify-end">
                 <button type="button" class="btn-muted" onclick={() => (publicOpen = false)}>
                     {m["app.common.cancel"]()}
                 </button>
@@ -285,7 +285,7 @@
                         {m["battles.create_challenge.ready"]()}
                     </span>
                     <code class="invite-url">{challengeUrl(createdChallenge.code)}</code>
-                    <div class="flex flex-wrap gap-2">
+                    <div class="flex flex-wrap justify-center gap-2 sm:justify-start">
                         <button
                             type="button"
                             class="btn-muted"
@@ -306,7 +306,7 @@
                     </div>
                 </div>
             {/if}
-            <div class="flex justify-end gap-2">
+            <div class="flex flex-wrap justify-center gap-2 sm:justify-end">
                 <button type="button" class="btn-muted" onclick={() => (challengeOpen = false)}>
                     {m["app.common.cancel"]()}
                 </button>
@@ -463,11 +463,11 @@
     @reference "../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-left;
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
     }
 
     .page-head {
-        @apply flex flex-wrap items-center justify-between gap-4;
+        @apply flex flex-col items-center gap-4 sm:flex-row sm:flex-wrap sm:justify-between;
 
         h1 {
             @apply text-3xl font-extrabold text-white sm:text-4xl;
@@ -479,7 +479,7 @@
     }
 
     .head-actions {
-        @apply flex flex-wrap items-center gap-2;
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
     }
 
     .explicit-toggle {
@@ -507,7 +507,7 @@
     }
 
     .field-label {
-        @apply grid gap-1 text-xs font-semibold text-gray-300;
+        @apply grid gap-1 text-left text-xs font-semibold text-gray-300;
     }
 
     .field-input {
@@ -515,19 +515,19 @@
     }
 
     .check-row {
-        @apply inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-gray-200;
+        @apply inline-flex cursor-pointer items-center justify-center gap-2 text-sm font-semibold text-gray-200 sm:justify-start;
     }
 
     .invite-ready {
-        @apply grid gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-3 text-sm;
+        @apply grid justify-items-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-3 text-sm sm:justify-items-stretch;
     }
 
     .invite-url {
-        @apply overflow-x-auto rounded-lg bg-black/45 px-2.5 py-1.5 text-xs text-gray-200;
+        @apply max-w-full overflow-x-auto rounded-lg bg-black/45 px-2.5 py-1.5 text-xs text-gray-200;
     }
 
     .tabs {
-        @apply flex flex-wrap gap-2 border-b border-white/10 pb-2;
+        @apply flex flex-wrap justify-center gap-2 border-b border-white/10 pb-2 sm:justify-start;
 
         a {
             @apply rounded-xl px-4 py-2 text-sm font-bold text-gray-300 transition hover:bg-mist-800 hover:text-white;
@@ -547,7 +547,7 @@
     }
 
     .challenge-item {
-        @apply flex flex-col gap-2 rounded-2xl border border-white/10 bg-mist-800/90 p-4;
+        @apply flex flex-col gap-2 rounded-2xl border border-white/10 bg-mist-800/90 p-4 text-left;
     }
 
     .status-tag {

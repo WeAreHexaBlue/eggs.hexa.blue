@@ -412,7 +412,11 @@
     @reference "../../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 pb-16 text-left;
+        @apply mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 pb-16 text-center sm:text-left;
+    }
+
+    .crumbs {
+        @apply text-left;
     }
 
     .back-link {
@@ -420,7 +424,7 @@
     }
 
     .gate-card {
-        @apply grid justify-items-start gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6;
+        @apply grid justify-items-center gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-center sm:justify-items-start sm:text-left;
 
         h2 {
             @apply text-xl font-bold text-white;
@@ -436,7 +440,7 @@
     }
 
     .detail-head {
-        @apply flex flex-wrap items-center justify-between gap-3;
+        @apply flex flex-col items-center gap-3 sm:flex-row sm:flex-wrap sm:justify-between;
 
         h1 {
             @apply text-2xl font-extrabold text-white sm:text-3xl;
@@ -444,7 +448,7 @@
     }
 
     .badges {
-        @apply flex flex-wrap items-center gap-2;
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-start;
     }
 
     .badge {
@@ -456,11 +460,11 @@
     }
 
     .egg-body {
-        @apply text-base leading-relaxed break-words whitespace-pre-wrap text-gray-100;
+        @apply text-left text-base leading-relaxed break-words whitespace-pre-wrap text-gray-100;
     }
 
     .actions-bar {
-        @apply flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4;
+        @apply flex flex-col items-center gap-3 border-t border-white/10 pt-4 sm:flex-row sm:flex-wrap sm:justify-between;
     }
 
     .vote-box {
@@ -488,7 +492,7 @@
     }
 
     .action-buttons {
-        @apply flex flex-wrap items-center gap-2;
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
     }
 
     .btn-primary {
@@ -504,7 +508,7 @@
     }
 
     .inline-form {
-        @apply grid gap-3 rounded-xl border border-white/10 bg-black/30 p-4;
+        @apply grid gap-3 rounded-xl border border-white/10 bg-black/30 p-4 text-left;
     }
 
     .field-label {
@@ -525,7 +529,7 @@
     }
 
     .meta-box {
-        @apply rounded-xl bg-black/25 p-3.5;
+        @apply rounded-xl bg-black/25 p-3.5 text-center sm:text-left;
 
         h3 {
             @apply mb-1.5 text-xs font-bold tracking-wide text-gray-400 uppercase;
@@ -533,7 +537,7 @@
     }
 
     .creator-link {
-        @apply inline-flex items-center gap-2 text-sm font-bold text-white hover:text-blurple-light hover:underline;
+        @apply inline-flex items-center justify-center gap-2 text-sm font-bold text-white hover:text-blurple-light hover:underline sm:justify-start;
     }
 
     .avatar {

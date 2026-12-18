@@ -112,11 +112,11 @@
     @reference "../../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-left;
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
     }
 
     .user-head {
-        @apply flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl;
+        @apply flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl sm:flex-row sm:flex-wrap sm:justify-between;
 
         h1 {
             @apply text-2xl font-extrabold text-white sm:text-3xl;
@@ -124,7 +124,7 @@
     }
 
     .identity {
-        @apply flex items-center gap-4;
+        @apply flex flex-col items-center gap-3 sm:flex-row sm:gap-4;
     }
 
     .avatar {
