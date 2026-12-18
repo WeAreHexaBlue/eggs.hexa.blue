@@ -72,6 +72,7 @@ export async function createReport(opts: {
             text: eggInfo.text,
             attachPath: eggInfo.attach_path,
             attachLink: eggInfo.attach_link,
+            mediaCredit: eggInfo.media_credit,
             rating: eggInfo.rating,
             secret: eggInfo.secret,
             creatorId: eggInfo.creator_id !== null ? BigInt(eggInfo.creator_id) : null,
@@ -79,7 +80,9 @@ export async function createReport(opts: {
             originId: eggInfo.origin_id !== null ? BigInt(eggInfo.origin_id) : null,
             originDescription: eggInfo.origin_description,
             collectionsCount: eggInfo.collections_count,
-            battleWinsCount: eggInfo.battle_wins_count
+            battleWinsCount: eggInfo.battle_wins_count,
+            battleLossesCount: eggInfo.battle_losses_count,
+            battleTiesCount: eggInfo.battle_ties_count
         },
         opts.reporterId
     );

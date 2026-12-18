@@ -51,6 +51,7 @@ export const egg = pgTable(
         originId: bigint("origin_id", { mode: "bigint" }),
         attachHash: varchar("attach_hash", { length: 64 }),
         attachLink: text("attach_link"),
+        mediaCredit: text("media_credit"),
         secret: boolean().default(false).notNull(),
         rating: varchar({ length: 12 }).$type<Rating>().default("SAFE").notNull(),
         lang: varchar({ length: 5 }).default("en").notNull(),

@@ -2,7 +2,6 @@ import { and, count, eq, inArray, isNull, notInArray, or, sql, type SQL } from "
 
 import { db } from "$lib/server/db";
 import {
-    battle,
     duser,
     egg,
     guild,
@@ -12,6 +11,8 @@ import {
 } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
 import { postGuildModLog } from "$lib/server/discord";
+import { normalizeMediaCredit, truncateEggText } from "$lib/server/egg-fields";
+import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
 import { getBotLanguages, langBase } from "$lib/server/languages";
 import {
     downloadUrlToBuffer,
@@ -58,6 +59,7 @@ export interface SerializedEgg {
     media_url: string | null;
     attach_hash: string | null;
     attach_link: string | null;
+    media_credit: string | null;
     lang: string;
     rating: Rating;
     secret: boolean;
@@ -69,6 +71,8 @@ export interface SerializedEgg {
     origin_invite: string | null;
     collections_count: number;
     battle_wins_count: number;
+    battle_losses_count: number;
+    battle_ties_count: number;
     created_at: string;
     edited_at: string;
 }
@@ -84,7 +88,7 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
         ...new Set(rows.map((r) => r.originId).filter((id): id is bigint => id !== null))
     ];
 
-    const [creatorRows, originRows, collCounts, winCounts] = await Promise.all([
+    const [creatorRows, originRows, collCounts, battleStatsMap] = await Promise.all([
         creatorIds.length > 0
             ? db
                   .select({ id: duser.id, public: duser.public })
@@ -102,25 +106,17 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
             .from(userCollectedEggs)
             .where(inArray(userCollectedEggs.eggId, eggIds))
             .groupBy(userCollectedEggs.eggId),
-        db
-            .select({ winnerId: battle.winnerId, c: count() })
-            .from(battle)
-            .where(inArray(battle.winnerId, eggIds))
-            .groupBy(battle.winnerId)
+        fetchEggBattleStats(eggIds)
     ]);
 
     const creatorMap = new Map(creatorRows.map((c) => [c.id, c.public]));
     const originMap = new Map(originRows.map((o) => [o.id, o]));
     const collMap = new Map(collCounts.map((r) => [r.eggId, Number(r.c)]));
-    const winMap = new Map(
-        winCounts
-            .filter((r): r is { winnerId: number; c: number } => r.winnerId !== null)
-            .map((r) => [r.winnerId, Number(r.c)])
-    );
 
     return rows.map((row) => {
         const origin = row.originId !== null ? originMap.get(row.originId) : undefined;
         const filename = mediaFilenameFromPath(row.attachPath);
+        const battleStats = battleStatsMap.get(row.id);
 
         return {
             id: row.id,
@@ -130,6 +126,7 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
             media_url: filename ? `/api/v1/media/${encodeURIComponent(filename)}` : null,
             attach_hash: row.attachHash,
             attach_link: row.attachLink,
+            media_credit: row.mediaCredit,
             lang: row.lang,
             rating: row.rating,
             secret: row.secret,
@@ -141,7 +138,9 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
             origin_description: origin?.description ?? null,
             origin_invite: origin?.invite ?? null,
             collections_count: collMap.get(row.id) ?? 0,
-            battle_wins_count: winMap.get(row.id) ?? 0,
+            battle_wins_count: battleStats?.wins ?? 0,
+            battle_losses_count: battleStats?.losses ?? 0,
+            battle_ties_count: battleStats?.ties ?? 0,
             created_at: row.createdAt,
             edited_at: row.editedAt
         };
@@ -636,13 +635,6 @@ export async function searchEggs(opts: {
     return hydrateEggs(matched.slice(0, max));
 }
 
-function truncateEggText(text: string | null | undefined): string | null {
-    if (text === undefined || text === null) return null;
-    const trimmed = text.trim();
-    if (!trimmed) return null;
-    return trimmed.length > 4000 ? `${trimmed.slice(0, 4000)}…` : trimmed;
-}
-
 async function checkLanguageAllowed(
     lang: string,
     guildRow: { allowExtLang: boolean; lang: string } | null
@@ -802,6 +794,7 @@ export interface CreateEggInput {
     text?: string | null;
     file?: { bytes: Buffer; filename: string; mimeType?: string | null } | null;
     link?: string | null;
+    mediaCredit?: string | null;
     rating?: Rating | null;
     secret?: boolean | null;
     lang?: string | null;
@@ -813,6 +806,7 @@ export async function createEgg(input: CreateEggInput): Promise<{
 }> {
     const cleanText = truncateEggText(input.text);
     const cleanLink = input.link?.trim() || null;
+    const cleanMediaCredit = normalizeMediaCredit(input.mediaCredit);
 
     if (cleanText === null && !input.file && !cleanLink) {
         throw new ApiError(400, "empty_create", "Cannot create an empty Egg.");
@@ -870,6 +864,7 @@ export async function createEgg(input: CreateEggInput): Promise<{
                 attachPath: media.attachPath,
                 attachHash: media.attachHash,
                 attachLink: media.attachLink,
+                mediaCredit: cleanMediaCredit,
                 lang: finalLang,
                 rating,
                 secret: Boolean(input.secret),
@@ -905,6 +900,7 @@ export async function createEgg(input: CreateEggInput): Promise<{
                     text: serialized.text,
                     attachPath: serialized.attach_path,
                     attachLink: serialized.attach_link,
+                    mediaCredit: serialized.media_credit,
                     rating: serialized.rating,
                     secret: serialized.secret,
                     creatorId: created.creatorId,
@@ -912,7 +908,9 @@ export async function createEgg(input: CreateEggInput): Promise<{
                     originId: created.originId,
                     originDescription: serialized.origin_description,
                     collectionsCount: serialized.collections_count,
-                    battleWinsCount: serialized.battle_wins_count
+                    battleWinsCount: serialized.battle_wins_count,
+                    battleLossesCount: serialized.battle_losses_count,
+                    battleTiesCount: serialized.battle_ties_count
                 },
                 input.creatorId,
                 false
@@ -940,6 +938,8 @@ export interface EditEggInput {
     hasText?: boolean;
     file?: { bytes: Buffer; filename: string; mimeType?: string | null } | null;
     link?: string | null;
+    mediaCredit?: string | null;
+    hasMediaCredit?: boolean;
     rating?: Rating | null;
     secret?: boolean | null;
     lang?: string | null;
@@ -949,11 +949,15 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
     const hasLink = input.link !== undefined && input.link !== null && input.link.trim() !== "";
     const hasFile = Boolean(input.file);
     const hasText = Boolean(input.hasText || (input.text !== undefined && input.text !== null));
+    const hasMediaCredit = Boolean(
+        input.hasMediaCredit || (input.mediaCredit !== undefined && input.mediaCredit !== null)
+    );
 
     if (
         !hasText &&
         !hasFile &&
         !hasLink &&
+        !hasMediaCredit &&
         input.secret === undefined &&
         input.rating === undefined &&
         input.lang === undefined
@@ -995,6 +999,9 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
 
     const nextText = hasText ? truncateEggText(input.text) : existing.text;
     const cleanLink = hasLink ? input.link!.trim() : null;
+    const nextMediaCredit = hasMediaCredit
+        ? normalizeMediaCredit(input.mediaCredit)
+        : existing.mediaCredit;
 
     const media =
         hasFile || hasLink ? await prepareEggMedia({ file: input.file, link: cleanLink }) : null;
@@ -1033,6 +1040,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                 attachPath: nextAttachPath,
                 attachHash: nextAttachHash,
                 attachLink: nextAttachLink,
+                mediaCredit: nextMediaCredit,
                 pendingScan: media ? media.needsScan : existing.pendingScan,
                 rating: input.rating ?? existing.rating,
                 secret:
@@ -1076,6 +1084,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                     text: serialized.text,
                     attachPath: serialized.attach_path,
                     attachLink: serialized.attach_link,
+                    mediaCredit: serialized.media_credit,
                     rating: serialized.rating,
                     secret: serialized.secret,
                     creatorId: updated.creatorId,
@@ -1083,7 +1092,9 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                     originId: updated.originId,
                     originDescription: serialized.origin_description,
                     collectionsCount: serialized.collections_count,
-                    battleWinsCount: serialized.battle_wins_count
+                    battleWinsCount: serialized.battle_wins_count,
+                    battleLossesCount: serialized.battle_losses_count,
+                    battleTiesCount: serialized.battle_ties_count
                 },
                 input.actorId,
                 true
