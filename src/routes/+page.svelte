@@ -242,6 +242,6 @@
     }
 
     .herosect .cta-secondary {
-        @apply border-white/50 bg-blurple-dark/10 hover:bg-blurple-dark/100;
+        @apply border-white/50 bg-blurple-dark/10 hover:bg-blurple-dark;
     }
 </style>
