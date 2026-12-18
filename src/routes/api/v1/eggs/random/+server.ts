@@ -10,8 +10,9 @@ import {
     parseRating,
     parseRatingsList
 } from "$lib/server/api/http";
-import { pickRandomEgg } from "$lib/server/services/eggs";
+import { pickRandomEgg, type SerializedEgg } from "$lib/server/services/eggs";
 import { getOrCreateUser } from "$lib/server/services/users";
+import { resolveWebUserProfiles, type WebUserProfile } from "$lib/server/web-profiles";
 import {
     createCooldownTracker,
     WEB_ANON_RANDOM_COOLDOWN_MS,
@@ -28,6 +29,18 @@ function safeClientIp(event: { getClientAddress: () => string }): string {
     } catch {
         return "unknown";
     }
+}
+
+async function resolveCreatorProfile(
+    egg: SerializedEgg,
+    viewerUserId?: bigint | null
+): Promise<WebUserProfile | null> {
+    if (!egg.creator_id) return null;
+    const profiles = await resolveWebUserProfiles([egg.creator_id], {
+        viewerUserId,
+        publicMap: new Map([[egg.creator_id, egg.creator_public]])
+    });
+    return profiles[egg.creator_id] ?? null;
 }
 
 export async function GET(event) {
@@ -58,7 +71,14 @@ export async function GET(event) {
             throw new ApiError(404, "no_egg", "Could not find any Eggs.");
         }
 
-        return jsonOk(result);
+        const creatorProfile =
+            actor.kind === "bot"
+                ? undefined
+                : await resolveCreatorProfile(result.egg, viewerUserId);
+
+        return jsonOk(
+            creatorProfile !== undefined ? { ...result, creator_profile: creatorProfile } : result
+        );
     });
 }
 
@@ -145,8 +165,11 @@ export async function POST(event) {
                 throw new ApiError(404, "no_egg", "Could not find any Eggs.");
             }
 
+            const creatorProfile = await resolveCreatorProfile(result.egg, actor.discordUserId);
+
             return jsonOk({
                 ...result,
+                creator_profile: creatorProfile,
                 cooldown_ms: WEB_RANDOM_COOLDOWN_MS
             });
         }
@@ -178,8 +201,11 @@ export async function POST(event) {
             throw new ApiError(404, "no_egg", "Could not find any Eggs.");
         }
 
+        const creatorProfile = await resolveCreatorProfile(result.egg, null);
+
         return jsonOk({
             ...result,
+            creator_profile: creatorProfile,
             cooldown_ms: WEB_ANON_RANDOM_COOLDOWN_MS
         });
     });

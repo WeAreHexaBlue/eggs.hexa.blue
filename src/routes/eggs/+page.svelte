@@ -7,6 +7,7 @@
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { SerializedEgg } from "$lib/server/services/eggs";
+    import type { WebUserProfile } from "$lib/server/web-profiles";
     import { EGG_SORT_OPTIONS, setExplicitCookie, type EggSortOption } from "$lib/web-app";
     import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
@@ -18,6 +19,7 @@
     let rolling = $state(false);
     let rollError = $state<string | null>(null);
     let rolledEgg = $state<SerializedEgg | null>(null);
+    let rolledCreatorProfile = $state<WebUserProfile | null>(null);
     let rolledCollected = $state(false);
     let rollRating = $state<string>("");
     let cooldownUntil = $state(0);
@@ -115,6 +117,7 @@
             });
             const body = (await res.json()) as {
                 egg?: SerializedEgg;
+                creator_profile?: WebUserProfile | null;
                 collected?: boolean;
                 cooldown_ms?: number;
                 message?: string;
@@ -130,6 +133,7 @@
             }
             if (body.egg) {
                 rolledEgg = body.egg;
+                rolledCreatorProfile = body.creator_profile ?? null;
                 rolledCollected = Boolean(body.collected);
             }
             if (body.cooldown_ms) {
@@ -329,6 +333,7 @@
                     </div>
                     <EggCard
                         egg={rolledEgg}
+                        creatorProfile={rolledCreatorProfile}
                         canVote={Boolean(data.viewerDiscordId)}
                         compact={false}
                     />
