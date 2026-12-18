@@ -29,6 +29,13 @@
       "when": 1797495911482,
       "tag": "0003_feat_egg_votes",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797534635519,
+      "tag": "0004_feat_battle_steal",
+      "breakpoints": true
     }
   ]
 }
