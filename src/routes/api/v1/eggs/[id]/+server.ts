@@ -15,7 +15,8 @@ import {
     editEgg,
     getEggForSend,
     getEggRowById,
-    getHydratedEggById
+    getHydratedEggById,
+    hasUserCollectedEgg
 } from "$lib/server/services/eggs";
 
 export async function GET(event) {
@@ -59,12 +60,14 @@ export async function GET(event) {
             }
 
             const isCreator = egg.creator_id === actor.discordUserId.toString();
+            const isCollector =
+                !egg.pending_scan && (await hasUserCollectedEgg(actor.discordUserId, eggId));
             const isOriginMod =
                 egg.origin_id !== null &&
                 (await hasGuildManagePermission(actor.discordUserId, BigInt(egg.origin_id)));
             const isMod = await isGlobalMod(actor.discordUserId);
 
-            if (!isCreator && !isOriginMod && !isMod) {
+            if (!isCreator && !isCollector && !isOriginMod && !isMod) {
                 throw new ApiError(
                     403,
                     egg.pending_scan ? "pending_scan" : "secret",

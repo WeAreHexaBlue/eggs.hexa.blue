@@ -1,0 +1,247 @@
+<script lang="ts">
+    import { invalidateAll } from "$app/navigation";
+    import { resolve } from "$app/paths";
+    import { localizedHref } from "$lib/i18n";
+    import { m } from "$lib/paraglide/messages";
+    import { setExplicitCookie } from "$lib/web-app";
+    import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
+    import PageHead from "$lib/components/page-head.svelte";
+    import UserStatsView from "$lib/components/user-stats-view.svelte";
+
+    let { data } = $props();
+
+    let isPublic = $state(true);
+    let allowExplicitDms = $state(false);
+    let lang = $state("");
+    let saving = $state(false);
+    let savedMsg = $state<string | null>(null);
+    let errorMsg = $state<string | null>(null);
+    let explicitModalOpen = $state(false);
+
+    let syncedVersion = $state("");
+    $effect(() => {
+        const token = `${data.settings.id}:${data.settings.public}:${data.settings.allow_explicit_dms}:${data.settings.lang}`;
+        if (token !== syncedVersion) {
+            syncedVersion = token;
+            isPublic = data.settings.public;
+            allowExplicitDms = data.settings.allow_explicit_dms;
+            lang = data.settings.lang;
+        }
+    });
+
+    async function savePreferences(e: Event) {
+        e.preventDefault();
+        if (saving) return;
+        saving = true;
+        savedMsg = null;
+        errorMsg = null;
+        try {
+            const res = await fetch(`/api/v1/users/${data.discordId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    public: isPublic,
+                    allow_explicit_dms: allowExplicitDms,
+                    lang
+                })
+            });
+            if (!res.ok) {
+                const body = (await res.json()) as { message?: string };
+                errorMsg = body.message ?? "Could not save preferences.";
+                return;
+            }
+            savedMsg = m["app.common.saved"]();
+            await invalidateAll();
+        } finally {
+            saving = false;
+        }
+    }
+
+    async function toggleWebExplicit() {
+        if (data.showExplicit) {
+            setExplicitCookie(false);
+            await invalidateAll();
+        } else {
+            explicitModalOpen = true;
+        }
+    }
+</script>
+
+<svelte:head>
+    <title>{m["profile.title"]()}</title>
+</svelte:head>
+
+<PageHead title={m["profile.title"]()} description={m["profile.subtitle"]()} />
+
+<ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
+
+<main class="shell">
+    <header class="profile-head">
+        <div class="identity">
+            {#if data.profile?.avatarUrl}
+                <img
+                    src={data.profile.avatarUrl}
+                    alt=""
+                    class="avatar"
+                    referrerpolicy="no-referrer"
+                />
+            {/if}
+            <div>
+                <h1>{data.profile?.displayName ?? "My Profile"}</h1>
+                <p class="sub">{m["profile.subtitle"]()}</p>
+            </div>
+        </div>
+
+        <div class="quick-links">
+            <a href={resolve(localizedHref(`/users/${data.discordId}`) as "/")} class="btn-muted">
+                {m["profile.view_public"]()}
+            </a>
+            <a href={resolve(localizedHref("/eggs?tab=collected") as "/")} class="btn-muted">
+                {m["profile.view_collection"]()}
+            </a>
+            <a href={resolve(localizedHref("/eggs?tab=created") as "/")} class="btn-primary">
+                {m["profile.view_created"]()}
+            </a>
+        </div>
+    </header>
+
+    {#if data.stats}
+        <UserStatsView stats={data.stats} showSecretLinks={true} />
+    {/if}
+
+    <form class="settings-card" onsubmit={savePreferences}>
+        <h2>⚙️ {m["profile.settings.title"]()}</h2>
+
+        <label class="setting-row">
+            <div>
+                <strong>{m["profile.settings.public"]()}</strong>
+                <p>{m["profile.settings.public_desc"]()}</p>
+            </div>
+            <input type="checkbox" bind:checked={isPublic} class="toggle-box" />
+        </label>
+
+        <label class="setting-row">
+            <div>
+                <strong>{m["profile.settings.allow_explicit_dms"]()}</strong>
+                <p>{m["profile.settings.allow_explicit_dms_desc"]()}</p>
+            </div>
+            <input type="checkbox" bind:checked={allowExplicitDms} class="toggle-box" />
+        </label>
+
+        <div class="setting-row">
+            <div>
+                <strong>{m["profile.settings.lang"]()}</strong>
+            </div>
+            <select bind:value={lang} class="field-select">
+                <option value="">Auto / Default</option>
+                {#each data.languages as item (item.code)}
+                    <option value={item.code}>{item.name} ({item.code})</option>
+                {/each}
+            </select>
+        </div>
+
+        <div class="setting-row">
+            <div>
+                <strong>🌶️ {m["profile.settings.explicit_web"]()}</strong>
+                <p>{m["profile.settings.explicit_web_desc"]()}</p>
+            </div>
+            <button
+                type="button"
+                class="explicit-toggle"
+                class:active={data.showExplicit}
+                onclick={toggleWebExplicit}
+            >
+                {data.showExplicit ? m["explicit.disable_btn"]() : m["explicit.enable_btn"]()}
+            </button>
+        </div>
+
+        {#if savedMsg}
+            <p class="text-sm font-semibold text-emerald-300">{savedMsg}</p>
+        {/if}
+        {#if errorMsg}
+            <p class="text-sm font-semibold text-red-300">{errorMsg}</p>
+        {/if}
+
+        <div class="flex justify-end pt-2">
+            <button type="submit" class="btn-primary" disabled={saving}>
+                {saving ? m["app.common.saving"]() : m["app.common.save"]()}
+            </button>
+        </div>
+    </form>
+</main>
+
+<style lang="postcss">
+    @reference "../../base.css";
+
+    .shell {
+        @apply mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-16 text-left;
+    }
+
+    .profile-head {
+        @apply flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl;
+
+        h1 {
+            @apply text-2xl font-extrabold text-white sm:text-3xl;
+        }
+    }
+
+    .identity {
+        @apply flex items-center gap-4;
+    }
+
+    .avatar {
+        @apply size-16 rounded-full border-2 border-white/25 object-cover;
+    }
+
+    .sub {
+        @apply mt-0.5 text-sm text-gray-300;
+    }
+
+    .quick-links {
+        @apply flex flex-wrap items-center gap-2;
+    }
+
+    .settings-card {
+        @apply grid gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl;
+
+        h2 {
+            @apply text-xl font-extrabold text-white;
+        }
+    }
+
+    .setting-row {
+        @apply flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-3 last:border-b-0 last:pb-0;
+
+        strong {
+            @apply block text-sm font-bold text-white;
+        }
+
+        p {
+            @apply text-xs text-gray-400;
+        }
+    }
+
+    .toggle-box {
+        @apply size-5 cursor-pointer accent-blurple;
+    }
+
+    .field-select {
+        @apply rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-sm text-white focus:border-blurple-light focus:outline-none;
+    }
+
+    .explicit-toggle {
+        @apply cursor-pointer rounded-xl border border-white/15 bg-black/40 px-3.5 py-2 text-xs font-bold text-gray-200 transition hover:border-red-400/50;
+
+        &.active {
+            @apply border-red-400/60 bg-red-500/20 text-red-200;
+        }
+    }
+
+    .btn-primary {
+        @apply cursor-pointer rounded-xl bg-blurple px-4 py-2 text-xs font-bold text-white hover:bg-blurple-dark sm:text-sm;
+    }
+
+    .btn-muted {
+        @apply cursor-pointer rounded-xl bg-mist-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-mist-600 sm:text-sm;
+    }
+</style>

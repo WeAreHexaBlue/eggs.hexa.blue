@@ -1,0 +1,102 @@
+import { inArray } from "drizzle-orm";
+
+import { db } from "$lib/server/db";
+import { egg, type Rating } from "$lib/server/db/bot-schema";
+import { getLeaderboard, type LeaderboardCategory } from "$lib/server/services/leaderboards";
+import { resolveWebUserProfiles } from "$lib/server/web-profiles";
+
+const CATEGORIES: LeaderboardCategory[] = [
+    "collections",
+    "creations",
+    "votes",
+    "battles",
+    "battlers"
+];
+
+export interface LeaderboardEggPreview {
+    id: number;
+    secret: boolean;
+    rating: Rating;
+    eggboard: boolean;
+    snippet: string | null;
+    linkable: boolean;
+}
+
+export async function load({ url, parent }) {
+    const { viewerDiscordId, showExplicit } = await parent();
+    const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
+
+    const rawCat = url.searchParams.get("category") ?? "collections";
+    const category: LeaderboardCategory = (CATEGORIES as string[]).includes(rawCat)
+        ? (rawCat as LeaderboardCategory)
+        : "collections";
+
+    const leaderboard = await getLeaderboard(category, {
+        limit: 25,
+        selfId: viewerUserId
+    });
+
+    const isEggCategory = category === "votes" || category === "battles";
+    const publicMap = new Map<string, boolean>();
+    const userIds: Array<string | null> = [];
+    const eggIds: number[] = [];
+
+    for (const entry of leaderboard.entries) {
+        if (isEggCategory) {
+            eggIds.push(Number(entry.id));
+            if (entry.creator_id) {
+                userIds.push(entry.creator_id);
+                if (typeof entry.creator_public === "boolean") {
+                    publicMap.set(entry.creator_id, entry.creator_public);
+                }
+            }
+        } else {
+            userIds.push(entry.id);
+            if (typeof entry.public === "boolean") {
+                publicMap.set(entry.id, entry.public);
+            }
+        }
+    }
+
+    if (leaderboard.self) {
+        userIds.push(leaderboard.self.id);
+    }
+
+    const [profiles, eggRows] = await Promise.all([
+        resolveWebUserProfiles(userIds, { viewerUserId, publicMap }),
+        isEggCategory && eggIds.length > 0
+            ? db
+                  .select({
+                      id: egg.id,
+                      secret: egg.secret,
+                      rating: egg.rating,
+                      eggboard: egg.eggboard,
+                      text: egg.text
+                  })
+                  .from(egg)
+                  .where(inArray(egg.id, eggIds))
+            : Promise.resolve([])
+    ]);
+
+    const eggPreviews: Record<string, LeaderboardEggPreview> = {};
+    for (const row of eggRows) {
+        const hiddenByExplicit = row.rating === "EXPLICIT" && !showExplicit;
+        const hiddenText = row.secret || hiddenByExplicit;
+        eggPreviews[String(row.id)] = {
+            id: row.id,
+            secret: row.secret,
+            rating: row.rating,
+            eggboard: row.eggboard,
+            snippet: hiddenText ? null : (row.text?.slice(0, 80) ?? null),
+            linkable: !row.secret && !hiddenByExplicit
+        };
+    }
+
+    return {
+        category,
+        leaderboard,
+        isEggCategory,
+        profiles,
+        eggPreviews
+    };
+}

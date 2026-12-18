@@ -1,0 +1,580 @@
+<script lang="ts">
+    import { goto, invalidateAll } from "$app/navigation";
+    import { resolve } from "$app/paths";
+    import { page } from "$app/state";
+    import { authClient } from "$lib/auth-client";
+    import { localizedHref } from "$lib/i18n";
+    import { m } from "$lib/paraglide/messages";
+    import type { SerializedChallenge } from "$lib/server/services/challenges";
+    import { setExplicitCookie } from "$lib/web-app";
+    import BattleCard from "$lib/components/battle-card.svelte";
+    import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
+    import PageHead from "$lib/components/page-head.svelte";
+
+    let { data } = $props();
+
+    let explicitModalOpen = $state(false);
+
+    // Start public battle state
+    let publicOpen = $state(false);
+    let eggAInput = $state("");
+    let eggBInput = $state("");
+    let durationMinutes = $state(10);
+    let allowExplicitBattle = $state(false);
+    let startingPublic = $state(false);
+    let publicError = $state<string | null>(null);
+
+    // Track prefillEggA cleanly if present on navigation
+    let appliedPrefill = $state("");
+    $effect(() => {
+        if (data.prefillEggA && data.prefillEggA !== appliedPrefill) {
+            appliedPrefill = data.prefillEggA;
+            eggAInput = data.prefillEggA;
+            publicOpen = true;
+        }
+    });
+
+    // Create challenge invite state
+    let challengeOpen = $state(false);
+    let challengeEggA = $state("");
+    let challengeDuration = $state(10);
+    let creatingChallenge = $state(false);
+    let challengeError = $state<string | null>(null);
+    let createdChallenge = $state<SerializedChallenge | null>(null);
+    let copiedCode = $state<string | null>(null);
+
+    function challengeUrl(code: string): string {
+        return new URL(resolve(localizedHref(`/battles/challenge/${code}`) as "/"), page.url.origin)
+            .href;
+    }
+
+    async function copyInvite(code: string) {
+        await navigator.clipboard.writeText(challengeUrl(code));
+        copiedCode = code;
+        setTimeout(() => {
+            if (copiedCode === code) copiedCode = null;
+        }, 2000);
+    }
+
+    async function toggleExplicit() {
+        if (data.showExplicit) {
+            setExplicitCookie(false);
+            await invalidateAll();
+        } else {
+            explicitModalOpen = true;
+        }
+    }
+
+    async function startPublicBattle(e: Event) {
+        e.preventDefault();
+        if (startingPublic) return;
+        startingPublic = true;
+        publicError = null;
+        try {
+            const payload: Record<string, unknown> = {
+                duration_minutes: Number(durationMinutes) || 10,
+                is_nsfw: data.showExplicit && allowExplicitBattle
+            };
+            if (eggAInput.trim()) payload.egg_a_id = Number(eggAInput.trim());
+            if (eggBInput.trim()) payload.egg_b_id = Number(eggBInput.trim());
+
+            const res = await fetch("/api/v1/battles", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            const body = (await res.json()) as { battle?: { id: string }; message?: string };
+            if (!res.ok || !body.battle) {
+                publicError = body.message ?? "Could not start battle.";
+                return;
+            }
+            await goto(resolve(localizedHref(`/battles/${body.battle.id}`) as "/"));
+        } finally {
+            startingPublic = false;
+        }
+    }
+
+    async function createChallenge(e: Event) {
+        e.preventDefault();
+        if (creatingChallenge) return;
+        creatingChallenge = true;
+        challengeError = null;
+        try {
+            const res = await fetch("/api/v1/battles/challenges", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    egg_a_id: challengeEggA ? Number(challengeEggA) : null,
+                    duration_minutes: Number(challengeDuration) || 10
+                })
+            });
+            const body = (await res.json()) as {
+                challenge?: SerializedChallenge;
+                message?: string;
+            };
+            if (!res.ok || !body.challenge) {
+                challengeError = body.message ?? "Could not create challenge invite.";
+                return;
+            }
+            createdChallenge = body.challenge;
+            if (data.tab === "challenges") {
+                await invalidateAll();
+            }
+        } finally {
+            creatingChallenge = false;
+        }
+    }
+
+    async function cancelChallenge(code: string) {
+        const res = await fetch(`/api/v1/battles/challenges/${code}`, { method: "DELETE" });
+        if (res.ok) {
+            await invalidateAll();
+        }
+    }
+
+    async function signInHere() {
+        await authClient.signIn.social({
+            provider: "discord",
+            callbackURL: `${page.url.pathname}${page.url.search}`
+        });
+    }
+
+    function tabHref(nextTab: "open" | "finished" | "all" | "challenges"): string {
+        return localizedHref(nextTab === "open" ? "/battles" : `/battles?tab=${nextTab}`);
+    }
+</script>
+
+<svelte:head>
+    <title>{m["battles.title"]()} - Server Eggs</title>
+</svelte:head>
+
+<PageHead title={`${m["battles.title"]()} - Server Eggs`} description={m["battles.subtitle"]()} />
+
+<ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
+
+<main class="shell">
+    <header class="page-head">
+        <div>
+            <h1>⚔️ {m["battles.title"]()}</h1>
+            <p class="sub">{m["battles.subtitle"]()}</p>
+        </div>
+
+        <div class="head-actions">
+            <button
+                type="button"
+                class="explicit-toggle"
+                class:active={data.showExplicit}
+                onclick={toggleExplicit}
+            >
+                🌶️ {data.showExplicit ? m["explicit.disable_btn"]() : m["explicit.enable_btn"]()}
+            </button>
+            {#if data.viewerDiscordId}
+                <button
+                    type="button"
+                    class="btn-primary"
+                    onclick={() => (publicOpen = !publicOpen)}
+                >
+                    🎲 {m["battles.start_public.title"]()}
+                </button>
+                <button
+                    type="button"
+                    class="btn-secondary"
+                    onclick={() => (challengeOpen = !challengeOpen)}
+                >
+                    🔗 {m["battles.create_challenge.title"]()}
+                </button>
+            {:else}
+                <button type="button" class="btn-primary" onclick={signInHere}>
+                    {m["app.common.sign_in_cta"]()}
+                </button>
+            {/if}
+        </div>
+    </header>
+
+    {#if publicOpen && data.viewerDiscordId}
+        <form class="action-card" onsubmit={startPublicBattle}>
+            <h2>🎲 {m["battles.start_public.title"]()}</h2>
+            <p class="muted">{m["battles.start_public.desc"]()}</p>
+            <div class="form-grid">
+                <label class="field-label">
+                    <span>{m["battles.start_public.egg_a"]()}</span>
+                    <input
+                        type="number"
+                        min="1"
+                        bind:value={eggAInput}
+                        placeholder={m["battles.start_public.egg_placeholder"]()}
+                        class="field-input"
+                    />
+                </label>
+                <label class="field-label">
+                    <span>{m["battles.start_public.egg_b"]()}</span>
+                    <input
+                        type="number"
+                        min="1"
+                        bind:value={eggBInput}
+                        placeholder={m["battles.start_public.egg_placeholder"]()}
+                        class="field-input"
+                    />
+                </label>
+                <label class="field-label">
+                    <span>{m["battles.start_public.duration"]()}</span>
+                    <input
+                        type="number"
+                        min="1"
+                        max="1440"
+                        bind:value={durationMinutes}
+                        class="field-input"
+                    />
+                </label>
+            </div>
+            {#if data.showExplicit}
+                <label class="check-row">
+                    <input type="checkbox" bind:checked={allowExplicitBattle} />
+                    <span>🌶️ {m["battles.start_public.allow_explicit"]()}</span>
+                </label>
+            {/if}
+            {#if publicError}
+                <p class="error-msg">{publicError}</p>
+            {/if}
+            <div class="flex justify-end gap-2">
+                <button type="button" class="btn-muted" onclick={() => (publicOpen = false)}>
+                    {m["app.common.cancel"]()}
+                </button>
+                <button type="submit" class="btn-primary" disabled={startingPublic}>
+                    {startingPublic
+                        ? m["app.common.loading"]()
+                        : m["battles.start_public.submit"]()}
+                </button>
+            </div>
+        </form>
+    {/if}
+
+    {#if challengeOpen && data.viewerDiscordId}
+        <form class="action-card" onsubmit={createChallenge}>
+            <h2>🔗 {m["battles.create_challenge.title"]()}</h2>
+            <p class="muted">{m["battles.create_challenge.desc"]()}</p>
+            <div class="form-grid">
+                <label class="field-label sm:col-span-2">
+                    <span>{m["battles.create_challenge.pick_egg"]()}</span>
+                    <select bind:value={challengeEggA} class="field-input">
+                        <option value="">{m["battles.create_challenge.random_egg"]()}</option>
+                        {#each data.poolEggs as item (item.id)}
+                            <option value={String(item.id)}>
+                                #{item.id} — {item.text?.slice(0, 60) || "Media Egg"} ({item.rating})
+                            </option>
+                        {/each}
+                    </select>
+                </label>
+                <label class="field-label">
+                    <span>{m["battles.start_public.duration"]()}</span>
+                    <input
+                        type="number"
+                        min="1"
+                        max="1440"
+                        bind:value={challengeDuration}
+                        class="field-input"
+                    />
+                </label>
+            </div>
+            {#if challengeError}
+                <p class="error-msg">{challengeError}</p>
+            {/if}
+            {#if createdChallenge}
+                <div class="invite-ready">
+                    <span class="font-bold text-emerald-300">
+                        {m["battles.create_challenge.ready"]()}
+                    </span>
+                    <code class="invite-url">{challengeUrl(createdChallenge.code)}</code>
+                    <div class="flex flex-wrap gap-2">
+                        <button
+                            type="button"
+                            class="btn-muted"
+                            onclick={() => copyInvite(createdChallenge!.code)}
+                        >
+                            {copiedCode === createdChallenge.code
+                                ? m["app.common.copied"]()
+                                : m["app.common.copy_link"]()}
+                        </button>
+                        <a
+                            href={resolve(
+                                localizedHref(`/battles/challenge/${createdChallenge.code}`) as "/"
+                            )}
+                            class="btn-primary"
+                        >
+                            {m["battles.create_challenge.open_invite"]()} →
+                        </a>
+                    </div>
+                </div>
+            {/if}
+            <div class="flex justify-end gap-2">
+                <button type="button" class="btn-muted" onclick={() => (challengeOpen = false)}>
+                    {m["app.common.cancel"]()}
+                </button>
+                <button type="submit" class="btn-primary" disabled={creatingChallenge}>
+                    {creatingChallenge
+                        ? m["app.common.loading"]()
+                        : m["battles.create_challenge.submit"]()}
+                </button>
+            </div>
+        </form>
+    {/if}
+
+    <nav class="tabs" aria-label="Battle filters">
+        <a href={resolve(tabHref("open") as "/")} class:active={data.tab === "open"}>
+            {m["battles.tabs.open"]()}
+        </a>
+        <a href={resolve(tabHref("finished") as "/")} class:active={data.tab === "finished"}>
+            {m["battles.tabs.finished"]()}
+        </a>
+        <a href={resolve(tabHref("all") as "/")} class:active={data.tab === "all"}>
+            {m["battles.tabs.all"]()}
+        </a>
+        <a href={resolve(tabHref("challenges") as "/")} class:active={data.tab === "challenges"}>
+            {m["battles.tabs.challenges"]()}
+        </a>
+    </nav>
+
+    {#if data.tab === "challenges"}
+        {#if !data.viewerDiscordId}
+            <div class="empty-box">
+                <p>{m["app.common.sign_in_prompt"]()}</p>
+                <button type="button" class="btn-primary" onclick={signInHere}>
+                    {m["app.common.sign_in_cta"]()}
+                </button>
+            </div>
+        {:else if data.challenges.outgoing.length === 0 && data.challenges.incoming.length === 0}
+            <div class="empty-box">
+                <p>{m["battles.challenges.empty"]()}</p>
+            </div>
+        {:else}
+            <div class="challenges-stack">
+                {#if data.challenges.outgoing.length > 0}
+                    <section class="grid gap-3">
+                        <h2 class="text-lg font-bold text-white">
+                            {m["battles.challenges.outgoing"]()}
+                        </h2>
+                        <div class="battles-grid">
+                            {#each data.challenges.outgoing as ch (ch.id)}
+                                <div class="challenge-item">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <a
+                                            href={resolve(
+                                                localizedHref(
+                                                    `/battles/challenge/${ch.code}`
+                                                ) as "/"
+                                            )}
+                                            class="font-bold text-white hover:underline"
+                                        >
+                                            Egg #{ch.egg_a_id} ({ch.duration_minutes}m)
+                                        </a>
+                                        <span class="status-tag">{ch.status}</span>
+                                    </div>
+                                    <p class="truncate text-xs text-gray-300">
+                                        {ch.egg_a?.text ?? "Media Egg"}
+                                    </p>
+                                    <div class="flex flex-wrap gap-2 pt-1">
+                                        {#if ch.status === "OPEN"}
+                                            <button
+                                                type="button"
+                                                class="btn-muted"
+                                                onclick={() => copyInvite(ch.code)}
+                                            >
+                                                {copiedCode === ch.code
+                                                    ? m["app.common.copied"]()
+                                                    : m["app.common.copy_link"]()}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="btn-danger"
+                                                onclick={() => cancelChallenge(ch.code)}
+                                            >
+                                                {m["battles.challenges.cancel_btn"]()}
+                                            </button>
+                                        {:else if ch.battle_id}
+                                            <a
+                                                href={resolve(
+                                                    localizedHref(`/battles/${ch.battle_id}`) as "/"
+                                                )}
+                                                class="btn-primary"
+                                            >
+                                                {m["battles.challenges.view_battle"]()} →
+                                            </a>
+                                        {/if}
+                                    </div>
+                                </div>
+                            {/each}
+                        </div>
+                    </section>
+                {/if}
+
+                {#if data.challenges.incoming.length > 0}
+                    <section class="grid gap-3">
+                        <h2 class="text-lg font-bold text-white">
+                            {m["battles.challenges.incoming"]()}
+                        </h2>
+                        <div class="battles-grid">
+                            {#each data.challenges.incoming as ch (ch.id)}
+                                <div class="challenge-item">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <a
+                                            href={resolve(
+                                                localizedHref(
+                                                    `/battles/challenge/${ch.code}`
+                                                ) as "/"
+                                            )}
+                                            class="font-bold text-white hover:underline"
+                                        >
+                                            vs {data.profiles[ch.challenger_id]?.displayName ??
+                                                m["app.common.private_user"]()}
+                                        </a>
+                                        <span class="status-tag">{ch.status}</span>
+                                    </div>
+                                    {#if ch.battle_id}
+                                        <a
+                                            href={resolve(
+                                                localizedHref(`/battles/${ch.battle_id}`) as "/"
+                                            )}
+                                            class="btn-primary w-fit"
+                                        >
+                                            {m["battles.challenges.view_battle"]()} →
+                                        </a>
+                                    {/if}
+                                </div>
+                            {/each}
+                        </div>
+                    </section>
+                {/if}
+            </div>
+        {/if}
+    {:else if data.battles.length === 0}
+        <div class="empty-box">
+            <p>{m["battles.empty"]()}</p>
+        </div>
+    {:else}
+        <div class="battles-grid">
+            {#each data.battles as b (b.id)}
+                <BattleCard battle={b} profiles={data.profiles} guilds={data.guilds} />
+            {/each}
+        </div>
+    {/if}
+</main>
+
+<style lang="postcss">
+    @reference "../../base.css";
+
+    .shell {
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-left;
+    }
+
+    .page-head {
+        @apply flex flex-wrap items-center justify-between gap-4;
+
+        h1 {
+            @apply text-3xl font-extrabold text-white sm:text-4xl;
+        }
+    }
+
+    .sub {
+        @apply mt-1 text-sm text-gray-300 sm:text-base;
+    }
+
+    .head-actions {
+        @apply flex flex-wrap items-center gap-2;
+    }
+
+    .explicit-toggle {
+        @apply cursor-pointer rounded-xl border border-white/15 bg-mist-800 px-3.5 py-2 text-xs font-bold text-gray-200 transition hover:border-red-400/50;
+
+        &.active {
+            @apply border-red-400/60 bg-red-500/20 text-red-200;
+        }
+    }
+
+    .action-card {
+        @apply grid gap-3 rounded-2xl border border-white/15 bg-mist-800/95 p-5 shadow-xl;
+
+        h2 {
+            @apply text-xl font-extrabold text-white;
+        }
+    }
+
+    .muted {
+        @apply text-sm text-gray-300;
+    }
+
+    .form-grid {
+        @apply grid gap-3 sm:grid-cols-3;
+    }
+
+    .field-label {
+        @apply grid gap-1 text-xs font-semibold text-gray-300;
+    }
+
+    .field-input {
+        @apply rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-sm text-white focus:border-blurple-light focus:outline-none;
+    }
+
+    .check-row {
+        @apply inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-gray-200;
+    }
+
+    .invite-ready {
+        @apply grid gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-3 text-sm;
+    }
+
+    .invite-url {
+        @apply overflow-x-auto rounded-lg bg-black/45 px-2.5 py-1.5 text-xs text-gray-200;
+    }
+
+    .tabs {
+        @apply flex flex-wrap gap-2 border-b border-white/10 pb-2;
+
+        a {
+            @apply rounded-xl px-4 py-2 text-sm font-bold text-gray-300 transition hover:bg-mist-800 hover:text-white;
+
+            &.active {
+                @apply bg-blurple text-white;
+            }
+        }
+    }
+
+    .battles-grid {
+        @apply grid grid-cols-1 gap-4 lg:grid-cols-2;
+    }
+
+    .challenges-stack {
+        @apply grid gap-6;
+    }
+
+    .challenge-item {
+        @apply flex flex-col gap-2 rounded-2xl border border-white/10 bg-mist-800/90 p-4;
+    }
+
+    .status-tag {
+        @apply rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-bold text-gray-200;
+    }
+
+    .empty-box {
+        @apply flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-mist-800/70 p-10 text-center text-gray-300;
+    }
+
+    .btn-primary {
+        @apply cursor-pointer rounded-xl bg-blurple px-4 py-2 text-xs font-bold text-white hover:bg-blurple-dark sm:text-sm;
+    }
+
+    .btn-secondary {
+        @apply cursor-pointer rounded-xl border border-blurple-light/40 bg-mist-700 px-4 py-2 text-xs font-bold text-white hover:bg-mist-600 sm:text-sm;
+    }
+
+    .btn-muted {
+        @apply cursor-pointer rounded-xl bg-mist-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-mist-600;
+    }
+
+    .btn-danger {
+        @apply cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-500;
+    }
+
+    .error-msg {
+        @apply text-sm font-semibold text-red-300;
+    }
+</style>

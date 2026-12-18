@@ -26,12 +26,14 @@ export interface DiscordUserInfo {
     id: string;
     username: string;
     global_name?: string | null;
+    avatar?: string | null;
 }
 
 export interface DiscordGuildInfo {
     id: string;
     name: string;
     owner_id?: string;
+    icon?: string | null;
 }
 
 export interface DiscordRoleInfo {
