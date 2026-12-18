@@ -3,11 +3,19 @@ import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 
 import { ApiError, handleApi } from "$lib/server/api/http";
-import { mimeForFilename, resolveSafeMediaFile } from "$lib/server/media";
+import { ensurePlayableAudioFile, mimeForFilename, resolveSafeMediaFile } from "$lib/server/media";
+import { getEggRowById } from "$lib/server/services/eggs";
 
 export async function GET({ params, request }) {
     return handleApi(async () => {
-        const filePath = resolveSafeMediaFile(params.filename);
+        let filePath = resolveSafeMediaFile(params.filename);
+        if (!filePath || !existsSync(filePath)) {
+            filePath = await ensurePlayableAudioFile(params.filename, async (eggId) => {
+                const row = await getEggRowById(eggId);
+                return row?.attachLink ?? null;
+            });
+        }
+
         if (!filePath || !existsSync(filePath)) {
             throw new ApiError(404, "not_found", "Media file not found.");
         }

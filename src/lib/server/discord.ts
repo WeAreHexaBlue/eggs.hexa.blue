@@ -1,9 +1,10 @@
 import { env } from "$env/dynamic/private";
-import type { Rating } from "$lib/server/db/bot-schema";
+import type { EggEmbedPreview, Rating } from "$lib/server/db/bot-schema";
 import { BRAND, formatTemplate, getAllBotLocaleData, pickLocale } from "$lib/server/languages";
 import { buildEggDataAndStatsBlocks, escapeDiscordMarkdown } from "./discord-egg-blocks";
 import { buildDiscordMessageFormData } from "./discord-multipart";
-import { getContentType, mediaFilenameFromPath, readMediaFile } from "$lib/server/media";
+import { buildEmbedPreviewDisplay } from "./embed-preview-parse";
+import { getContentType, readPlayableMediaForEgg } from "$lib/server/media";
 
 export { buildDiscordMessageFormData };
 
@@ -37,6 +38,7 @@ export interface LogEggPayload {
     attachPath: string | null;
     attachLink: string | null;
     mediaCredit: string | null;
+    embedPreview: EggEmbedPreview | null;
     rating: Rating;
     secret: boolean;
     creatorId: bigint | null;
@@ -280,7 +282,6 @@ async function buildEggContainerPayload(
 ): Promise<{
     container: Record<string, unknown>;
     file: { bytes: Buffer; filename: string } | null;
-    hasExtra: boolean;
     lines: Record<string, unknown>;
 }> {
     const locales = await getAllBotLocaleData();
@@ -357,47 +358,71 @@ async function buildEggContainerPayload(
         }
     });
 
-    const desc = fitDescription(egg.text, [header, footerText, ...fields]);
-    const bodyTexts = [desc ? `${header}\n\n${desc}` : header, ...fields];
-
-    const components: Record<string, unknown>[] = bodyTexts.map((content) => ({
-        type: 10,
-        content
-    }));
+    const mediaPayload = await readPlayableMediaForEgg({
+        id: egg.id,
+        attachPath: egg.attachPath,
+        attachLink: egg.attachLink
+    });
 
     let file: { bytes: Buffer; filename: string } | null = null;
-    let hasExtra = false;
+    const extraComponents: Record<string, unknown>[] = [];
+    const fixedForBudget = [header, footerText, ...fields];
 
-    const filename = mediaFilenameFromPath(egg.attachPath);
-    if (egg.attachPath && filename) {
-        const kind = getContentType(filename);
-        if (kind === "image" || kind === "video") {
-            const bytes = await readMediaFile(egg.attachPath);
-            if (bytes) {
-                file = { bytes, filename };
-                components.push({
-                    type: 12,
-                    items: [{ media: { url: `attachment://${filename}` }, spoiler: false }]
-                });
-            } else {
-                console.warn(`[discord] Media file missing for Egg #${egg.id}: ${egg.attachPath}`);
-            }
-        } else {
-            hasExtra = true;
-        }
+    if (mediaPayload) {
+        file = mediaPayload;
+        extraComponents.push({
+            type: 12,
+            items: [{ media: { url: `attachment://${mediaPayload.filename}` }, spoiler: false }]
+        });
+    } else if (egg.attachPath) {
+        console.warn(`[discord] Media file missing for Egg #${egg.id}: ${egg.attachPath}`);
     } else if (egg.attachLink) {
         const kind = getContentType(egg.attachLink);
         if (kind === "image" || kind === "video") {
-            components.push({
+            extraComponents.push({
                 type: 12,
                 items: [{ media: { url: egg.attachLink }, spoiler: false }]
             });
         } else {
-            hasExtra = true;
+            const openLabel = getNestedString(lines, ["eggs", "send", "open_link"], "Open");
+            const previewDisplay = buildEmbedPreviewDisplay(
+                egg.attachLink,
+                egg.embedPreview,
+                openLabel
+            );
+            fixedForBudget.push(previewDisplay.text);
+            extraComponents.push({ type: 14, divider: true, spacing: 1 });
+            if (previewDisplay.buttonUrl) {
+                extraComponents.push({
+                    type: 9,
+                    components: [{ type: 10, content: previewDisplay.text }],
+                    accessory: {
+                        type: 2,
+                        style: 5,
+                        label: previewDisplay.buttonLabel,
+                        url: previewDisplay.buttonUrl
+                    }
+                });
+            } else {
+                extraComponents.push({ type: 10, content: previewDisplay.text });
+            }
+            if (previewDisplay.mediaUrl) {
+                extraComponents.push({
+                    type: 12,
+                    items: [{ media: { url: previewDisplay.mediaUrl }, spoiler: false }]
+                });
+            }
         }
     }
 
-    components.push({ type: 10, content: footerText });
+    const desc = fitDescription(egg.text, fixedForBudget);
+    const bodyTexts = [desc ? `${header}\n\n${desc}` : header, ...fields];
+
+    const components: Record<string, unknown>[] = [
+        ...bodyTexts.map((content) => ({ type: 10, content })),
+        ...extraComponents,
+        { type: 10, content: footerText }
+    ];
 
     return {
         container: {
@@ -407,7 +432,6 @@ async function buildEggContainerPayload(
             components
         },
         file,
-        hasExtra,
         lines
     };
 }
@@ -458,11 +482,7 @@ export async function postGuildModLog(
 ): Promise<void> {
     if (!guildInfo.logch || !env.DISCORD_TOKEN) return;
 
-    const { container, file, hasExtra, lines } = await buildEggContainerPayload(
-        egg,
-        guildInfo.lang,
-        false
-    );
+    const { container, file, lines } = await buildEggContainerPayload(egg, guildInfo.lang, false);
 
     const actor = actorId ? await fetchDiscordUser(actorId) : null;
     const actorName = escapeDiscordMarkdown(
@@ -486,55 +506,39 @@ export async function postGuildModLog(
         { actor: actorName, username, action, egg_id: egg.id }
     );
 
-    const components: Record<string, unknown>[] = [{ type: 10, content: intro }, container];
-
-    if (hasExtra) {
-        components.push({
+    const components: Record<string, unknown>[] = [
+        { type: 10, content: intro },
+        container,
+        {
             type: 1,
             components: [
                 {
                     type: 2,
                     style: 1,
-                    label: getNestedString(
-                        lines,
-                        ["log", "show_extra_attachment"],
-                        "Show Extra Attachment"
-                    ),
-                    custom_id: `seggs:egg:extra:${egg.id}`
+                    label: getNestedString(lines, ["log", "change_rating"], "Change Rating"),
+                    custom_id: `seggs:modlog:rating:${egg.id}`
+                },
+                {
+                    type: 2,
+                    style: 1,
+                    label: getNestedString(lines, ["log", "change_lang"], "Change Language"),
+                    custom_id: `seggs:modlog:lang:${egg.id}`
+                },
+                {
+                    type: 2,
+                    style: 4,
+                    label: getNestedString(lines, ["log", "delete"], "Delete"),
+                    custom_id: `seggs:modlog:delete:${egg.id}`
+                },
+                {
+                    type: 2,
+                    style: 4,
+                    label: getNestedString(lines, ["log", "report"], "Report"),
+                    custom_id: `seggs:modlog:report:${egg.id}`
                 }
             ]
-        });
-    }
-
-    components.push({
-        type: 1,
-        components: [
-            {
-                type: 2,
-                style: 1,
-                label: getNestedString(lines, ["log", "change_rating"], "Change Rating"),
-                custom_id: `seggs:modlog:rating:${egg.id}`
-            },
-            {
-                type: 2,
-                style: 1,
-                label: getNestedString(lines, ["log", "change_lang"], "Change Language"),
-                custom_id: `seggs:modlog:lang:${egg.id}`
-            },
-            {
-                type: 2,
-                style: 4,
-                label: getNestedString(lines, ["log", "delete"], "Delete"),
-                custom_id: `seggs:modlog:delete:${egg.id}`
-            },
-            {
-                type: 2,
-                style: 4,
-                label: getNestedString(lines, ["log", "report"], "Report"),
-                custom_id: `seggs:modlog:report:${egg.id}`
-            }
-        ]
-    });
+        }
+    ];
 
     await postChannelMessage(guildInfo.logch.toString(), { flags: CV2_FLAGS, components }, file);
 }
@@ -550,60 +554,48 @@ export async function postReportLog(
     const reporter = await fetchDiscordUser(reporterId);
     const reporterName = reporter?.username ?? reporterId.toString();
 
-    const { container, file, hasExtra } = await buildEggContainerPayload(egg, "en", true);
+    const { container, file } = await buildEggContainerPayload(egg, "en", true);
 
     const intro = `New report from **${reporterName}** (${reporterId.toString()}).\n**Reason**: ${report.reason ?? ""}`;
-    const components: Record<string, unknown>[] = [{ type: 10, content: intro }, container];
-
-    if (hasExtra) {
-        components.push({
+    const components: Record<string, unknown>[] = [
+        { type: 10, content: intro },
+        container,
+        {
             type: 1,
             components: [
                 {
                     type: 2,
+                    style: 2,
+                    label: "Ignore",
+                    custom_id: `seggs:report:ignore:${report.id.toString()}`
+                },
+                {
+                    type: 2,
                     style: 1,
-                    label: "Show Extra Attachment",
-                    custom_id: `seggs:egg:extra:${egg.id}`
+                    label: "Change Rating",
+                    custom_id: `seggs:report:rating:${report.id.toString()}`
+                },
+                {
+                    type: 2,
+                    style: 1,
+                    label: "Change Language",
+                    custom_id: `seggs:report:lang:${report.id.toString()}`
+                },
+                {
+                    type: 2,
+                    style: 4,
+                    label: "Delete",
+                    custom_id: `seggs:report:delete:${report.id.toString()}`
+                },
+                {
+                    type: 2,
+                    style: 4,
+                    label: "Delete and Ban",
+                    custom_id: `seggs:report:delete_ban:${report.id.toString()}`
                 }
             ]
-        });
-    }
-
-    components.push({
-        type: 1,
-        components: [
-            {
-                type: 2,
-                style: 2,
-                label: "Ignore",
-                custom_id: `seggs:report:ignore:${report.id.toString()}`
-            },
-            {
-                type: 2,
-                style: 1,
-                label: "Change Rating",
-                custom_id: `seggs:report:rating:${report.id.toString()}`
-            },
-            {
-                type: 2,
-                style: 1,
-                label: "Change Language",
-                custom_id: `seggs:report:lang:${report.id.toString()}`
-            },
-            {
-                type: 2,
-                style: 4,
-                label: "Delete",
-                custom_id: `seggs:report:delete:${report.id.toString()}`
-            },
-            {
-                type: 2,
-                style: 4,
-                label: "Delete and Ban",
-                custom_id: `seggs:report:delete_ban:${report.id.toString()}`
-            }
-        ]
-    });
+        }
+    ];
 
     const msg = await postChannelMessage(channelId, { flags: CV2_FLAGS, components }, file);
     if (!msg?.id || !/^\d+$/.test(msg.id)) return null;

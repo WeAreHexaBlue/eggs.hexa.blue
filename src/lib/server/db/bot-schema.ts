@@ -34,6 +34,19 @@ export interface GuildChannelRatings {
     explicit: string[];
 }
 
+export interface EggEmbedPreview {
+    url: string;
+    title?: string | null;
+    description?: string | null;
+    site_name?: string | null;
+    author_name?: string | null;
+    thumbnail_url?: string | null;
+    direct_media_url?: string | null;
+    fetched_at: string;
+    failed?: boolean;
+    v?: number;
+}
+
 export const egg = pgTable(
     "egg",
     {
@@ -52,6 +65,7 @@ export const egg = pgTable(
         attachHash: varchar("attach_hash", { length: 64 }),
         attachLink: text("attach_link"),
         mediaCredit: text("media_credit"),
+        embedPreview: jsonb("embed_preview").$type<EggEmbedPreview | null>(),
         secret: boolean().default(false).notNull(),
         rating: varchar({ length: 12 }).$type<Rating>().default("SAFE").notNull(),
         lang: varchar({ length: 5 }).default("en").notNull(),

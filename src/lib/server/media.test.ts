@@ -1,10 +1,26 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { readMediaFile, resolveExistingMediaPath } from "./media-files";
+import {
+    probeStreamInfoFromPath,
+    runMediaCommand,
+    supportedMediaExt,
+    wrapAudioFileToMp4
+} from "./media-ffmpeg";
+import {
+    audioWrapperSourceFilename,
+    eggAudioLinkFilename,
+    isAudioFilename,
+    isAudioUrl,
+    parseEggAudioLinkId,
+    playableMediaFilename,
+    readMediaFile,
+    resolveExistingMediaPath
+} from "./media-files";
 
 describe("media file resolution", () => {
     it("reads existing paths directly and falls back to MEDIA_PATH for legacy paths", async () => {
@@ -40,6 +56,144 @@ describe("media file resolution", () => {
             } else {
                 process.env.MEDIA_PATH = prevMediaPath;
             }
+            await rm(root, { recursive: true, force: true });
+        }
+    });
+
+    it("resolves playable media filenames for uploaded files and audio URLs", () => {
+        assert.equal(isAudioFilename("track.mp3"), true);
+        assert.equal(isAudioFilename("clip.mp4"), false);
+        assert.equal(isAudioUrl("https://cdn.example.com/sound.ogg?dl=1"), true);
+        assert.equal(isAudioUrl("https://youtube.com/watch?v=123"), false);
+
+        assert.equal(audioWrapperSourceFilename("legacy.mp3.mp4"), "legacy.mp3");
+        assert.equal(audioWrapperSourceFilename("normal.mp4"), null);
+
+        assert.equal(eggAudioLinkFilename(77), "egg-77-audio.mp4");
+        assert.equal(parseEggAudioLinkId("egg-77-audio.mp4"), 77);
+        assert.equal(parseEggAudioLinkId("egg-0-audio.mp4"), null);
+
+        assert.equal(playableMediaFilename("/media/song.mp3", null, 1), "song.mp3.mp4");
+        assert.equal(playableMediaFilename("/media/pic.webp", null, 1), "pic.webp");
+        assert.equal(
+            playableMediaFilename(null, "https://example.com/voice.ogg", 55),
+            "egg-55-audio.mp4"
+        );
+        assert.equal(playableMediaFilename(null, "https://youtube.com/watch?v=abc", 55), null);
+    });
+});
+
+describe("audio to mp4 wrapping via ffmpeg", () => {
+    it("wraps plain audio into an H.264 yuv420p AAC MP4 with static waveform cover", async () => {
+        const root = await mkdtemp(path.join(tmpdir(), "seggs-ffmpeg-wave-"));
+        try {
+            const mp3Path = path.join(root, "sine.mp3");
+            const outMp4 = path.join(root, "sine.mp3.mp4");
+
+            const gen = await runMediaCommand("ffmpeg", [
+                "-y",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=1.2",
+                "-c:a",
+                "libmp3lame",
+                mp3Path
+            ]);
+            assert.equal(gen.code, 0);
+
+            const ok = await wrapAudioFileToMp4(mp3Path, outMp4);
+            assert.equal(ok, true);
+            assert.equal(existsSync(outMp4), true);
+
+            const streams = await probeStreamInfoFromPath(outMp4);
+            const video = streams.find((s) => s.codec_type === "video");
+            const audio = streams.find((s) => s.codec_type === "audio");
+
+            assert.ok(video);
+            assert.equal(video.codec_name, "h264");
+            assert.equal(video.pix_fmt, "yuv420p");
+            assert.equal((video.width ?? 0) % 2, 0);
+            assert.equal((video.height ?? 0) % 2, 0);
+
+            assert.ok(audio);
+            assert.equal(audio.codec_name, "aac");
+        } finally {
+            await rm(root, { recursive: true, force: true });
+        }
+    });
+
+    it("uses embedded attached_pic cover art with even dimensions and supports sub-second SFX", async () => {
+        const root = await mkdtemp(path.join(tmpdir(), "seggs-ffmpeg-art-"));
+        try {
+            const coverPng = path.join(root, "art.png");
+            const artMp3 = path.join(root, "with-art.mp3");
+            const outMp4 = path.join(root, "with-art.mp4");
+
+            // Odd input dimensions (301x201) verify padding produces even H.264 dimensions
+            const genCover = await runMediaCommand("ffmpeg", [
+                "-y",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=#ff5500:s=301x201:d=0.1",
+                "-frames:v",
+                "1",
+                coverPng
+            ]);
+            assert.equal(genCover.code, 0);
+
+            const gen = await runMediaCommand("ffmpeg", [
+                "-y",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=520:duration=0.2",
+                "-i",
+                coverPng,
+                "-map",
+                "0:a:0",
+                "-map",
+                "1:v:0",
+                "-c:a",
+                "libmp3lame",
+                "-c:v",
+                "mjpeg",
+                "-disposition:v:0",
+                "attached_pic",
+                "-id3v2_version",
+                "3",
+                artMp3
+            ]);
+            assert.equal(gen.code, 0);
+
+            const inStreams = await probeStreamInfoFromPath(artMp3);
+            assert.equal(supportedMediaExt("with-art.mp3", "audio", inStreams), "mp3");
+
+            const ok = await wrapAudioFileToMp4(artMp3, outMp4, inStreams);
+            assert.equal(ok, true);
+
+            const streams = await probeStreamInfoFromPath(outMp4);
+            const video = streams.find((s) => s.codec_type === "video");
+            const audio = streams.find((s) => s.codec_type === "audio");
+
+            assert.ok(video);
+            assert.equal(video.codec_name, "h264");
+            assert.equal(video.pix_fmt, "yuv420p");
+            assert.equal((video.width ?? 0) % 2, 0);
+            assert.equal((video.height ?? 0) % 2, 0);
+            assert.equal(video.width, 302);
+            assert.equal(video.height, 202);
+
+            assert.ok(audio);
+            assert.equal(audio.codec_name, "aac");
+        } finally {
             await rm(root, { recursive: true, force: true });
         }
     });

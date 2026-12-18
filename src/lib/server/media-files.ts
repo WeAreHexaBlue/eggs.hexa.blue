@@ -17,9 +17,38 @@ export const EXT_TO_MIME: Record<string, string> = {
     ".m4a": "audio/mp4"
 };
 
+export const AUDIO_EXTS = new Set([".mp3", ".ogg", ".wav", ".opus", ".m4a"]);
+
 export function mimeForFilename(filename: string): string {
     const ext = path.extname(filename).toLowerCase();
     return EXT_TO_MIME[ext] ?? "application/octet-stream";
+}
+
+export function isAudioFilename(filename: string): boolean {
+    const clean = filename.split("?")[0].split("#")[0].toLowerCase();
+    return AUDIO_EXTS.has(path.extname(clean));
+}
+
+export function isAudioUrl(url: string): boolean {
+    if (!url.startsWith("http://") && !url.startsWith("https://")) return false;
+    return isAudioFilename(url);
+}
+
+export function audioWrapperSourceFilename(filename: string): string | null {
+    if (!filename.toLowerCase().endsWith(".mp4")) return null;
+    const base = filename.slice(0, -".mp4".length);
+    return isAudioFilename(base) ? base : null;
+}
+
+export function eggAudioLinkFilename(eggId: number): string {
+    return `egg-${eggId}-audio.mp4`;
+}
+
+export function parseEggAudioLinkId(filename: string): number | null {
+    const match = /^egg-(\d+)-audio\.mp4$/.exec(filename);
+    if (!match) return null;
+    const id = Number(match[1]);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 export function mediaFilenameFromPath(attachPath: string | null | undefined): string | null {
@@ -27,8 +56,24 @@ export function mediaFilenameFromPath(attachPath: string | null | undefined): st
     return path.basename(attachPath);
 }
 
+export function playableMediaFilename(
+    attachPath: string | null | undefined,
+    attachLink: string | null | undefined,
+    eggId: number
+): string | null {
+    if (attachPath) {
+        const base = mediaFilenameFromPath(attachPath);
+        if (!base) return null;
+        return isAudioFilename(base) ? `${base}.mp4` : base;
+    }
+    if (attachLink && isAudioUrl(attachLink)) {
+        return eggAudioLinkFilename(eggId);
+    }
+    return null;
+}
+
 export function resolveSafeMediaFileInDir(filename: string, mediaDir: string): string | null {
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(filename)) return null;
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,139}$/.test(filename)) return null;
     if (filename.includes("..")) return null;
 
     const resolvedDir = path.resolve(mediaDir);

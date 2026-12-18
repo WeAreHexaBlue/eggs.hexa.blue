@@ -14,6 +14,7 @@ import { ApiError } from "$lib/server/api/http";
 import { langBase } from "$lib/server/languages";
 import { channelRatingsFor, findGuildRow } from "$lib/server/services/guilds";
 import {
+    ensureEggEmbedPreview,
     getEggRowById,
     hydrateEggs,
     pickRandomEgg,
@@ -117,7 +118,8 @@ export async function checkFighterEgg(opts: {
         }
     }
 
-    const [hydrated] = await hydrateEggs([row]);
+    const enriched = await ensureEggEmbedPreview(row);
+    const [hydrated] = await hydrateEggs([enriched]);
     return hydrated;
 }
 
@@ -194,7 +196,8 @@ export async function pickUserFighterEgg(opts: {
         throw new ApiError(404, "empty_pool", "You don't have any Eggs that can fight.");
     }
 
-    const [hydrated] = await hydrateEggs([picked]);
+    const enriched = await ensureEggEmbedPreview(picked);
+    const [hydrated] = await hydrateEggs([enriched]);
     return hydrated;
 }
 
