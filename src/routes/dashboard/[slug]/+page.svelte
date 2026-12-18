@@ -182,12 +182,14 @@
         }
     }
 
-    function toggleRating(context: RatingContext, rating: Rating) {
+    function toggleRating(context: RatingContext, rating: Rating, input?: HTMLInputElement) {
         const current = formState.ratings[context];
 
         if (current.includes(rating)) {
             if (current.length > 1) {
                 formState.ratings[context] = current.filter((entry) => entry !== rating);
+            } else if (input) {
+                input.checked = true;
             }
 
             return;
@@ -376,7 +378,8 @@
                                         name={`ratings.${context}`}
                                         value={rating}
                                         checked={formState.ratings[context].includes(rating)}
-                                        onchange={() => toggleRating(context, rating)}
+                                        onchange={(event) =>
+                                            toggleRating(context, rating, event.currentTarget)}
                                     />
                                     <span>{RATING_LABELS[rating]()}</span>
                                 </label>
@@ -413,6 +416,11 @@
                                             override.rating
                                         )}
                                 >
+                                    {#if !textChannels.some((channel) => channel.id === override.id)}
+                                        <option value={override.id}>
+                                            {channelLabel(override.id)}
+                                        </option>
+                                    {/if}
                                     {#each textChannels as channel (channel.id)}
                                         <option
                                             value={channel.id}

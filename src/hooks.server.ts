@@ -1,13 +1,18 @@
 import { sequence } from "@sveltejs/kit/hooks";
 import { building } from "$app/environment";
 import { auth } from "$lib/server/auth";
+import { isBotRequest } from "$lib/server/api/auth";
 import { svelteKitHandler } from "better-auth/svelte-kit";
 import type { Handle } from "@sveltejs/kit";
 import { getTextDirection } from "$lib/paraglide/runtime";
 import { paraglideMiddleware } from "$lib/paraglide/server";
 
-const handleParaglide: Handle = ({ event, resolve }) =>
-    paraglideMiddleware(event.request, ({ request, locale }) => {
+const handleParaglide: Handle = ({ event, resolve }) => {
+    if (event.url.pathname === "/api" || event.url.pathname.startsWith("/api/")) {
+        return resolve(event);
+    }
+
+    return paraglideMiddleware(event.request, ({ request, locale }) => {
         event.request = request;
 
         return resolve(event, {
@@ -17,13 +22,16 @@ const handleParaglide: Handle = ({ event, resolve }) =>
                     .replace("%paraglide.dir%", getTextDirection(locale))
         });
     });
+};
 
 const handleBetterAuth: Handle = async ({ event, resolve }) => {
-    const session = await auth.api.getSession({ headers: event.request.headers });
+    if (!isBotRequest(event.request)) {
+        const session = await auth.api.getSession({ headers: event.request.headers });
 
-    if (session) {
-        event.locals.session = session.session;
-        event.locals.user = session.user;
+        if (session) {
+            event.locals.session = session.session;
+            event.locals.user = session.user;
+        }
     }
 
     return svelteKitHandler({ event, resolve, auth, building });
