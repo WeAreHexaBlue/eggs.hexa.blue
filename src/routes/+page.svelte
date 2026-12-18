@@ -240,4 +240,8 @@
     .cta-secondary {
         @apply border-white/25 bg-mist-800/85 hover:bg-mist-700;
     }
+
+    .herosect .cta-secondary {
+        @apply border-white/50 bg-blurple-dark/10 hover:bg-blurple-dark/100;
+    }
 </style>
