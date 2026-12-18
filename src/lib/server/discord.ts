@@ -3,6 +3,13 @@ import type { EggEmbedPreview, Rating } from "$lib/server/db/bot-schema";
 import { BRAND, formatTemplate, getAllBotLocaleData, pickLocale } from "$lib/server/languages";
 import { buildEggDataAndStatsBlocks, escapeDiscordMarkdown } from "./discord-egg-blocks";
 import { buildDiscordMessageFormData } from "./discord-multipart";
+import {
+    EGG_STATS_COMPONENT_ID,
+    EGGBOARD_HEADER_COMPONENT_ID,
+    eggAccentColor,
+    eggTitleMarker,
+    formatEggboardHeader
+} from "$lib/server/eggboard";
 import { buildEmbedPreviewDisplay } from "./embed-preview-parse";
 import { getContentType, readPlayableMediaForEgg } from "$lib/server/media";
 
@@ -41,10 +48,12 @@ export interface LogEggPayload {
     embedPreview: EggEmbedPreview | null;
     rating: Rating;
     secret: boolean;
+    eggboard: boolean;
     creatorId: bigint | null;
     creatorPublic: boolean;
     originId: bigint | null;
     originDescription: string | null;
+    originInvite?: string | null;
     collectionsCount: number;
     voteScore: number;
     battleWinsCount: number;
@@ -247,19 +256,6 @@ export async function sendUserDm(
     }
 }
 
-function eggAccentColor(egg: Pick<LogEggPayload, "secret" | "rating">): number {
-    if (egg.secret && egg.rating === "EXPLICIT") return 0xeb459e;
-    if (egg.secret) return 0xfee75c;
-    if (egg.rating === "EXPLICIT") return 0xed4245;
-    if (egg.rating === "QUESTIONABLE") return 0xe67e22;
-    return 0x5865f2;
-}
-
-function eggTitleMarker(egg: Pick<LogEggPayload, "secret" | "rating">, base: string): string {
-    const marker = egg.rating === "EXPLICIT" ? "🌶️" : egg.rating === "QUESTIONABLE" ? "⚠️" : "";
-    return `${base}${egg.secret ? " ⭐" : " "}${marker}`;
-}
-
 function fitDescription(text: string | null, fixed: string[]): string | null {
     if (!text) return null;
     const used = fixed.reduce((acc, item) => acc + item.length, 0) + fixed.length;
@@ -279,7 +275,8 @@ function getNestedString(obj: unknown, pathParts: string[], fallback: string): s
 async function buildEggContainerPayload(
     egg: LogEggPayload,
     langCode: string,
-    includeCreatorId: boolean
+    includeCreatorId: boolean,
+    opts: { includeLinks?: boolean; viewJoinButton?: boolean } = {}
 ): Promise<{
     container: Record<string, unknown>;
     file: { bytes: Buffer; filename: string } | null;
@@ -419,10 +416,39 @@ async function buildEggContainerPayload(
     }
 
     const desc = fitDescription(egg.text, fixedForBudget);
-    const bodyTexts = [desc ? `${header}\n\n${desc}` : header, ...fields];
+    const linkButtons: Record<string, unknown>[] = [];
+    if (opts.includeLinks) {
+        if (egg.originId !== null && egg.originInvite && opts.viewJoinButton !== false) {
+            linkButtons.push({
+                type: 2,
+                style: 5,
+                label: getNestedString(
+                    lines,
+                    ["eggs", "send", "button", "origin"],
+                    "Join Origin Server"
+                ),
+                url: egg.originInvite
+            });
+        }
+        if (creator && egg.creatorId !== null && egg.creatorPublic) {
+            linkButtons.push({
+                type: 2,
+                style: 5,
+                label: getNestedString(
+                    lines,
+                    ["eggs", "send", "button", "creator"],
+                    "View Creator Profile"
+                ),
+                url: `https://discord.com/users/${creator.id}`
+            });
+        }
+    }
 
     const components: Record<string, unknown>[] = [
-        ...bodyTexts.map((content) => ({ type: 10, content })),
+        { type: 10, content: desc ? `${header}\n\n${desc}` : header },
+        { type: 10, content: fields[0] },
+        ...(linkButtons.length > 0 ? [{ type: 1, components: linkButtons }] : []),
+        { type: 10, id: EGG_STATS_COMPONENT_ID, content: fields[1] },
         ...extraComponents,
         { type: 10, content: footerText }
     ];
@@ -601,6 +627,76 @@ export async function postReportLog(
     ];
 
     const msg = await postChannelMessage(channelId, { flags: CV2_FLAGS, components }, file);
+    if (!msg?.id || !/^\d+$/.test(msg.id)) return null;
+    return BigInt(msg.id);
+}
+
+export async function postEggboardMessage(opts: {
+    guildId: bigint;
+    guildLang: string;
+    viewJoinButton: boolean;
+    boardChannelId: bigint;
+    sourceChannelId: bigint;
+    sourceMessageId: bigint;
+    reactionCount: number;
+    egg: LogEggPayload;
+}): Promise<bigint | null> {
+    if (!env.DISCORD_TOKEN) return null;
+
+    const { container, file, lines } = await buildEggContainerPayload(
+        opts.egg,
+        opts.guildLang,
+        false,
+        {
+            includeLinks: true,
+            viewJoinButton: opts.viewJoinButton
+        }
+    );
+
+    const jumpUrl = `https://discord.com/channels/${opts.guildId.toString()}/${opts.sourceChannelId.toString()}/${opts.sourceMessageId.toString()}`;
+    const components: Record<string, unknown>[] = [
+        {
+            type: 10,
+            id: EGGBOARD_HEADER_COMPONENT_ID,
+            content: formatEggboardHeader(opts.reactionCount, opts.sourceChannelId)
+        },
+        container,
+        {
+            type: 1,
+            components: [
+                {
+                    type: 2,
+                    style: 2,
+                    emoji: { name: "⬆️" },
+                    custom_id: `seggs:egg:vote:${opts.egg.id}:up`
+                },
+                {
+                    type: 2,
+                    style: 2,
+                    emoji: { name: "⬇️" },
+                    custom_id: `seggs:egg:vote:${opts.egg.id}:down`
+                },
+                {
+                    type: 2,
+                    style: 5,
+                    label: getNestedString(lines, ["eggboard", "jump_button"], "Jump to Message"),
+                    url: jumpUrl
+                },
+                {
+                    type: 2,
+                    style: 4,
+                    label: getNestedString(lines, ["eggs", "send", "button", "report"], "Report"),
+                    custom_id: `seggs:egg:report:${opts.egg.id}`
+                }
+            ]
+        }
+    ];
+
+    const msg = await postChannelMessage(
+        opts.boardChannelId.toString(),
+        { flags: CV2_FLAGS, components },
+        file
+    );
     if (!msg?.id || !/^\d+$/.test(msg.id)) return null;
     return BigInt(msg.id);
 }

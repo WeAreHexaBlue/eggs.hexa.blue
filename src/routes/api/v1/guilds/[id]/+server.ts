@@ -97,6 +97,25 @@ export async function PATCH(event) {
         if (body.channel_ratings !== undefined) {
             patch.channel_ratings = normalizeChannelRatings(body.channel_ratings);
         }
+        if (body.eggboard_channel_id !== undefined) {
+            patch.eggboard_channel_id = parseOptionalSnowflake(
+                body.eggboard_channel_id,
+                "eggboard_channel_id"
+            );
+        }
+        if (body.eggboard_threshold !== undefined) {
+            if (typeof body.eggboard_threshold !== "number") {
+                throw new ApiError(
+                    400,
+                    "invalid_eggboard_threshold",
+                    "Eggboard threshold must be between 1 and 1000."
+                );
+            }
+            patch.eggboard_threshold = body.eggboard_threshold;
+        }
+        if (typeof body.eggboard_secret_enabled === "boolean") {
+            patch.eggboard_secret_enabled = body.eggboard_secret_enabled;
+        }
 
         const updated = await updateGuildRow(guildId, patch);
         return jsonOk({ guild: serializeGuild(updated) });

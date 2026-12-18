@@ -145,6 +145,24 @@
                 },
                 "minutes": "Minuti"
             },
+            "eggboard": {
+                "title": "Eggboard",
+                "desc": "Trasforma automaticamente in Uova e mostra in un canale dedicato i messaggi che ricevono abbastanza reazioni 🥚.",
+                "channel": {
+                    "title": "Canale Eggboard",
+                    "desc": "Scegli un canale di testo per mostrare i messaggi premiati, oppure disattiva l'Eggboard."
+                },
+                "none": "Disattivato",
+                "threshold": {
+                    "title": "Soglia di Reazioni",
+                    "desc": "Numero di reazioni 🥚 necessarie (esclusi i bot e l'autore)."
+                },
+                "reactions": "Reazioni 🥚",
+                "secret": {
+                    "title": "Segreto a 2× la Soglia",
+                    "desc": "Rendi automaticamente Segreto un Uovo dell'Eggboard quando raggiunge il doppio della soglia di reazioni."
+                }
+            },
             "save": "Salva modifiche",
             "reset": "Reimposta",
             "saving": "Salvataggio…",
@@ -160,6 +178,8 @@
                 "invalid_channel_ratings": "Uno o più override dei canali non sono validi.",
                 "invalid_logch": "Scegli un canale di testo valido per il registro.",
                 "invalid_battle_time": "La durata della battaglia deve essere un numero intero di minuti.",
+                "invalid_eggboard_channel": "Scegli un canale di testo valido per l'Eggboard.",
+                "invalid_eggboard_threshold": "La soglia di reazioni dell'Eggboard deve essere un numero intero tra 1 e 1000.",
                 "invite_failed": "Impossibile creare un invito. Assicurati che Server Eggs possa creare inviti in questo server.",
                 "save_failed": "Qualcosa è andato storto durante il salvataggio. Riprova.",
                 "unknown": "Qualcosa è andato storto. Riprova."

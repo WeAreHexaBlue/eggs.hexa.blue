@@ -90,6 +90,7 @@ export interface SerializedEgg {
     lang: string;
     rating: Rating;
     secret: boolean;
+    eggboard: boolean;
     pending_scan: boolean;
     creator_id: string | null;
     creator_public: boolean;
@@ -173,6 +174,7 @@ export async function hydrateEggs(
             lang: row.lang,
             rating: row.rating,
             secret: row.secret,
+            eggboard: row.eggboard,
             pending_scan: row.pendingScan,
             creator_id: row.creatorId !== null ? row.creatorId.toString() : null,
             creator_public:
@@ -966,12 +968,23 @@ export interface CreateEggInput {
     mediaCredit?: string | null;
     rating?: Rating | null;
     secret?: boolean | null;
+    eggboard?: boolean | null;
     lang?: string | null;
 }
 
 export async function createEgg(input: CreateEggInput): Promise<{
     egg: SerializedEgg;
     creator_egg_count: number;
+}> {
+    const { startScan, ...result } = await createEggWithScanHandle(input);
+    startScan?.();
+    return result;
+}
+
+export async function createEggWithScanHandle(input: CreateEggInput): Promise<{
+    egg: SerializedEgg;
+    creator_egg_count: number;
+    startScan?: () => void;
 }> {
     const cleanText = truncateEggText(input.text);
     const cleanLink = input.link?.trim() || null;
@@ -1038,6 +1051,7 @@ export async function createEgg(input: CreateEggInput): Promise<{
                 lang: finalLang,
                 rating,
                 secret: Boolean(input.secret),
+                eggboard: Boolean(input.eggboard),
                 pendingScan: media.needsScan,
                 creatorId: input.creatorId,
                 originId: input.originId,
@@ -1053,15 +1067,19 @@ export async function createEgg(input: CreateEggInput): Promise<{
         ]);
 
         const serialized = hydrated[0];
+        let startScan: (() => void) | undefined;
 
         if (media.needsScan && media.scanBytes && media.scanFilename) {
-            scheduleCsamScan(created.id, media.scanBytes, media.scanFilename, {
-                expectedHash: created.attachHash,
-                expectedLink: created.attachLink,
-                guildId: input.originId,
-                actorId: input.creatorId,
-                isEdit: false
-            });
+            const scanBytes = media.scanBytes;
+            const scanFilename = media.scanFilename;
+            startScan = () =>
+                scheduleCsamScan(created.id, scanBytes, scanFilename, {
+                    expectedHash: created.attachHash,
+                    expectedLink: created.attachLink,
+                    guildId: input.originId,
+                    actorId: input.creatorId,
+                    isEdit: false
+                });
         } else if (guildRow.logch) {
             void postGuildModLog(
                 { logch: guildRow.logch, lang: guildRow.lang },
@@ -1074,6 +1092,7 @@ export async function createEgg(input: CreateEggInput): Promise<{
                     embedPreview: serialized.embed_preview,
                     rating: serialized.rating,
                     secret: serialized.secret,
+                    eggboard: serialized.eggboard,
                     creatorId: created.creatorId,
                     creatorPublic: serialized.creator_public,
                     originId: created.originId,
@@ -1091,7 +1110,8 @@ export async function createEgg(input: CreateEggInput): Promise<{
 
         return {
             egg: serialized,
-            creator_egg_count: Number(countRow?.c ?? 0)
+            creator_egg_count: Number(countRow?.c ?? 0),
+            startScan
         };
     } catch (error) {
         if (!committed) safeRemoveMedia(media.attachPath);
@@ -1115,6 +1135,7 @@ export interface EditEggInput {
     hasMediaCredit?: boolean;
     rating?: Rating | null;
     secret?: boolean | null;
+    eggboard?: boolean | null;
     lang?: string | null;
 }
 
@@ -1299,6 +1320,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                     embedPreview: serialized.embed_preview,
                     rating: serialized.rating,
                     secret: serialized.secret,
+                    eggboard: serialized.eggboard,
                     creatorId: updated.creatorId,
                     creatorPublic: serialized.creator_public,
                     originId: updated.originId,

@@ -73,7 +73,8 @@ export const egg = pgTable(
         rating: varchar({ length: 12 }).$type<Rating>().default("SAFE").notNull(),
         lang: varchar({ length: 5 }).default("en").notNull(),
         pendingScan: boolean("pending_scan").default(false).notNull(),
-        voteScore: integer("vote_score").default(0).notNull()
+        voteScore: integer("vote_score").default(0).notNull(),
+        eggboard: boolean().default(false).notNull()
     },
     (table) => [
         index("idx_egg_attach__91d888").using(
@@ -314,10 +315,47 @@ export const guild = pgTable(
                 questionable: [],
                 explicit: []
             })
-            .notNull()
+            .notNull(),
+        eggboardChannelId: bigint("eggboard_channel_id", { mode: "bigint" }),
+        eggboardThreshold: integer("eggboard_threshold").default(5).notNull(),
+        eggboardSecretEnabled: boolean("eggboard_secret_enabled").default(true).notNull()
     },
     (table) => [
         index("idx_guild_id_b011ce").using("btree", table.id.asc().nullsLast().op("int8_ops"))
+    ]
+);
+
+export const eggboardEntry = pgTable(
+    "eggboard_entry",
+    {
+        id: bigserial({ mode: "bigint" }).primaryKey().notNull(),
+        guildId: bigint("guild_id", { mode: "bigint" }).notNull(),
+        sourceChannelId: bigint("source_channel_id", { mode: "bigint" }).notNull(),
+        sourceMessageId: bigint("source_message_id", { mode: "bigint" }).notNull(),
+        boardChannelId: bigint("board_channel_id", { mode: "bigint" }).notNull(),
+        boardMessageId: bigint("board_message_id", { mode: "bigint" }),
+        eggId: integer("egg_id"),
+        reactionCount: integer("reaction_count").default(0).notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull()
+    },
+    (table) => [
+        foreignKey({
+            columns: [table.guildId],
+            foreignColumns: [guild.id],
+            name: "eggboard_entry_guild_id_fkey"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.eggId],
+            foreignColumns: [egg.id],
+            name: "eggboard_entry_egg_id_fkey"
+        }).onDelete("set null"),
+        unique("uid_eggboard_entry_source_msg").on(table.guildId, table.sourceMessageId),
+        index("idx_eggboard_entry_egg_id").using(
+            "btree",
+            table.eggId.asc().nullsLast().op("int4_ops")
+        )
     ]
 );
 
