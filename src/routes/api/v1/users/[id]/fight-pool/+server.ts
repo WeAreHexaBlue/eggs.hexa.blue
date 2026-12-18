@@ -45,13 +45,28 @@ export async function POST(event) {
         const excludeIds = Array.isArray(body.exclude_ids)
             ? body.exclude_ids.map((v, i) => parsePositiveInt(v, `exclude_ids[${i}]`))
             : undefined;
+        let targetVoteScore: number | null = null;
+        if (body.target_vote_score !== undefined && body.target_vote_score !== null) {
+            if (
+                typeof body.target_vote_score !== "number" ||
+                !Number.isInteger(body.target_vote_score)
+            ) {
+                throw new ApiError(
+                    400,
+                    "invalid_target_vote_score",
+                    "target_vote_score must be an integer."
+                );
+            }
+            targetVoteScore = body.target_vote_score;
+        }
 
         const egg = await pickUserFighterEgg({
             userId: targetId,
             eggId,
             guildId,
             isNsfw,
-            excludeIds
+            excludeIds,
+            targetVoteScore
         });
 
         return jsonOk({ egg });

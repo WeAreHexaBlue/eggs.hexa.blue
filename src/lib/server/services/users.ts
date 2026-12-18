@@ -6,6 +6,7 @@ import {
     battleVote,
     duser,
     egg,
+    eggVote,
     guild,
     userCollectedEggs,
     type Rating
@@ -152,21 +153,36 @@ export async function getUserStats(userId: bigint) {
         .select({
             id: egg.id,
             secret: egg.secret,
+            voteScore: egg.voteScore,
             c: sql<number>`count(${userCollectedEggs.userId})::int`
         })
         .from(egg)
         .leftJoin(userCollectedEggs, eq(userCollectedEggs.eggId, egg.id))
         .where(and(eq(egg.creatorId, userId), eq(egg.pendingScan, false)))
-        .groupBy(egg.id, egg.secret)
+        .groupBy(egg.id, egg.secret, egg.voteScore)
         .orderBy(sql`count(${userCollectedEggs.userId}) DESC`, egg.id);
 
     const created = createdRows.length;
     const createdSecret = createdRows.filter((row) => row.secret).length;
     const timesCollected = createdRows.reduce((sum, row) => sum + Number(row.c), 0);
+    const totalVoteScore = createdRows.reduce((sum, row) => sum + Number(row.voteScore), 0);
     const topCollected =
         createdRows.length > 0 && Number(createdRows[0].c) > 0
             ? { id: createdRows[0].id, count: Number(createdRows[0].c) }
             : null;
+
+    let bestVoted: { id: number; score: number } | null = null;
+    for (const row of createdRows) {
+        const score = Number(row.voteScore);
+        if (
+            !bestVoted ||
+            score > bestVoted.score ||
+            (score === bestVoted.score && row.id < bestVoted.id)
+        ) {
+            bestVoted = { id: row.id, score };
+        }
+    }
+    const topVoted = bestVoted && bestVoted.score > 0 ? bestVoted : null;
 
     const winRows = await db
         .select({
@@ -203,10 +219,10 @@ export async function getUserStats(userId: bigint) {
     }
     const losses = finishedBattles.length - wins - ties;
 
-    const [votesRow] = await db
-        .select({ c: count() })
-        .from(battleVote)
-        .where(eq(battleVote.voterId, userId));
+    const [[votesRow], [eggVotesRow]] = await Promise.all([
+        db.select({ c: count() }).from(battleVote).where(eq(battleVote.voterId, userId)),
+        db.select({ c: count() }).from(eggVote).where(eq(eggVote.voterId, userId))
+    ]);
 
     const [colLb, creLb, batLb] = await Promise.all([
         getLeaderboard("collections", { limit: 1, selfId: userId }),
@@ -225,14 +241,17 @@ export async function getUserStats(userId: bigint) {
             created,
             created_secret: createdSecret,
             times_collected: timesCollected,
+            total_vote_score: totalVoteScore,
             egg_wins: eggWins,
             created_rank: creLb.self && creLb.self.count > 0 ? creLb.self.rank : null,
             top_collected: topCollected,
             top_winner: topWinner,
+            top_voted: topVoted,
             wins,
             losses,
             ties,
             votes_cast: Number(votesRow?.c ?? 0),
+            egg_votes_cast: Number(eggVotesRow?.c ?? 0),
             battler_rank: batLb.self && batLb.self.count > 0 ? batLb.self.rank : null
         }
     };

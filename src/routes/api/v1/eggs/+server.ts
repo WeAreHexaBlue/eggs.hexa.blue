@@ -43,6 +43,8 @@ export async function GET(event) {
             }
         }
 
+        const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
+
         const result = await listEggs({
             mode: modeParam,
             userId,
@@ -52,7 +54,8 @@ export async function GET(event) {
             rating,
             secretOnly,
             limit,
-            offset
+            offset,
+            viewerUserId
         });
 
         return jsonOk(result);

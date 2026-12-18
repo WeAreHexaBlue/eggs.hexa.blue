@@ -16,6 +16,7 @@ const BASE_LABELS: EggCardLabels = {
     unknownOrigin: "Unknown Server 12345",
     mediaCredit: "Media Credit",
     statsHeading: "Egg Statistics",
+    votesLabel: "Votes",
     collectionsLabel: "Collections",
     battlesLabel: "Battles",
     battlesRecord: "3 W, 1 L, 2 T"
@@ -59,6 +60,7 @@ describe("discord egg data and stats blocks", () => {
             originName: "Egg *Guild*",
             originDescription: "Cool eggs here",
             mediaCredit: "Artist @art",
+            voteScore: 7,
             collectionsCount: 12,
             labels: BASE_LABELS
         });
@@ -77,18 +79,22 @@ describe("discord egg data and stats blocks", () => {
 
         assert.equal(
             statsBlock,
-            ["### Egg Statistics", "* **Collections**: 12", "* **Battles**: 3 W, 1 L, 2 T"].join(
-                "\n"
-            )
+            [
+                "### Egg Statistics",
+                "* **Votes**: 7",
+                "* **Collections**: 12",
+                "* **Battles**: 3 W, 1 L, 2 T"
+            ].join("\n")
         );
     });
 
     it("omits origin description and media credit without trailing blank lines", () => {
-        const [dataBlock] = buildEggDataAndStatsBlocks({
+        const [dataBlock, statsBlock] = buildEggDataAndStatsBlocks({
             creatorValue: "**Flamey**",
             originName: "Simple Server",
             originDescription: null,
             mediaCredit: null,
+            voteScore: -3,
             collectionsCount: 0,
             labels: BASE_LABELS
         });
@@ -102,6 +108,16 @@ describe("discord egg data and stats blocks", () => {
                 "- **Name**: Simple Server"
             ].join("\n")
         );
+
+        assert.equal(
+            statsBlock,
+            [
+                "### Egg Statistics",
+                "* **Votes**: -3",
+                "* **Collections**: 0",
+                "* **Battles**: 3 W, 1 L, 2 T"
+            ].join("\n")
+        );
     });
 
     it("formats unknown origin inline with optional media credit", () => {
@@ -110,6 +126,7 @@ describe("discord egg data and stats blocks", () => {
             originName: null,
             originDescription: "Ignored when originName is null",
             mediaCredit: "Source link",
+            voteScore: 0,
             collectionsCount: 5,
             labels: BASE_LABELS
         });

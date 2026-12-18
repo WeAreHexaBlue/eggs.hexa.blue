@@ -1,9 +1,22 @@
-import { and, count, eq, inArray, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
+import {
+    and,
+    count,
+    eq,
+    gte,
+    inArray,
+    isNull,
+    lte,
+    notInArray,
+    or,
+    sql,
+    type SQL
+} from "drizzle-orm";
 
 import { db } from "$lib/server/db";
 import {
     duser,
     egg,
+    eggVote,
     guild,
     guildFilteredEggs,
     userCollectedEggs,
@@ -17,6 +30,13 @@ import {
     resolveEditedAttachmentClear,
     truncateEggText
 } from "$lib/server/egg-fields";
+import {
+    buildMmrBandBounds,
+    resolveVoteTransition,
+    type EffectiveVote,
+    type VoteAction,
+    type VoteValue
+} from "$lib/server/egg-voting";
 import { fetchEmbedPreview, isEmbedPreviewFresh } from "$lib/server/embed-preview";
 import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
 import { getBotLanguages, langBase } from "$lib/server/languages";
@@ -77,6 +97,8 @@ export interface SerializedEgg {
     origin_description: string | null;
     origin_invite: string | null;
     collections_count: number;
+    vote_score: number;
+    my_vote?: EffectiveVote;
     battle_wins_count: number;
     battle_losses_count: number;
     battle_ties_count: number;
@@ -84,7 +106,10 @@ export interface SerializedEgg {
     edited_at: string;
 }
 
-export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
+export async function hydrateEggs(
+    rows: EggRow[],
+    viewerUserId?: bigint | null
+): Promise<SerializedEgg[]> {
     if (rows.length === 0) return [];
 
     const eggIds = rows.map((r) => r.id);
@@ -95,7 +120,8 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
         ...new Set(rows.map((r) => r.originId).filter((id): id is bigint => id !== null))
     ];
 
-    const [creatorRows, originRows, collCounts, battleStatsMap] = await Promise.all([
+    const hasViewer = viewerUserId !== undefined && viewerUserId !== null;
+    const [creatorRows, originRows, collCounts, battleStatsMap, voteRows] = await Promise.all([
         creatorIds.length > 0
             ? db
                   .select({ id: duser.id, public: duser.public })
@@ -113,19 +139,28 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
             .from(userCollectedEggs)
             .where(inArray(userCollectedEggs.eggId, eggIds))
             .groupBy(userCollectedEggs.eggId),
-        fetchEggBattleStats(eggIds)
+        fetchEggBattleStats(eggIds),
+        hasViewer
+            ? db
+                  .select({ eggId: eggVote.eggId, value: eggVote.value })
+                  .from(eggVote)
+                  .where(and(inArray(eggVote.eggId, eggIds), eq(eggVote.voterId, viewerUserId)))
+            : Promise.resolve([])
     ]);
 
     const creatorMap = new Map(creatorRows.map((c) => [c.id, c.public]));
     const originMap = new Map(originRows.map((o) => [o.id, o]));
     const collMap = new Map(collCounts.map((r) => [r.eggId, Number(r.c)]));
+    const voteMap = new Map(
+        voteRows.map((v) => [v.eggId, (v.value === 1 ? 1 : -1) as EffectiveVote])
+    );
 
     return rows.map((row) => {
         const origin = row.originId !== null ? originMap.get(row.originId) : undefined;
         const filename = playableMediaFilename(row.attachPath, row.attachLink, row.id);
         const battleStats = battleStatsMap.get(row.id);
 
-        return {
+        const serialized: SerializedEgg = {
             id: row.id,
             text: row.text,
             attach_path: row.attachPath,
@@ -146,12 +181,19 @@ export async function hydrateEggs(rows: EggRow[]): Promise<SerializedEgg[]> {
             origin_description: origin?.description ?? null,
             origin_invite: origin?.invite ?? null,
             collections_count: collMap.get(row.id) ?? 0,
+            vote_score: row.voteScore,
             battle_wins_count: battleStats?.wins ?? 0,
             battle_losses_count: battleStats?.losses ?? 0,
             battle_ties_count: battleStats?.ties ?? 0,
             created_at: row.createdAt,
             edited_at: row.editedAt
         };
+
+        if (hasViewer) {
+            serialized.my_vote = voteMap.get(row.id) ?? 0;
+        }
+
+        return serialized;
     });
 }
 
@@ -207,12 +249,12 @@ export async function getEggRowById(id: number): Promise<EggRow | null> {
 
 export async function getHydratedEggById(
     id: number,
-    opts: { skipPreview?: boolean } = {}
+    opts: { skipPreview?: boolean; viewerUserId?: bigint | null } = {}
 ): Promise<SerializedEgg | null> {
     const row = await getEggRowById(id);
     if (!row) return null;
     const enriched = opts.skipPreview ? row : await ensureEggEmbedPreview(row);
-    const [hydrated] = await hydrateEggs([enriched]);
+    const [hydrated] = await hydrateEggs([enriched], opts.viewerUserId);
     return hydrated ?? null;
 }
 
@@ -226,7 +268,7 @@ export async function countEggs(includePending = false): Promise<number> {
 
 export async function getEggForSend(
     id: number,
-    opts: { guildId?: bigint | null; isNsfw?: boolean } = {}
+    opts: { guildId?: bigint | null; isNsfw?: boolean; viewerUserId?: bigint | null } = {}
 ): Promise<SerializedEgg> {
     const row = await getEggRowById(id);
     if (!row) {
@@ -279,7 +321,7 @@ export async function getEggForSend(
     }
 
     const enriched = await ensureEggEmbedPreview(row);
-    const [hydrated] = await hydrateEggs([enriched]);
+    const [hydrated] = await hydrateEggs([enriched], opts.viewerUserId);
     return hydrated;
 }
 
@@ -291,6 +333,8 @@ export interface RandomEggOptions {
     secretChance?: number;
     allowedRatings?: Rating[];
     collectForUserId?: bigint | null;
+    targetVoteScore?: number | null;
+    viewerUserId?: bigint | null;
 }
 
 export async function pickRandomEgg(
@@ -336,8 +380,11 @@ export async function pickRandomEgg(
         conditions.push(notInArray(egg.id, opts.excludeIds));
     }
 
-    async function pick(secret: boolean): Promise<EggRow | null> {
-        const where = and(...conditions, eq(egg.secret, secret));
+    async function pick(secret: boolean, extra?: SQL): Promise<EggRow | null> {
+        const allConds = extra
+            ? [...conditions, eq(egg.secret, secret), extra]
+            : [...conditions, eq(egg.secret, secret)];
+        const where = and(...allConds);
         const [countRow] = await db.select({ c: count() }).from(egg).where(where);
         const total = Number(countRow?.c ?? 0);
         if (total === 0) return null;
@@ -347,13 +394,27 @@ export async function pickRandomEgg(
         return picked ?? null;
     }
 
-    let picked: EggRow | null = null;
     const secretChance = opts.secretChance ?? 0;
-    if (secretChance > 0 && Math.random() < secretChance) {
-        picked = await pick(true);
+
+    async function pickWithSecretChance(extra?: SQL): Promise<EggRow | null> {
+        if (secretChance > 0 && Math.random() < secretChance) {
+            const secretPick = await pick(true, extra);
+            if (secretPick) return secretPick;
+        }
+        return pick(false, extra);
     }
-    if (!picked) {
-        picked = await pick(false);
+
+    let picked: EggRow | null = null;
+    if (opts.targetVoteScore !== undefined && opts.targetVoteScore !== null) {
+        for (const bound of buildMmrBandBounds(opts.targetVoteScore)) {
+            const bandCond = bound
+                ? and(gte(egg.voteScore, bound.min), lte(egg.voteScore, bound.max))
+                : undefined;
+            picked = await pickWithSecretChance(bandCond);
+            if (picked) break;
+        }
+    } else {
+        picked = await pickWithSecretChance();
     }
 
     if (!picked) {
@@ -372,13 +433,14 @@ export async function pickRandomEgg(
     }
 
     const enriched = await ensureEggEmbedPreview(picked);
-    const [hydrated] = await hydrateEggs([enriched]);
+    const [hydrated] = await hydrateEggs([enriched], opts.viewerUserId ?? opts.collectForUserId);
     return { egg: hydrated, collected };
 }
 
 export async function getLatestEgg(opts: {
     guildId?: bigint | null;
     isNsfw?: boolean;
+    viewerUserId?: bigint | null;
 }): Promise<SerializedEgg | null> {
     const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
     const allowed = channelRatingsFor(guildRow, Boolean(opts.isNsfw));
@@ -413,7 +475,7 @@ export async function getLatestEgg(opts: {
 
     if (!latest) return null;
     const enriched = await ensureEggEmbedPreview(latest);
-    const [hydrated] = await hydrateEggs([enriched]);
+    const [hydrated] = await hydrateEggs([enriched], opts.viewerUserId);
     return hydrated;
 }
 
@@ -427,6 +489,7 @@ export interface ListEggsOptions {
     secretOnly?: boolean;
     limit?: number;
     offset?: number;
+    viewerUserId?: bigint | null;
 }
 
 export async function listEggs(opts: ListEggsOptions): Promise<{
@@ -496,7 +559,7 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
             );
         }
 
-        return { eggs: await hydrateEggs([found]), total: 1 };
+        return { eggs: await hydrateEggs([found], opts.viewerUserId), total: 1 };
     }
 
     if (opts.rating && !allowed.includes(opts.rating)) {
@@ -566,7 +629,10 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
         ]);
 
         return {
-            eggs: await hydrateEggs(rows.map((r) => r.egg)),
+            eggs: await hydrateEggs(
+                rows.map((r) => r.egg),
+                opts.viewerUserId
+            ),
             total: Number(countRow?.c ?? 0)
         };
     }
@@ -583,7 +649,7 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
             .offset(offset)
     ]);
 
-    return { eggs: await hydrateEggs(rows), total: Number(countRow?.c ?? 0) };
+    return { eggs: await hydrateEggs(rows, opts.viewerUserId), total: Number(countRow?.c ?? 0) };
 }
 
 export async function searchEggs(opts: {
@@ -591,6 +657,7 @@ export async function searchEggs(opts: {
     guildId?: bigint | null;
     isNsfw?: boolean;
     limit?: number;
+    viewerUserId?: bigint | null;
 }): Promise<SerializedEgg[]> {
     const query = opts.query.trim();
     if (!query) return [];
@@ -692,7 +759,7 @@ export async function searchEggs(opts: {
     if (matched.length === 0) return [];
 
     const max = Math.min(Math.max(opts.limit ?? 200, 1), 500);
-    return hydrateEggs(matched.slice(0, max));
+    return hydrateEggs(matched.slice(0, max), opts.viewerUserId);
 }
 
 async function checkLanguageAllowed(
@@ -1012,6 +1079,7 @@ export async function createEgg(input: CreateEggInput): Promise<{
                     originId: created.originId,
                     originDescription: serialized.origin_description,
                     collectionsCount: serialized.collections_count,
+                    voteScore: serialized.vote_score,
                     battleWinsCount: serialized.battle_wins_count,
                     battleLossesCount: serialized.battle_losses_count,
                     battleTiesCount: serialized.battle_ties_count
@@ -1236,6 +1304,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                     originId: updated.originId,
                     originDescription: serialized.origin_description,
                     collectionsCount: serialized.collections_count,
+                    voteScore: serialized.vote_score,
                     battleWinsCount: serialized.battle_wins_count,
                     battleLossesCount: serialized.battle_losses_count,
                     battleTiesCount: serialized.battle_ties_count
@@ -1260,6 +1329,78 @@ export async function deleteEggById(id: number): Promise<boolean> {
     safeRemoveMedia(existing.attachPath);
     removeCachedEggAudioLink(id);
     return true;
+}
+
+export async function voteEgg(
+    eggId: number,
+    voterId: bigint,
+    value: VoteValue
+): Promise<{
+    egg: SerializedEgg;
+    vote_score: number;
+    my_vote: EffectiveVote;
+    action: VoteAction;
+}> {
+    await getOrCreateUser(voterId);
+
+    const txResult = await db.transaction(async (tx) => {
+        const [target] = await tx
+            .select()
+            .from(egg)
+            .where(eq(egg.id, eggId))
+            .for("update")
+            .limit(1);
+
+        if (!target || target.pendingScan) {
+            throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
+                egg_id: eggId
+            });
+        }
+
+        const [existing] = await tx
+            .select()
+            .from(eggVote)
+            .where(and(eq(eggVote.eggId, eggId), eq(eggVote.voterId, voterId)))
+            .limit(1);
+
+        const previousVote: EffectiveVote = existing ? (existing.value === 1 ? 1 : -1) : 0;
+        const { nextVote, action } = resolveVoteTransition(previousVote, value);
+
+        if (nextVote === 0) {
+            await tx
+                .delete(eggVote)
+                .where(and(eq(eggVote.eggId, eggId), eq(eggVote.voterId, voterId)));
+        } else if (existing) {
+            await tx
+                .update(eggVote)
+                .set({ value: nextVote, updatedAt: new Date().toISOString() })
+                .where(eq(eggVote.id, existing.id));
+        } else {
+            await tx.insert(eggVote).values({ eggId, voterId, value: nextVote });
+        }
+
+        const [sumRow] = await tx
+            .select({ score: sql<number>`coalesce(sum(${eggVote.value}), 0)::int` })
+            .from(eggVote)
+            .where(eq(eggVote.eggId, eggId));
+        const voteScore = Number(sumRow?.score ?? 0);
+
+        const [updatedRow] = await tx
+            .update(egg)
+            .set({ voteScore })
+            .where(eq(egg.id, eggId))
+            .returning();
+
+        return { updatedRow, voteScore, nextVote, action };
+    });
+
+    const [hydrated] = await hydrateEggs([txResult.updatedRow], voterId);
+    return {
+        egg: hydrated,
+        vote_score: txResult.voteScore,
+        my_vote: txResult.nextVote,
+        action: txResult.action
+    };
 }
 
 export async function rollDailyEgg(userId: bigint): Promise<{

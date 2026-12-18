@@ -11,6 +11,7 @@ import {
     type BattleStatus
 } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
+import { pickMmrCandidateId } from "$lib/server/egg-voting";
 import { langBase } from "$lib/server/languages";
 import { channelRatingsFor, findGuildRow } from "$lib/server/services/guilds";
 import {
@@ -129,6 +130,7 @@ export async function pickUserFighterEgg(opts: {
     guildId?: bigint | null;
     isNsfw?: boolean;
     excludeIds?: number[];
+    targetVoteScore?: number | null;
 }): Promise<SerializedEgg> {
     const pool = await fightPoolIds(opts.userId);
 
@@ -184,14 +186,29 @@ export async function pickUserFighterEgg(opts: {
     }
 
     const where = and(...conditions);
-    const [countRow] = await db.select({ c: count() }).from(egg).where(where);
-    const total = Number(countRow?.c ?? 0);
-    if (total === 0) {
-        throw new ApiError(404, "empty_pool", "You don't have any Eggs that can fight.");
+    let picked: typeof egg.$inferSelect | undefined;
+
+    if (opts.targetVoteScore !== undefined && opts.targetVoteScore !== null) {
+        const candidates = await db
+            .select({ id: egg.id, voteScore: egg.voteScore })
+            .from(egg)
+            .where(where);
+        const pickedId = pickMmrCandidateId(opts.targetVoteScore, candidates);
+        if (pickedId === null) {
+            throw new ApiError(404, "empty_pool", "You don't have any Eggs that can fight.");
+        }
+        picked = (await getEggRowById(pickedId)) ?? undefined;
+    } else {
+        const [countRow] = await db.select({ c: count() }).from(egg).where(where);
+        const total = Number(countRow?.c ?? 0);
+        if (total === 0) {
+            throw new ApiError(404, "empty_pool", "You don't have any Eggs that can fight.");
+        }
+
+        const offset = Math.floor(Math.random() * total);
+        [picked] = await db.select().from(egg).where(where).offset(offset).limit(1);
     }
 
-    const offset = Math.floor(Math.random() * total);
-    const [picked] = await db.select().from(egg).where(where).offset(offset).limit(1);
     if (!picked) {
         throw new ApiError(404, "empty_pool", "You don't have any Eggs that can fight.");
     }
@@ -479,7 +496,8 @@ export async function createBattle(opts: {
         const picked = await pickRandomEgg({
             guildId: opts.guildId,
             isNsfw: opts.isNsfw,
-            excludeIds: eggB ? [eggB.id] : undefined
+            excludeIds: eggB ? [eggB.id] : undefined,
+            targetVoteScore: eggB ? eggB.vote_score : null
         });
         eggA = picked.egg;
     }
@@ -489,7 +507,8 @@ export async function createBattle(opts: {
         const picked = await pickRandomEgg({
             guildId: opts.guildId,
             isNsfw: opts.isNsfw,
-            excludeIds: excluded
+            excludeIds: excluded,
+            targetVoteScore: eggA ? eggA.vote_score : null
         });
         eggB = picked.egg;
     }
