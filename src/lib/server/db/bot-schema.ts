@@ -25,6 +25,7 @@ import {
 
 export type Rating = "SAFE" | "QUESTIONABLE" | "EXPLICIT";
 export type BattleStatus = "OPEN" | "FINISHED";
+export type ChallengeStatus = "OPEN" | "ACCEPTED" | "CANCELLED" | "EXPIRED";
 
 export interface GuildRatings {
     normal: Rating[];
@@ -408,5 +409,54 @@ export const userCollectedEggs = pgTable(
             foreignColumns: [egg.id],
             name: "user_collected_eggs_egg_id_fkey"
         }).onDelete("cascade")
+    ]
+);
+
+export const battleChallenge = pgTable(
+    "battle_challenge",
+    {
+        id: bigserial({ mode: "bigint" }).primaryKey().notNull(),
+        code: varchar({ length: 32 }).notNull(),
+        challengerId: bigint("challenger_id", { mode: "bigint" }).notNull(),
+        opponentId: bigint("opponent_id", { mode: "bigint" }),
+        eggAId: integer("egg_a_id").notNull(),
+        durationMinutes: integer("duration_minutes").default(5).notNull(),
+        status: varchar({ length: 16 }).$type<ChallengeStatus>().default("OPEN").notNull(),
+        battleId: bigint("battle_id", { mode: "bigint" }),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull(),
+        expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }).notNull()
+    },
+    (table) => [
+        unique("uid_battle_challenge_code").on(table.code),
+        index("idx_battle_challenge_challenger").using(
+            "btree",
+            table.challengerId.asc().nullsLast().op("int8_ops")
+        ),
+        index("idx_battle_challenge_status").using(
+            "btree",
+            table.status.asc().nullsLast().op("text_ops")
+        ),
+        foreignKey({
+            columns: [table.challengerId],
+            foreignColumns: [duser.id],
+            name: "fk_battle_challenge_challenger"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.opponentId],
+            foreignColumns: [duser.id],
+            name: "fk_battle_challenge_opponent"
+        }).onDelete("set null"),
+        foreignKey({
+            columns: [table.eggAId],
+            foreignColumns: [egg.id],
+            name: "fk_battle_challenge_egg_a"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.battleId],
+            foreignColumns: [battle.id],
+            name: "fk_battle_challenge_battle"
+        }).onDelete("set null")
     ]
 );

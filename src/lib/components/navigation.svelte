@@ -17,9 +17,10 @@
     const session = authClient.useSession();
 
     async function login() {
+        const returnTo = `${page.url.pathname}${page.url.search}` || resolve(localizedHref("/"));
         await authClient.signIn.social({
             provider: "discord",
-            callbackURL: resolve(localizedHref("/"))
+            callbackURL: returnTo
         });
     }
 
@@ -69,9 +70,28 @@
 {#snippet links(vertical = false)}
     <span class="links" class:vertical>
         <a
+            href={resolve(localizedHref("/eggs") as "/")}
+            onclick={closeMenu}
+            aria-current={page.route.id?.startsWith("/eggs") ? "page" : undefined}
+            >{m["nav.explore"]()}</a
+        >
+        <a
+            href={resolve(localizedHref("/battles") as "/")}
+            onclick={closeMenu}
+            aria-current={page.route.id?.startsWith("/battles") ? "page" : undefined}
+            >{m["nav.battles"]()}</a
+        >
+        <a
+            href={resolve(localizedHref("/leaderboards") as "/")}
+            onclick={closeMenu}
+            aria-current={page.route.id?.startsWith("/leaderboards") ? "page" : undefined}
+            >{m["nav.leaderboards"]()}</a
+        >
+        <a
             href={resolve(localizedHref("/dashboard"))}
             onclick={closeMenu}
-            aria-current={page.route.id === "/dashboard" ? "page" : undefined}>{m["nav.dash"]()}</a
+            aria-current={page.route.id?.startsWith("/dashboard") ? "page" : undefined}
+            >{m["nav.dash"]()}</a
         >
         <a href="https://discord.gg/G9vfEZGZnT" target="_blank" onclick={closeMenu}
             >{m["nav.support"]()}</a
@@ -102,8 +122,19 @@
         </button>
 
         <div popover id="acc-actions">
-            <button class="cursor-pointer text-red-400 hover:text-red-500" onclick={logout}
-                >{m["nav.actions.signout"]()}</button
+            <a href={resolve(localizedHref("/profile") as "/")} class="acc-link"
+                >{m["nav.actions.profile"]()}</a
+            >
+            <a href={resolve(localizedHref("/eggs?tab=collected") as "/")} class="acc-link"
+                >{m["nav.actions.collection"]()}</a
+            >
+            <a href={resolve(localizedHref("/eggs?tab=created") as "/")} class="acc-link"
+                >{m["nav.actions.my_eggs"]()}</a
+            >
+            <hr class="w-full border-white/15" />
+            <button
+                class="cursor-pointer text-left text-red-400 hover:text-red-500"
+                onclick={logout}>{m["nav.actions.signout"]()}</button
             >
         </div>
     {:else}
@@ -226,7 +257,7 @@
     }
 
     .links {
-        @apply flex items-center gap-6 text-2xl font-semibold;
+        @apply flex items-center gap-5 text-lg font-semibold lg:text-xl;
 
         :hover {
             @apply underline;
@@ -264,13 +295,21 @@
 
     #acc-actions {
         @apply m-0 mt-7 md:mt-8;
-        @apply px-8 py-4;
+        @apply min-w-44 px-6 py-4;
         @apply bg-mist-800 text-white;
-        @apply rounded-xl;
+        @apply rounded-xl border border-white/15 shadow-xl;
 
         position-anchor: --acc-actions;
         position-area: bottom span-left;
         position-try-fallbacks: flip-block;
+
+        &:popover-open {
+            @apply flex flex-col items-start gap-2.5;
+        }
+    }
+
+    .acc-link {
+        @apply text-sm font-medium text-gray-200 hover:text-white hover:underline;
     }
 
     .hamburger {

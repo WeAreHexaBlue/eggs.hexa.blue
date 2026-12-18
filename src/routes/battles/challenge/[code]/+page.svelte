@@ -1,0 +1,318 @@
+<script lang="ts">
+    import { goto, invalidateAll } from "$app/navigation";
+    import { resolve } from "$app/paths";
+    import { page } from "$app/state";
+    import { authClient } from "$lib/auth-client";
+    import { localizedHref } from "$lib/i18n";
+    import { m } from "$lib/paraglide/messages";
+    import { stripEggMarkdown } from "$lib/egg-markdown";
+    import { formatCountdown } from "$lib/web-app";
+    import EggCard from "$lib/components/egg-card.svelte";
+    import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
+    import PageHead from "$lib/components/page-head.svelte";
+
+    let { data } = $props();
+
+    const ch = $derived(data.challenge);
+    const isChallenger = $derived(data.viewerDiscordId === ch.challenger_id);
+    const hideMeta = $derived(Boolean(ch.egg_a?.secret || ch.egg_a?.rating === "EXPLICIT"));
+    const blockedByExplicit = $derived(ch.egg_a?.rating === "EXPLICIT" && !data.showExplicit);
+
+    let explicitModalOpen = $state(false);
+    let selectedEggB = $state("");
+    let accepting = $state(false);
+    let cancelling = $state(false);
+    let copied = $state(false);
+    let errorMsg = $state<string | null>(null);
+    let nowMs = $state(Date.now());
+
+    $effect(() => {
+        if (ch.status !== "OPEN") return;
+        nowMs = Date.now();
+        const timer = setInterval(() => {
+            nowMs = Date.now();
+        }, 1000);
+        return () => clearInterval(timer);
+    });
+
+    const expiryCountdown = $derived(formatCountdown(ch.expires_at, nowMs));
+
+    async function copyInviteUrl() {
+        await navigator.clipboard.writeText(page.url.href);
+        copied = true;
+        setTimeout(() => {
+            copied = false;
+        }, 2000);
+    }
+
+    async function cancelChallenge() {
+        if (cancelling) return;
+        cancelling = true;
+        errorMsg = null;
+        try {
+            const res = await fetch(`/api/v1/battles/challenges/${ch.code}`, { method: "DELETE" });
+            if (!res.ok) {
+                const body = (await res.json()) as { message?: string };
+                errorMsg = body.message ?? "Could not cancel challenge.";
+                return;
+            }
+            await invalidateAll();
+        } finally {
+            cancelling = false;
+        }
+    }
+
+    async function acceptChallenge(e: Event) {
+        e.preventDefault();
+        if (accepting) return;
+        accepting = true;
+        errorMsg = null;
+        try {
+            const res = await fetch(`/api/v1/battles/challenges/${ch.code}/accept`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    egg_b_id: selectedEggB ? Number(selectedEggB) : null
+                })
+            });
+            const body = (await res.json()) as { battle?: { id: string }; message?: string };
+            if (!res.ok || !body.battle) {
+                errorMsg = body.message ?? "Could not accept challenge.";
+                return;
+            }
+            await goto(resolve(localizedHref(`/battles/${body.battle.id}`) as "/"));
+        } finally {
+            accepting = false;
+        }
+    }
+
+    async function signInHere() {
+        await authClient.signIn.social({
+            provider: "discord",
+            callbackURL: `${page.url.pathname}${page.url.search}`
+        });
+    }
+</script>
+
+<svelte:head>
+    <title>{m["battles.challenge.title"]()}</title>
+    {#if hideMeta}
+        <meta name="robots" content="noindex, nofollow" />
+    {/if}
+</svelte:head>
+
+<PageHead
+    title={m["battles.challenge.title"]()}
+    description={hideMeta
+        ? "1v1 Egg Battle Challenge on Server Eggs."
+        : `${data.profiles[ch.challenger_id]?.displayName ?? "Challenger"} invites you to a ${ch.duration_minutes}m Egg Battle!`}
+/>
+
+<ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
+
+<main class="shell">
+    <div class="crumbs">
+        <a href={resolve(localizedHref("/battles") as "/")} class="back-link">
+            ← {m["back"]()}
+        </a>
+    </div>
+
+    {#if blockedByExplicit}
+        <section class="gate-card">
+            <h2>🌶️ {m["explicit.gate_title"]()}</h2>
+            <p>{m["explicit.gate_desc"]()}</p>
+            <button type="button" class="btn-danger" onclick={() => (explicitModalOpen = true)}>
+                {m["explicit.enable_btn"]()}
+            </button>
+        </section>
+    {:else}
+        <section class="invite-card">
+            <header class="invite-head">
+                <div>
+                    <h1>⚔️ {m["battles.challenge.title"]()}</h1>
+                    <p class="sub">
+                        {m["battles.challenge.invited_by"]()}:
+                        <strong>
+                            {data.profiles[ch.challenger_id]?.displayName ??
+                                m["app.common.private_user"]()}
+                        </strong>
+                        · {ch.duration_minutes}m
+                    </p>
+                </div>
+
+                {#if ch.status === "OPEN" && !expiryCountdown.ended}
+                    <div class="timer-pill">
+                        {m["battles.challenge.expires_in"]()}
+                        {expiryCountdown.label}
+                    </div>
+                {:else}
+                    <div class="status-pill">{ch.status}</div>
+                {/if}
+            </header>
+
+            {#if ch.egg_a}
+                <EggCard
+                    egg={ch.egg_a}
+                    creatorProfile={ch.egg_a.creator_id ? data.profiles[ch.egg_a.creator_id] : null}
+                    canVote={Boolean(data.viewerDiscordId)}
+                    compact={false}
+                />
+            {/if}
+
+            {#if errorMsg}
+                <p class="error-msg">{errorMsg}</p>
+            {/if}
+
+            {#if ch.status === "ACCEPTED" && ch.battle_id}
+                <div class="status-box success">
+                    <p>{m["battles.challenge.status_accepted"]()}</p>
+                    <a
+                        href={resolve(localizedHref(`/battles/${ch.battle_id}`) as "/")}
+                        class="btn-primary"
+                    >
+                        {m["battles.challenges.view_battle"]()} →
+                    </a>
+                </div>
+            {:else if ch.status === "CANCELLED"}
+                <div class="status-box">
+                    <p>{m["battles.challenge.status_cancelled"]()}</p>
+                </div>
+            {:else if ch.status === "EXPIRED" || expiryCountdown.ended}
+                <div class="status-box">
+                    <p>{m["battles.challenge.status_expired"]()}</p>
+                </div>
+            {:else if isChallenger}
+                <div class="status-box">
+                    <p>{m["battles.challenge.own_notice"]()}</p>
+                    <div class="flex flex-wrap justify-center gap-2 sm:justify-end">
+                        <button type="button" class="btn-muted" onclick={copyInviteUrl}>
+                            {copied ? m["app.common.copied"]() : m["app.common.copy_link"]()}
+                        </button>
+                        <button
+                            type="button"
+                            class="btn-danger"
+                            disabled={cancelling}
+                            onclick={cancelChallenge}
+                        >
+                            {m["battles.challenges.cancel_btn"]()}
+                        </button>
+                    </div>
+                </div>
+            {:else if !data.viewerDiscordId}
+                <div class="status-box">
+                    <button type="button" class="btn-primary" onclick={signInHere}>
+                        {m["battles.challenge.signin_accept"]()}
+                    </button>
+                </div>
+            {:else}
+                <form class="accept-form" onsubmit={acceptChallenge}>
+                    <label class="field-label">
+                        <span>{m["battles.challenge.choose_egg"]()}</span>
+                        <select bind:value={selectedEggB} class="field-input">
+                            <option value="">{m["battles.create_challenge.random_egg"]()}</option>
+                            {#each data.poolEggs as item (item.id)}
+                                <option value={String(item.id)}>
+                                    #{item.id} — {(item.text
+                                        ? stripEggMarkdown(item.text).slice(0, 60)
+                                        : "") || "Media Egg"} ({item.rating})
+                                </option>
+                            {/each}
+                        </select>
+                    </label>
+                    <button type="submit" class="btn-primary" disabled={accepting}>
+                        ⚔️ {accepting
+                            ? m["app.common.loading"]()
+                            : m["battles.challenge.accept_btn"]()}
+                    </button>
+                </form>
+            {/if}
+        </section>
+    {/if}
+</main>
+
+<style lang="postcss">
+    @reference "../../../../base.css";
+
+    .shell {
+        @apply mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-16 text-center sm:text-left;
+    }
+
+    .crumbs {
+        @apply text-left;
+    }
+
+    .back-link {
+        @apply text-sm font-semibold text-gray-300 hover:text-white hover:underline;
+    }
+
+    .gate-card {
+        @apply grid justify-items-center gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-center sm:justify-items-start sm:text-left;
+
+        h2 {
+            @apply text-xl font-bold text-white;
+        }
+        p {
+            @apply text-sm text-gray-300;
+        }
+    }
+
+    .invite-card {
+        @apply grid gap-5 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl;
+    }
+
+    .invite-head {
+        @apply flex flex-col items-center gap-3 sm:flex-row sm:flex-wrap sm:justify-between;
+
+        h1 {
+            @apply text-2xl font-extrabold text-white;
+        }
+    }
+
+    .sub {
+        @apply mt-1 text-sm text-gray-300;
+    }
+
+    .timer-pill {
+        @apply rounded-xl bg-black/40 px-3 py-1.5 font-mono text-xs font-bold text-emerald-300;
+    }
+
+    .status-pill {
+        @apply rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-gray-200;
+    }
+
+    .status-box {
+        @apply flex flex-col items-center justify-center gap-3 rounded-xl border border-white/10 bg-black/30 p-4 text-center text-sm text-gray-200 sm:flex-row sm:flex-wrap sm:justify-between sm:text-left;
+
+        &.success {
+            @apply border-emerald-400/35 bg-emerald-500/15 text-emerald-100;
+        }
+    }
+
+    .accept-form {
+        @apply grid gap-3 rounded-xl border border-blurple-light/30 bg-black/30 p-4 text-left;
+    }
+
+    .field-label {
+        @apply grid gap-1 text-xs font-semibold text-gray-300;
+    }
+
+    .field-input {
+        @apply rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-sm text-white focus:border-blurple-light focus:outline-none;
+    }
+
+    .btn-primary {
+        @apply cursor-pointer rounded-xl bg-blurple px-4 py-2.5 text-sm font-bold text-white hover:bg-blurple-dark disabled:opacity-60;
+    }
+
+    .btn-muted {
+        @apply cursor-pointer rounded-xl bg-mist-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-mist-600;
+    }
+
+    .btn-danger {
+        @apply cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-sm font-bold text-white hover:bg-red-500;
+    }
+
+    .error-msg {
+        @apply text-sm font-semibold text-red-300;
+    }
+</style>

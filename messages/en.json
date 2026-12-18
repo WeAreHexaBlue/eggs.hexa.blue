@@ -8,10 +8,16 @@
     "seggs_short": "Eggs",
     "hexablue": "HexaBlue",
     "nav": {
+        "explore": "Explore",
+        "battles": "Battles",
+        "leaderboards": "Leaderboards",
         "dash": "Dashboard",
         "support": "Support",
         "source": "Source",
         "actions": {
+            "profile": "My Profile",
+            "collection": "My Collection",
+            "my_eggs": "My Eggs",
             "signin": "Sign in with Discord",
             "signin_short": "Sign in",
             "signout": "Log out",
@@ -56,13 +62,15 @@
         "embed": {
             "description": "A silly **content-sharing** Discord bot that **grows your community**. Create, share, collect, and battle with **Egg**s!",
             "add": "Add to Discord",
+            "explore": "Explore Eggs",
             "dashboard": "Dashboard",
             "support": "Support",
             "source": "Source"
         },
         "cta": {
             "title": "What are you waiting for?",
-            "button": "Add <b>Server Eggs</b>!"
+            "button": "Add <b>Server Eggs</b>!",
+            "explore": "Explore Eggs"
         }
     },
     "dashboard": {
@@ -187,6 +195,253 @@
         }
     },
     "footer": {
+        "links_label": "Footer navigation",
         "desc": "<b>Server Eggs</b>, like all HexaBlue software, is free under the <i>GNU General Public License 3.0</i>"
+    },
+    "explicit": {
+        "badge": "18+ Explicit",
+        "modal_title": "Enable 18+ Explicit Content?",
+        "modal_desc": "Eggs rated Explicit may contain adult or NSFW content intended strictly for users 18 years or older. Explicit media stays blurred until clicked, and this preference is saved in a local browser cookie.",
+        "modal_confirm": "I am 18+ — Show Explicit",
+        "modal_cancel": "Keep Hidden",
+        "enable_btn": "Show 18+ Content (Off)",
+        "disable_btn": "18+ Content Enabled",
+        "gate_title": "18+ Explicit Content Hidden",
+        "gate_desc": "This content is rated EXPLICIT. Enable 18+ mode in your browser to view it.",
+        "reveal_media": "Click to reveal",
+        "questionable_warning": "⚠️ QUESTIONABLE Content",
+        "explicit_warning": "🌶️ EXPLICIT Content (18+)"
+    },
+    "app": {
+        "common": {
+            "sign_in_prompt": "Sign in with Discord to collect Eggs, vote, battle, and manage your profile.",
+            "sign_in_cta": "Sign in with Discord",
+            "cancel": "Cancel",
+            "save": "Save changes",
+            "saving": "Saving…",
+            "saved": "Saved!",
+            "loading": "Loading…",
+            "copy_link": "Copy link",
+            "copied": "Copied!",
+            "open_external": "Open link",
+            "credit": "Media credit",
+            "previous": "Previous",
+            "next": "Next",
+            "page_of": "Page {page} of {total}",
+            "votes": "Vote score",
+            "collections": "Collections",
+            "battles_record": "Battle wins",
+            "creator": "Creator",
+            "origin": "Origin server",
+            "language": "Language",
+            "rating": "Rating",
+            "unknown_user": "Unknown User",
+            "private_user": "Private User",
+            "anonymous_egg": "System Egg"
+        }
+    },
+    "eggs": {
+        "title": "Explore Eggs",
+        "subtitle": "Browse community Eggs, search by text or ID, roll for a random Egg, and manage your collection.",
+        "tabs": {
+            "explore": "Explore",
+            "collected": "My Collection",
+            "created": "My Eggs"
+        },
+        "random": {
+            "title": "Get Random Egg",
+            "desc": "Roll a random Egg directly on the web! Signed-in users automatically collect what they find (with a 2% chance for Secret Eggs).",
+            "roll_btn": "Roll Random Egg",
+            "roll_cooldown": "Wait {seconds}s…",
+            "new_collected": "✨ Added to your collection!",
+            "already_collected": "Already in your collection",
+            "secret_found": "⭐ SECRET EGG FOUND!",
+            "preview_only": "Preview mode — sign in to collect rolled Eggs."
+        },
+        "search": {
+            "placeholder": "Search Egg text or #ID…",
+            "submit": "Search",
+            "jump": "Jump directly to Egg #{id}",
+            "clear": "Clear"
+        },
+        "filters": {
+            "rating_all": "All ratings",
+            "lang_all": "All languages",
+            "eggboard_only": "Eggboard only",
+            "secret_only": "Secret only",
+            "sort_newest": "Newest first",
+            "sort_oldest": "Oldest first",
+            "sort_top_voted": "Top voted",
+            "sort_most_collected": "Most collected"
+        },
+        "empty": "No Eggs matched your filters.",
+        "need_signin_tab": "Sign in with Discord to view your collected and created Eggs.",
+        "detail": {
+            "title": "Egg #{id} - Server Eggs",
+            "upvote": "Upvote",
+            "downvote": "Downvote",
+            "battle_this": "Battle this Egg",
+            "report": "Report Egg",
+            "report_placeholder": "Explain why this Egg violates the rules…",
+            "report_submit": "Send report",
+            "report_sent": "Report submitted to moderators.",
+            "edit": "Edit Egg",
+            "delete": "Delete Egg",
+            "delete_confirm": "Delete Egg #{id}? This cannot be undone.",
+            "edit_text": "Egg text",
+            "edit_link": "Media URL",
+            "edit_credit": "Media credit",
+            "edit_secret": "Secret Egg",
+            "join_server": "Join Origin Server",
+            "created_at": "Created",
+            "edited_at": "Last edited"
+        },
+        "badges": {
+            "eggboard": "Eggboard",
+            "secret": "Secret",
+            "questionable": "Questionable",
+            "explicit": "Explicit",
+            "pending": "Scanning"
+        }
+    },
+    "battles": {
+        "title": "Egg Battles",
+        "subtitle": "Vote on live matchups, start public Eggs battles, or send a direct 1v1 Challenge link.",
+        "tabs": {
+            "open": "Open Battles",
+            "finished": "Finished",
+            "all": "All Battles",
+            "challenges": "My Challenges"
+        },
+        "status": {
+            "open": "OPEN",
+            "finished": "FINISHED"
+        },
+        "type": {
+            "challenge": "Challenge",
+            "public": "Public"
+        },
+        "countdown": {
+            "ends_in": "Ends in",
+            "ended": "Ended"
+        },
+        "start_public": {
+            "title": "Start Public Battle",
+            "desc": "Leave Egg A or Egg B blank to pick MMR-matched random Eggs.",
+            "egg_a": "Egg A ID (optional)",
+            "egg_b": "Egg B ID (optional)",
+            "egg_placeholder": "Random",
+            "duration": "Duration (minutes, 1–1440)",
+            "allow_explicit": "Include Explicit Eggs",
+            "submit": "Start Battle"
+        },
+        "create_challenge": {
+            "title": "Create Challenge Link",
+            "desc": "Pick one of your Eggs (or choose random) and send the invite link to a friend. Winner steals the loser's Egg!",
+            "pick_egg": "Your Egg",
+            "random_egg": "Random MMR-ready Egg from my pool",
+            "submit": "Create Invite Link",
+            "ready": "Challenge invite created!",
+            "open_invite": "Open Invite"
+        },
+        "challenges": {
+            "outgoing": "Sent Challenges",
+            "incoming": "Accepted Challenges",
+            "empty": "You haven't created or accepted any web challenge invites yet.",
+            "cancel_btn": "Cancel Invite",
+            "view_battle": "Go to Battle"
+        },
+        "empty": "No battles to show right now.",
+        "detail": {
+            "title": "Battle #{id} - Server Eggs",
+            "vote_a": "Vote Egg A",
+            "vote_b": "Vote Egg B",
+            "voted": "Your vote",
+            "winner_egg": "Winner: Egg #{id}",
+            "winner_tie": "Match ended in a Tie!",
+            "winner_user": "Winning Challenger",
+            "steal_btn": "Steal Opponent's Egg",
+            "steal_done": "Claimed! Opponent's Egg was added to your collection.",
+            "stolen_badge": "Egg Stolen",
+            "fighter_a": "Contender A",
+            "fighter_b": "Contender B"
+        },
+        "challenge": {
+            "title": "Battle Challenge - Server Eggs",
+            "invited_by": "Invited by",
+            "expires_in": "Invite expires in",
+            "status_accepted": "This challenge has been accepted!",
+            "status_cancelled": "This challenge invite was cancelled.",
+            "status_expired": "This challenge invite has expired.",
+            "own_notice": "You created this challenge invite. Share the link above with someone else!",
+            "choose_egg": "Choose your Egg (or let us MMR-match one)",
+            "accept_btn": "Accept Challenge & Start Battle",
+            "signin_accept": "Sign in with Discord to Accept"
+        }
+    },
+    "leaderboards": {
+        "title": "Leaderboards",
+        "subtitle": "Top collectors, creators, highest-voted Eggs, battle champions, and battlers across Server Eggs.",
+        "categories": {
+            "collections": "Top Collectors",
+            "creations": "Top Creators",
+            "votes": "Top Voted Eggs",
+            "battles": "Top Winning Eggs",
+            "battlers": "Top Battlers"
+        },
+        "your_rank": "Your Rank",
+        "rank": "Rank",
+        "player": "User",
+        "egg": "Egg",
+        "score": "Count / Score",
+        "secret_egg": "Secret Egg",
+        "empty": "No entries found yet."
+    },
+    "profile": {
+        "title": "My Profile - Server Eggs",
+        "subtitle": "Your personal Server Eggs statistics, collection links, and account preferences.",
+        "view_public": "Public Profile",
+        "view_collection": "Open Collection",
+        "view_created": "Open Created Eggs",
+        "settings": {
+            "title": "Account Preferences",
+            "public": "Public Profile & Creator Credit",
+            "public_desc": "Allow your Discord username and profile link to appear publicly on Eggs and leaderboards.",
+            "allow_explicit_dms": "Allow Explicit Daily DMs",
+            "allow_explicit_dms_desc": "Allow Discord supporter daily Eggs to include EXPLICIT-rated Eggs in DMs.",
+            "lang": "Bot Language",
+            "explicit_web": "Show 18+ Explicit Content on Web",
+            "explicit_web_desc": "Browser cookie preference for viewing EXPLICIT-rated Eggs and battles here."
+        }
+    },
+    "stats": {
+        "collection": "Collection",
+        "creations": "Creations",
+        "battles": "Battles & Votes",
+        "collected_progress": "Collected",
+        "collected_secret": "Secret collected",
+        "collected_rank": "Collector rank",
+        "created_count": "Created Eggs",
+        "created_secret": "Secret created",
+        "times_collected": "Total collections earned",
+        "total_vote_score": "Total vote score",
+        "egg_wins": "Created Egg battle wins",
+        "created_rank": "Creator rank",
+        "top_collected": "Most collected",
+        "top_voted": "Highest voted",
+        "top_winner": "Most battle wins",
+        "record": "Challenge record",
+        "battle_votes_cast": "Battle votes cast",
+        "egg_votes_cast": "Egg votes cast",
+        "battler_rank": "Battler rank",
+        "unranked": "Unranked"
+    },
+    "users": {
+        "title": "{name} - Server Eggs",
+        "subtitle": "Community profile & public creations",
+        "private_notice": "This user keeps their profile private.",
+        "created_eggs": "Public Created Eggs",
+        "no_public_eggs": "No public Eggs created yet.",
+        "discord_profile": "Discord Profile"
     }
 }

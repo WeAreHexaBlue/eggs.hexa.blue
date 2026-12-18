@@ -9,7 +9,8 @@ import {
     parseRating,
     parseSnowflake
 } from "$lib/server/api/http";
-import { createEgg, listEggs } from "$lib/server/services/eggs";
+import { browseEggs, createEgg, listEggs } from "$lib/server/services/eggs";
+import { normalizeEggSort } from "$lib/web-app";
 
 export async function GET(event) {
     return handleApi(async () => {
@@ -29,21 +30,39 @@ export async function GET(event) {
         const ratingRaw = params.get("rating");
         const rating = ratingRaw ? parseRating(ratingRaw) : null;
         const secretOnly = params.get("secret") === "true";
+        const lang = params.get("lang")?.trim() || null;
+        const eggboardOnly = params.get("eggboard") === "true";
+        const sort = normalizeEggSort(params.get("sort"));
+        const q = params.get("q")?.trim() ?? "";
         const limitRaw = params.get("limit");
         const offsetRaw = params.get("offset");
         const limit = limitRaw ? Math.min(Math.max(Number(limitRaw) || 50, 1), 1000) : 500;
         const offset = offsetRaw ? Math.max(Number(offsetRaw) || 0, 0) : 0;
 
-        if (modeParam === "created" && secretOnly) {
-            if (
-                actor.kind === "anonymous" ||
-                (actor.kind === "user" && actor.discordUserId !== userId)
-            ) {
-                throw new ApiError(403, "forbidden", "Cannot view another user's secret Eggs.");
-            }
+        const isSelfOrBot =
+            actor.kind === "bot" ||
+            (actor.kind === "user" && userId !== null && actor.discordUserId === userId);
+
+        if ((modeParam === "created" || modeParam === "collected") && secretOnly && !isSelfOrBot) {
+            throw new ApiError(403, "forbidden", "Cannot view another user's secret Eggs.");
         }
 
         const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
+
+        if (modeParam === "all" && q) {
+            const result = await browseEggs({
+                query: q,
+                isNsfw,
+                rating,
+                lang,
+                eggboardOnly,
+                sort,
+                limit,
+                offset,
+                viewerUserId
+            });
+            return jsonOk(result);
+        }
 
         const result = await listEggs({
             mode: modeParam,
@@ -51,8 +70,13 @@ export async function GET(event) {
             guildId,
             isNsfw,
             checkId,
+            query: q || null,
             rating,
             secretOnly,
+            includeSecret: isSelfOrBot,
+            lang,
+            eggboardOnly,
+            sort,
             limit,
             offset,
             viewerUserId

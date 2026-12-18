@@ -1,6 +1,8 @@
 import {
     and,
+    asc,
     count,
+    desc,
     eq,
     gte,
     inArray,
@@ -11,6 +13,7 @@ import {
     sql,
     type SQL
 } from "drizzle-orm";
+import type { EggSortOption } from "$lib/web-app";
 
 import { db } from "$lib/server/db";
 import {
@@ -481,17 +484,48 @@ export async function getLatestEgg(opts: {
     return hydrated;
 }
 
+export async function hasUserCollectedEgg(userId: bigint, eggId: number): Promise<boolean> {
+    const [row] = await db
+        .select({ eggId: userCollectedEggs.eggId })
+        .from(userCollectedEggs)
+        .where(and(eq(userCollectedEggs.userId, userId), eq(userCollectedEggs.eggId, eggId)))
+        .limit(1);
+    return Boolean(row);
+}
+
 export interface ListEggsOptions {
     mode: "all" | "collected" | "created";
     userId?: bigint | null;
     guildId?: bigint | null;
     isNsfw?: boolean;
     checkId?: number | null;
+    query?: string | null;
     rating?: Rating | null;
     secretOnly?: boolean;
+    includeSecret?: boolean;
+    lang?: string | null;
+    eggboardOnly?: boolean;
+    sort?: EggSortOption;
     limit?: number;
     offset?: number;
     viewerUserId?: bigint | null;
+}
+
+function eggSortOrderClauses(sort: EggSortOption = "newest"): SQL[] {
+    switch (sort) {
+        case "oldest":
+            return [asc(egg.id)];
+        case "top_voted":
+            return [desc(egg.voteScore), desc(egg.id)];
+        case "most_collected":
+            return [
+                sql`(SELECT count(*) FROM user_collected_eggs uce WHERE uce.egg_id = ${egg.id}) DESC`,
+                desc(egg.id)
+            ];
+        case "newest":
+        default:
+            return [desc(egg.id)];
+    }
 }
 
 export async function listEggs(opts: ListEggsOptions): Promise<{
@@ -539,6 +573,12 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
             });
         }
 
+        if (found.secret && opts.includeSecret === false) {
+            throw new ApiError(403, "secret", `Egg #${opts.checkId} is not publicly viewable.`, {
+                egg_id: opts.checkId
+            });
+        }
+
         if (!allowed.includes(found.rating)) {
             throw new ApiError(
                 403,
@@ -582,6 +622,32 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
         conditions.push(eq(egg.rating, opts.rating));
     }
 
+    if (opts.lang) {
+        conditions.push(eq(egg.lang, langBase(opts.lang)));
+    }
+
+    if (opts.eggboardOnly) {
+        conditions.push(eq(egg.eggboard, true));
+    }
+
+    const textQuery = opts.query?.trim() ?? "";
+    if (textQuery) {
+        const pattern = accentRegexPattern(textQuery);
+        const terms = Array.from(expandSearchTerms(textQuery)).filter((t) => t !== textQuery);
+        const pred: SQL[] = [sql`${egg.text} ~* ${pattern}`];
+        for (const alt of terms) {
+            pred.push(sql`${egg.text} ILIKE ${`%${alt}%`}`);
+        }
+        const idMatch = /^#?(\d+)$/.exec(textQuery);
+        if (idMatch) {
+            const parsedId = Number(idMatch[1]);
+            if (Number.isSafeInteger(parsedId) && parsedId > 0) {
+                pred.push(eq(egg.id, parsedId));
+            }
+        }
+        conditions.push(pred.length === 1 ? pred[0] : or(...pred)!);
+    }
+
     if (opts.mode === "all") {
         conditions.push(eq(egg.secret, false));
         if (opts.guildId) {
@@ -595,7 +661,12 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
             }
         }
     } else if (opts.secretOnly) {
+        if (opts.includeSecret === false) {
+            return { eggs: [], total: 0 };
+        }
         conditions.push(eq(egg.secret, true));
+    } else if (opts.includeSecret === false) {
+        conditions.push(eq(egg.secret, false));
     }
 
     if (guildRow && !guildRow.allowExtLang) {
@@ -609,6 +680,7 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
 
     const limit = Math.min(Math.max(opts.limit ?? 500, 1), 1000);
     const offset = Math.max(opts.offset ?? 0, 0);
+    const orderByClauses = eggSortOrderClauses(opts.sort);
 
     if (opts.mode === "collected") {
         if (!opts.userId) throw new ApiError(400, "invalid_id", "user_id is required.");
@@ -625,7 +697,7 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
                 .from(egg)
                 .innerJoin(userCollectedEggs, eq(userCollectedEggs.eggId, egg.id))
                 .where(where)
-                .orderBy(sql`${egg.id} DESC`)
+                .orderBy(...orderByClauses)
                 .limit(limit)
                 .offset(offset)
         ]);
@@ -646,12 +718,105 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
             .select()
             .from(egg)
             .where(where)
-            .orderBy(sql`${egg.id} DESC`)
+            .orderBy(...orderByClauses)
             .limit(limit)
             .offset(offset)
     ]);
 
     return { eggs: await hydrateEggs(rows, opts.viewerUserId), total: Number(countRow?.c ?? 0) };
+}
+
+export async function browseEggs(opts: {
+    query?: string | null;
+    isNsfw?: boolean;
+    rating?: Rating | null;
+    lang?: string | null;
+    eggboardOnly?: boolean;
+    sort?: EggSortOption;
+    limit?: number;
+    offset?: number;
+    viewerUserId?: bigint | null;
+}): Promise<{ eggs: SerializedEgg[]; total: number; jumpEggId: number | null }> {
+    const query = (opts.query ?? "").trim();
+    const limit = Math.min(Math.max(opts.limit ?? 24, 1), 100);
+    const offset = Math.max(opts.offset ?? 0, 0);
+
+    if (!query) {
+        const res = await listEggs({
+            mode: "all",
+            isNsfw: Boolean(opts.isNsfw),
+            rating: opts.rating ?? null,
+            lang: opts.lang ?? null,
+            eggboardOnly: Boolean(opts.eggboardOnly),
+            sort: opts.sort ?? "newest",
+            limit,
+            offset,
+            viewerUserId: opts.viewerUserId,
+            includeSecret: false
+        });
+        return { ...res, jumpEggId: null };
+    }
+
+    const idMatch = /^#?(\d+)$/.exec(query);
+    let exactIdEgg: SerializedEgg | null = null;
+    let jumpEggId: number | null = null;
+    if (idMatch) {
+        const parsedId = Number(idMatch[1]);
+        if (Number.isSafeInteger(parsedId) && parsedId > 0) {
+            const candidate = await getHydratedEggById(parsedId, {
+                skipPreview: true,
+                viewerUserId: opts.viewerUserId
+            });
+            const allowedRatings = channelRatingsFor(null, Boolean(opts.isNsfw));
+            if (
+                candidate &&
+                !candidate.pending_scan &&
+                !candidate.secret &&
+                allowedRatings.includes(candidate.rating) &&
+                (!opts.rating || candidate.rating === opts.rating) &&
+                (!opts.lang || langBase(candidate.lang) === langBase(opts.lang)) &&
+                (!opts.eggboardOnly || candidate.eggboard)
+            ) {
+                exactIdEgg = candidate;
+                jumpEggId = candidate.id;
+            }
+        }
+    }
+
+    const matched = await searchEggs({
+        query,
+        isNsfw: Boolean(opts.isNsfw),
+        limit: 500,
+        viewerUserId: opts.viewerUserId
+    });
+
+    const merged = exactIdEgg
+        ? [exactIdEgg, ...matched.filter((item) => item.id !== exactIdEgg.id)]
+        : matched;
+
+    const filtered = merged.filter((item) => {
+        if (opts.rating && item.rating !== opts.rating) return false;
+        if (opts.lang && langBase(item.lang) !== langBase(opts.lang)) return false;
+        if (opts.eggboardOnly && !item.eggboard) return false;
+        return true;
+    });
+
+    if (opts.sort && opts.sort !== "newest") {
+        filtered.sort((a, b) => {
+            if (opts.sort === "oldest") return a.id - b.id;
+            if (opts.sort === "top_voted") return b.vote_score - a.vote_score || b.id - a.id;
+            if (opts.sort === "most_collected") {
+                return b.collections_count - a.collections_count || b.id - a.id;
+            }
+            return b.id - a.id;
+        });
+    }
+
+    return {
+        eggs: filtered.slice(offset, offset + limit),
+        total: filtered.length,
+        jumpEggId
+    };
 }
 
 export async function searchEggs(opts: {

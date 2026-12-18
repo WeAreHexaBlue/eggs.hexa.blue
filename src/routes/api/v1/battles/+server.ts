@@ -10,6 +10,7 @@ import {
 import type { BattleStatus } from "$lib/server/db/bot-schema";
 import { createBattle, listBattles } from "$lib/server/services/battles";
 import { getOrCreateUser } from "$lib/server/services/users";
+import { normalizeBattleDuration } from "$lib/server/web-challenges";
 
 export async function GET(event) {
     return handleApi(async () => {
@@ -62,13 +63,13 @@ export async function POST(event) {
 
             const battle = await createBattle({
                 guildId: null,
-                isNsfw: false,
+                isNsfw: Boolean(body.is_nsfw),
                 eggAId,
                 eggBId,
                 userAId: null,
                 userBId: null,
                 isChallenge: false,
-                durationMinutes
+                durationMinutes: normalizeBattleDuration(durationMinutes ?? body.duration_minutes)
             });
             return jsonOk({ battle }, 201);
         }
