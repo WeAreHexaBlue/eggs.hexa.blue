@@ -50,3 +50,18 @@ export function normalizeMediaCredit(credit: string | null | undefined): string 
         ? `${trimmed.slice(0, MEDIA_CREDIT_MAX_LENGTH - 1)}…`
         : trimmed;
 }
+
+export function resolveEditedAttachmentClear(opts: {
+    requestedClear: boolean;
+    hasFile: boolean;
+    hasLink: boolean;
+    existingAttachPath: string | null;
+    existingAttachLink: string | null;
+}): boolean {
+    return Boolean(
+        opts.requestedClear &&
+        !opts.hasFile &&
+        !opts.hasLink &&
+        (opts.existingAttachPath || opts.existingAttachLink)
+    );
+}

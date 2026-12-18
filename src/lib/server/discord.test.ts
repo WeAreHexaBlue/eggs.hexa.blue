@@ -71,7 +71,6 @@ describe("discord egg data and stats blocks", () => {
                 "**Server**:",
                 "- **Name**: Egg \\*Guild\\*",
                 "- **Description**: Cool eggs here",
-                "",
                 "**Media Credit**: Artist @art"
             ].join("\n")
         );
@@ -121,7 +120,6 @@ describe("discord egg data and stats blocks", () => {
                 "### Egg Data",
                 "**Creator**: Unknown User 42",
                 "**Server**: Unknown Server 12345",
-                "",
                 "**Media Credit**: Source link"
             ].join("\n")
         );
