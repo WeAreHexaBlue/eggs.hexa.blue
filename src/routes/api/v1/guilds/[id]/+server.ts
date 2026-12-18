@@ -113,6 +113,9 @@ export async function PATCH(event) {
             }
             patch.eggboard_threshold = body.eggboard_threshold;
         }
+        if (typeof body.eggboard_secret_enabled === "boolean") {
+            patch.eggboard_secret_enabled = body.eggboard_secret_enabled;
+        }
 
         const updated = await updateGuildRow(guildId, patch);
         return jsonOk({ guild: serializeGuild(updated) });

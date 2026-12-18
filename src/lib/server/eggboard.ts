@@ -5,6 +5,7 @@ export const MIN_EGGBOARD_THRESHOLD = 1;
 export const MAX_EGGBOARD_THRESHOLD = 1000;
 
 export const EGGBOARD_ACCENT_COLOR = 0x1abc9c;
+export const EGGBOARD_SECRET_ACCENT_COLOR = 0x00e5ff;
 export const EGG_STATS_COMPONENT_ID = 5000;
 export const EGGBOARD_HEADER_COMPONENT_ID = 5001;
 
@@ -27,11 +28,22 @@ export function eggAccentColor(egg: {
     eggboard?: boolean;
 }): number {
     if (egg.secret && egg.rating === "EXPLICIT") return 0xeb459e;
+    if (egg.secret && egg.eggboard) return EGGBOARD_SECRET_ACCENT_COLOR;
     if (egg.secret) return 0xfee75c;
     if (egg.rating === "EXPLICIT") return 0xed4245;
     if (egg.rating === "QUESTIONABLE") return 0xe67e22;
     if (egg.eggboard) return EGGBOARD_ACCENT_COLOR;
     return 0x5865f2;
+}
+
+export function shouldPromoteEggboardSecret(
+    reactionCount: number,
+    threshold: number,
+    secretEnabled: boolean
+): boolean {
+    return Boolean(
+        secretEnabled && isValidEggboardThreshold(threshold) && reactionCount >= threshold * 2
+    );
 }
 
 export function eggTitleMarker(

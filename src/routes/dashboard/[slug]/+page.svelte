@@ -85,7 +85,8 @@
             formState.logch !== data.settings.logch ||
             formState.battleTime !== data.settings.battleTime ||
             formState.eggboardChannelId !== data.settings.eggboardChannelId ||
-            formState.eggboardThreshold !== data.settings.eggboardThreshold
+            formState.eggboardThreshold !== data.settings.eggboardThreshold ||
+            formState.eggboardSecretEnabled !== data.settings.eggboardSecretEnabled
     );
 
     function initForm() {
@@ -100,7 +101,8 @@
             logch: data.settings.logch,
             battleTime: data.settings.battleTime,
             eggboardChannelId: data.settings.eggboardChannelId,
-            eggboardThreshold: data.settings.eggboardThreshold
+            eggboardThreshold: data.settings.eggboardThreshold,
+            eggboardSecretEnabled: data.settings.eggboardSecretEnabled
         };
     }
 
@@ -596,6 +598,22 @@
                         />
                         <span>{m["dashboard.slug.eggboard.reactions"]()}</span>
                     </div>
+                </div>
+
+                <div class="setting-row">
+                    <div class="setting-info">
+                        <label for="eggboardSecretEnabled">
+                            {m["dashboard.slug.eggboard.secret.title"]()}
+                        </label>
+                        <p>{m["dashboard.slug.eggboard.secret.desc"]()}</p>
+                    </div>
+                    <input
+                        class="switch"
+                        type="checkbox"
+                        id="eggboardSecretEnabled"
+                        name="eggboardSecretEnabled"
+                        bind:checked={formState.eggboardSecretEnabled}
+                    />
                 </div>
             </div>
         </section>

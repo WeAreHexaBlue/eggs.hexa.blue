@@ -41,7 +41,8 @@ const GUILD_SELECTION = {
     battleTime: guild.battleTime,
     channelRatingsRaw: sql<string>`${guild.channelRatings}::text`,
     eggboardChannelId: guild.eggboardChannelId,
-    eggboardThreshold: guild.eggboardThreshold
+    eggboardThreshold: guild.eggboardThreshold,
+    eggboardSecretEnabled: guild.eggboardSecretEnabled
 };
 
 export type GuildRow = NonNullable<Awaited<ReturnType<typeof findGuildRow>>>;
@@ -60,6 +61,7 @@ export interface SerializedGuild {
     channel_ratings: GuildChannelRatings;
     eggboard_channel_id: string | null;
     eggboard_threshold: number;
+    eggboard_secret_enabled: boolean;
     egg_count?: number;
     filtered_count?: number;
 }
@@ -83,7 +85,8 @@ export function serializeGuild(
         channel_ratings: parseChannelRatingsJson(row.channelRatingsRaw),
         eggboard_channel_id:
             row.eggboardChannelId !== null ? row.eggboardChannelId.toString() : null,
-        eggboard_threshold: normalizeEggboardThreshold(row.eggboardThreshold)
+        eggboard_threshold: normalizeEggboardThreshold(row.eggboardThreshold),
+        eggboard_secret_enabled: row.eggboardSecretEnabled
     };
 
     if (stats?.egg_count !== undefined) out.egg_count = stats.egg_count;
@@ -115,7 +118,8 @@ export async function getOrCreateGuildRow(id: bigint) {
             battleTime: minutesToMicroseconds(DEFAULT_BATTLE_MINUTES),
             channelRatings: EMPTY_CHANNEL_RATINGS,
             eggboardChannelId: null,
-            eggboardThreshold: DEFAULT_EGGBOARD_THRESHOLD
+            eggboardThreshold: DEFAULT_EGGBOARD_THRESHOLD,
+            eggboardSecretEnabled: true
         })
         .onConflictDoNothing();
 
@@ -152,6 +156,7 @@ export interface GuildPatchInput {
     channel_ratings?: GuildChannelRatings;
     eggboard_channel_id?: bigint | null;
     eggboard_threshold?: number;
+    eggboard_secret_enabled?: boolean;
 }
 
 export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promise<GuildRow> {
@@ -259,7 +264,8 @@ export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promis
                 patch.eggboard_channel_id !== undefined
                     ? patch.eggboard_channel_id
                     : current.eggboardChannelId,
-            eggboardThreshold: nextEggboardThreshold
+            eggboardThreshold: nextEggboardThreshold,
+            eggboardSecretEnabled: patch.eggboard_secret_enabled ?? current.eggboardSecretEnabled
         })
         .where(eq(guild.id, id));
 

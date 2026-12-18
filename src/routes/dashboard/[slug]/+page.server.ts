@@ -126,7 +126,8 @@ export async function load({ locals, request, params }) {
             channelRatings: parseChannelRatingsJson(row.channelRatingsRaw),
             battleTime: microsecondsToMinutes(Number(row.battleTime)),
             eggboardChannelId: row.eggboardChannelId?.toString() ?? "",
-            eggboardThreshold: normalizeEggboardThreshold(row.eggboardThreshold)
+            eggboardThreshold: normalizeEggboardThreshold(row.eggboardThreshold),
+            eggboardSecretEnabled: row.eggboardSecretEnabled
         },
         languages,
         channels
@@ -261,7 +262,8 @@ export const actions = {
                 battle_time_minutes: battleMinutes,
                 channel_ratings: channelRatings,
                 eggboard_channel_id: eggboardChannelValue ? BigInt(eggboardChannelValue) : null,
-                eggboard_threshold: eggboardThreshold
+                eggboard_threshold: eggboardThreshold,
+                eggboard_secret_enabled: data.get("eggboardSecretEnabled") === "on"
             });
         } catch (error) {
             if (error instanceof ApiError) {

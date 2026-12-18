@@ -43,6 +43,13 @@
       "when": 1797549662217,
       "tag": "0005_feat_eggboard",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797589110447,
+      "tag": "0006_feat_eggboard_secret",
+      "breakpoints": true
     }
   ]
 }

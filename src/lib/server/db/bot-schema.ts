@@ -317,7 +317,8 @@ export const guild = pgTable(
             })
             .notNull(),
         eggboardChannelId: bigint("eggboard_channel_id", { mode: "bigint" }),
-        eggboardThreshold: integer("eggboard_threshold").default(5).notNull()
+        eggboardThreshold: integer("eggboard_threshold").default(5).notNull(),
+        eggboardSecretEnabled: boolean("eggboard_secret_enabled").default(true).notNull()
     },
     (table) => [
         index("idx_guild_id_b011ce").using("btree", table.id.asc().nullsLast().op("int8_ops"))

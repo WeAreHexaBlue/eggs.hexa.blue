@@ -157,7 +157,11 @@
                     "title": "Soglia di Reazioni",
                     "desc": "Numero di reazioni 🥚 necessarie (esclusi i bot e l'autore)."
                 },
-                "reactions": "Reazioni 🥚"
+                "reactions": "Reazioni 🥚",
+                "secret": {
+                    "title": "Segreto a 2× la Soglia",
+                    "desc": "Rendi automaticamente Segreto un Uovo dell'Eggboard quando raggiunge il doppio della soglia di reazioni."
+                }
             },
             "save": "Salva modifiche",
             "reset": "Reimposta",

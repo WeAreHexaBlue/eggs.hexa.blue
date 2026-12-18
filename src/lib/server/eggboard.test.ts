@@ -5,12 +5,14 @@ import {
     checkEggboardEligibility,
     DEFAULT_EGGBOARD_THRESHOLD,
     EGGBOARD_ACCENT_COLOR,
+    EGGBOARD_SECRET_ACCENT_COLOR,
     eggAccentColor,
     eggTitleMarker,
     formatEggboardHeader,
     isValidEggboardThreshold,
     normalizeEggboardThreshold,
-    resolveEggboardRating
+    resolveEggboardRating,
+    shouldPromoteEggboardSecret
 } from "./eggboard";
 
 describe("threshold validation", () => {
@@ -196,8 +198,8 @@ describe("resolveEggboardRating", () => {
     });
 });
 
-describe("eggAccentColor, eggTitleMarker, and formatEggboardHeader", () => {
-    it("uses Teal for SAFE Eggboard Eggs while preserving warning/secret priorities", () => {
+describe("eggAccentColor, eggTitleMarker, formatEggboardHeader, and shouldPromoteEggboardSecret", () => {
+    it("uses Teal for SAFE Eggboard, Diamond Cyan for Secret Eggboard, and preserves warning/explicit priorities", () => {
         assert.equal(
             eggAccentColor({ rating: "SAFE", secret: false, eggboard: true }),
             EGGBOARD_ACCENT_COLOR
@@ -211,11 +213,27 @@ describe("eggAccentColor, eggTitleMarker, and formatEggboardHeader", () => {
             eggAccentColor({ rating: "EXPLICIT", secret: false, eggboard: true }),
             0xed4245
         );
-        assert.equal(eggAccentColor({ rating: "SAFE", secret: true, eggboard: true }), 0xfee75c);
+        assert.equal(
+            eggAccentColor({ rating: "SAFE", secret: true, eggboard: true }),
+            EGGBOARD_SECRET_ACCENT_COLOR
+        );
+        assert.equal(
+            eggAccentColor({ rating: "QUESTIONABLE", secret: true, eggboard: true }),
+            EGGBOARD_SECRET_ACCENT_COLOR
+        );
+        assert.equal(eggAccentColor({ rating: "SAFE", secret: true, eggboard: false }), 0xfee75c);
         assert.equal(
             eggAccentColor({ rating: "EXPLICIT", secret: true, eggboard: true }),
             0xeb459e
         );
+    });
+
+    it("promotes Eggboard Eggs to secret at >= 2x threshold only when enabled", () => {
+        assert.equal(shouldPromoteEggboardSecret(9, 5, true), false);
+        assert.equal(shouldPromoteEggboardSecret(10, 5, true), true);
+        assert.equal(shouldPromoteEggboardSecret(14, 5, true), true);
+        assert.equal(shouldPromoteEggboardSecret(10, 5, false), false);
+        assert.equal(shouldPromoteEggboardSecret(10, 0, true), false);
     });
 
     it("formats Egg titles cleanly with 🍳 and rating/secret markers", () => {

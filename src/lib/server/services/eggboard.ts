@@ -3,7 +3,11 @@ import { and, eq } from "drizzle-orm";
 import { db } from "$lib/server/db";
 import { egg, eggboardEntry } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
-import { resolveEggboardRating } from "$lib/server/eggboard";
+import {
+    normalizeEggboardThreshold,
+    resolveEggboardRating,
+    shouldPromoteEggboardSecret
+} from "$lib/server/eggboard";
 import { normalizeRatings, parseChannelRatingsJson } from "$lib/server/guild-settings";
 import {
     createEggWithScanHandle,
@@ -12,7 +16,7 @@ import {
     getHydratedEggById,
     type SerializedEgg
 } from "$lib/server/services/eggs";
-import { getOrCreateGuildRow } from "$lib/server/services/guilds";
+import { findGuildRow, getOrCreateGuildRow } from "$lib/server/services/guilds";
 import { getOrCreateUser } from "$lib/server/services/users";
 
 export type EggboardEntryRow = typeof eggboardEntry.$inferSelect;
@@ -112,6 +116,13 @@ export async function recordEggboardMessage(opts: RecordEggboardInput): Promise<
         );
     }
 
+    const threshold = normalizeEggboardThreshold(guildRow.eggboardThreshold);
+    const shouldBeSecret = shouldPromoteEggboardSecret(
+        opts.reactionCount,
+        threshold,
+        guildRow.eggboardSecretEnabled
+    );
+
     const existing = await getEggboardEntry(opts.guildId, opts.sourceMessageId);
     if (existing) {
         if (existing.entry.reaction_count !== opts.reactionCount) {
@@ -128,6 +139,19 @@ export async function recordEggboardMessage(opts: RecordEggboardInput): Promise<
             if (updated) {
                 existing.entry = serializeEggboardEntry(updated);
             }
+        }
+        if (
+            shouldBeSecret &&
+            existing.egg &&
+            !existing.egg.secret &&
+            existing.egg.eggboard &&
+            existing.egg.origin_id === opts.guildId.toString()
+        ) {
+            await db.update(egg).set({ secret: true }).where(eq(egg.id, existing.egg.id));
+            existing.egg = (await getHydratedEggById(existing.egg.id, { skipPreview: true })) ?? {
+                ...existing.egg,
+                secret: true
+            };
         }
         return { created: false, entry: existing.entry, egg: existing.egg };
     }
@@ -178,7 +202,7 @@ export async function recordEggboardMessage(opts: RecordEggboardInput): Promise<
                 file: attempt.file,
                 link: attempt.link,
                 rating: rated.rating,
-                secret: false,
+                secret: shouldBeSecret,
                 eggboard: true
             });
             targetEgg = created.egg;
@@ -202,10 +226,14 @@ export async function recordEggboardMessage(opts: RecordEggboardInput): Promise<
 
                 if (
                     existingRow.originId === opts.guildId &&
-                    existingRow.creatorId === opts.creatorId &&
-                    !existingRow.eggboard
+                    existingRow.creatorId === opts.creatorId
                 ) {
-                    await db.update(egg).set({ eggboard: true }).where(eq(egg.id, existingRow.id));
+                    const patchFields: { eggboard?: boolean; secret?: boolean } = {};
+                    if (!existingRow.eggboard) patchFields.eggboard = true;
+                    if (shouldBeSecret) patchFields.secret = true;
+                    if (patchFields.eggboard !== undefined || patchFields.secret !== undefined) {
+                        await db.update(egg).set(patchFields).where(eq(egg.id, existingRow.id));
+                    }
                 }
 
                 const hydrated = await getHydratedEggById(existingRow.id);
@@ -297,7 +325,11 @@ export async function updateEggboardEntry(
     guildId: bigint,
     sourceMessageId: bigint,
     patch: { boardMessageId?: bigint | null; reactionCount?: number }
-): Promise<SerializedEggboardEntry> {
+): Promise<{
+    entry: SerializedEggboardEntry;
+    egg: SerializedEgg | null;
+    promoted_secret: boolean;
+}> {
     const [existing] = await db
         .select()
         .from(eggboardEntry)
@@ -324,5 +356,38 @@ export async function updateEggboardEntry(
         .where(eq(eggboardEntry.id, existing.id))
         .returning();
 
-    return serializeEggboardEntry(updated ?? existing);
+    let promotedSecret = false;
+    if (patch.reactionCount !== undefined && existing.eggId !== null) {
+        const guildRow = await findGuildRow(guildId);
+        if (
+            guildRow &&
+            shouldPromoteEggboardSecret(
+                patch.reactionCount,
+                normalizeEggboardThreshold(guildRow.eggboardThreshold),
+                guildRow.eggboardSecretEnabled
+            )
+        ) {
+            const targetEgg = await getEggRowById(existing.eggId);
+            if (
+                targetEgg &&
+                !targetEgg.secret &&
+                targetEgg.eggboard &&
+                targetEgg.originId === guildId
+            ) {
+                await db.update(egg).set({ secret: true }).where(eq(egg.id, targetEgg.id));
+                promotedSecret = true;
+            }
+        }
+    }
+
+    const hydratedEgg =
+        existing.eggId !== null
+            ? await getHydratedEggById(existing.eggId, { skipPreview: true })
+            : null;
+
+    return {
+        entry: serializeEggboardEntry(updated ?? existing),
+        egg: hydratedEgg,
+        promoted_secret: promotedSecret
+    };
 }

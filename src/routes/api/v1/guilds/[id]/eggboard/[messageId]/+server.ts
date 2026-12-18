@@ -53,7 +53,7 @@ export async function PATCH(event) {
             patch.reactionCount = count;
         }
 
-        const entry = await updateEggboardEntry(guildId, sourceMessageId, patch);
-        return jsonOk({ entry });
+        const result = await updateEggboardEntry(guildId, sourceMessageId, patch);
+        return jsonOk(result);
     });
 }

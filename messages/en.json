@@ -157,7 +157,11 @@
                     "title": "Reaction Threshold",
                     "desc": "Number of 🥚 reactions needed (excluding bots and the author)."
                 },
-                "reactions": "🥚 Reactions"
+                "reactions": "🥚 Reactions",
+                "secret": {
+                    "title": "Secret at 2× Threshold",
+                    "desc": "Automatically promote an Eggboard Egg to Secret once it reaches twice the reaction threshold."
+                }
             },
             "save": "Save changes",
             "reset": "Reset",
