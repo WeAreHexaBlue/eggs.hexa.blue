@@ -5,6 +5,7 @@
     import type { SerializedEgg } from "$lib/server/services/eggs";
     import type { WebUserProfile } from "$lib/server/web-profiles";
     import { eggAccentHex, eggBadges, type EggBadge } from "$lib/web-app";
+    import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import EggMedia from "$lib/components/egg-media.svelte";
 
     interface Props {
@@ -71,7 +72,9 @@
     </header>
 
     {#if egg.text}
-        <p class="egg-text" class:compact>{egg.text}</p>
+        <div class="egg-text" class:compact>
+            <EggMarkdown text={egg.text} {compact} />
+        </div>
     {/if}
 
     <EggMedia {egg} {compact} />
@@ -205,11 +208,11 @@
     }
 
     .egg-text {
-        @apply text-sm leading-relaxed break-words whitespace-pre-wrap text-gray-100;
+        @apply text-sm leading-relaxed break-words text-gray-100;
     }
 
     .egg-text.compact {
-        @apply line-clamp-5;
+        @apply max-h-36 overflow-hidden;
     }
 
     .card-foot {

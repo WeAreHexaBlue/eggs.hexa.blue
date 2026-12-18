@@ -4,7 +4,9 @@
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { Rating } from "$lib/server/db/bot-schema";
+    import { stripEggMarkdown } from "$lib/egg-markdown";
     import { classifyWebMedia, eggAccentHex, eggBadges, type EggBadge } from "$lib/web-app";
+    import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import EggMedia from "$lib/components/egg-media.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
@@ -167,7 +169,8 @@
     title={hideMeta ? `Egg #${egg.id} - Server Eggs` : `Egg #${egg.id} - Server Eggs`}
     description={hideMeta
         ? "Protected Egg on Server Eggs."
-        : egg.text?.slice(0, 180) || "Community Egg on Server Eggs."}
+        : (egg.text ? stripEggMarkdown(egg.text).slice(0, 180) : "") ||
+          "Community Egg on Server Eggs."}
     images={safeOgImages}
 />
 
@@ -201,7 +204,9 @@
             </header>
 
             {#if egg.text}
-                <p class="egg-body">{egg.text}</p>
+                <div class="egg-body">
+                    <EggMarkdown text={egg.text} />
+                </div>
             {/if}
 
             <EggMedia {egg} />
@@ -460,7 +465,7 @@
     }
 
     .egg-body {
-        @apply text-left text-base leading-relaxed break-words whitespace-pre-wrap text-gray-100;
+        @apply text-left text-base leading-relaxed break-words text-gray-100;
     }
 
     .actions-bar {

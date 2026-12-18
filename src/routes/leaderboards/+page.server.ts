@@ -87,7 +87,7 @@ export async function load({ url, parent }) {
             secret: row.secret,
             rating: row.rating,
             eggboard: row.eggboard,
-            snippet: hiddenText ? null : (row.text?.slice(0, 80) ?? null),
+            snippet: hiddenText ? null : (row.text?.slice(0, 240) ?? null),
             linkable: !row.secret && !hiddenByExplicit
         };
     }

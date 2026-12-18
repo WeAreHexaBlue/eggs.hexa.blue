@@ -6,8 +6,10 @@
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { SerializedChallenge } from "$lib/server/services/challenges";
+    import { stripEggMarkdown } from "$lib/egg-markdown";
     import { setExplicitCookie } from "$lib/web-app";
     import BattleCard from "$lib/components/battle-card.svelte";
+    import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
 
@@ -260,7 +262,9 @@
                         <option value="">{m["battles.create_challenge.random_egg"]()}</option>
                         {#each data.poolEggs as item (item.id)}
                             <option value={String(item.id)}>
-                                #{item.id} — {item.text?.slice(0, 60) || "Media Egg"} ({item.rating})
+                                #{item.id} — {(item.text
+                                    ? stripEggMarkdown(item.text).slice(0, 60)
+                                    : "") || "Media Egg"} ({item.rating})
                             </option>
                         {/each}
                     </select>
@@ -370,7 +374,15 @@
                                         <span class="status-tag">{ch.status}</span>
                                     </div>
                                     <p class="truncate text-xs text-gray-300">
-                                        {ch.egg_a?.text ?? "Media Egg"}
+                                        {#if ch.egg_a?.text}
+                                            <EggMarkdown
+                                                text={ch.egg_a.text}
+                                                inlineOnly
+                                                interactive={false}
+                                            />
+                                        {:else}
+                                            Media Egg
+                                        {/if}
                                     </p>
                                     <div class="flex flex-wrap gap-2 pt-1">
                                         {#if ch.status === "OPEN"}

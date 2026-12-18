@@ -5,6 +5,7 @@
     import type { SerializedBattle } from "$lib/server/services/battles";
     import type { WebGuildSummary, WebUserProfile } from "$lib/server/web-profiles";
     import { formatCountdown } from "$lib/web-app";
+    import EggMarkdown from "$lib/components/egg-markdown.svelte";
 
     interface Props {
         battle: SerializedBattle;
@@ -82,7 +83,13 @@
                     {profiles[battle.user_a_id]?.displayName ?? m["app.common.private_user"]()}
                 </p>
             {/if}
-            <p class="snippet">{battle.egg_a?.text ?? "Media Egg"}</p>
+            <p class="snippet">
+                {#if battle.egg_a?.text}
+                    <EggMarkdown text={battle.egg_a.text} inlineOnly interactive={false} />
+                {:else}
+                    Media Egg
+                {/if}
+            </p>
         </div>
 
         <span class="vs">VS</span>
@@ -105,7 +112,13 @@
                     {profiles[battle.user_b_id]?.displayName ?? m["app.common.private_user"]()}
                 </p>
             {/if}
-            <p class="snippet">{battle.egg_b?.text ?? "Media Egg"}</p>
+            <p class="snippet">
+                {#if battle.egg_b?.text}
+                    <EggMarkdown text={battle.egg_b.text} inlineOnly interactive={false} />
+                {:else}
+                    Media Egg
+                {/if}
+            </p>
         </div>
     </div>
 

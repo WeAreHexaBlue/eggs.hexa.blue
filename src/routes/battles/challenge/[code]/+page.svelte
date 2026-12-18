@@ -5,6 +5,7 @@
     import { authClient } from "$lib/auth-client";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
+    import { stripEggMarkdown } from "$lib/egg-markdown";
     import { formatCountdown } from "$lib/web-app";
     import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
@@ -211,7 +212,9 @@
                             <option value="">{m["battles.create_challenge.random_egg"]()}</option>
                             {#each data.poolEggs as item (item.id)}
                                 <option value={String(item.id)}>
-                                    #{item.id} — {item.text?.slice(0, 60) || "Media Egg"} ({item.rating})
+                                    #{item.id} — {(item.text
+                                        ? stripEggMarkdown(item.text).slice(0, 60)
+                                        : "") || "Media Egg"} ({item.rating})
                                 </option>
                             {/each}
                         </select>

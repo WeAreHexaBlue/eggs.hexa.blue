@@ -3,6 +3,7 @@
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { LeaderboardCategory } from "$lib/server/services/leaderboards";
+    import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import PageHead from "$lib/components/page-head.svelte";
 
     let { data } = $props();
@@ -189,7 +190,13 @@
                             <span class="podium-score">{entry.count}</span>
                         </div>
                         {#if data.isEggCategory && preview?.snippet}
-                            <p class="snippet">{preview.snippet}</p>
+                            <p class="snippet">
+                                <EggMarkdown
+                                    text={preview.snippet}
+                                    inlineOnly
+                                    interactive={false}
+                                />
+                            </p>
                         {/if}
                     </div>
                 {/each}
@@ -232,7 +239,11 @@
                                                 Egg #{entry.id}
                                                 {#if preview.snippet}
                                                     <span class="ml-2 font-normal text-gray-300">
-                                                        {preview.snippet}
+                                                        <EggMarkdown
+                                                            text={preview.snippet}
+                                                            inlineOnly
+                                                            interactive={false}
+                                                        />
                                                     </span>
                                                 {/if}
                                             </a>
