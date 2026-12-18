@@ -1,6 +1,7 @@
 <script lang="ts">
     import { goto, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
+    import { page } from "$app/state";
     import { SvelteURLSearchParams } from "svelte/reactivity";
     import { authClient } from "$lib/auth-client";
     import { localizedHref } from "$lib/i18n";
@@ -21,6 +22,67 @@
     let rollRating = $state<string>("");
     let cooldownUntil = $state(0);
     let nowMs = $state(Date.now());
+
+    // Instant filter/search state synced safely with server load data
+    let searchQuery = $state("");
+    let filterRating = $state("");
+    let filterLang = $state("");
+    let filterSort = $state<EggSortOption>("newest");
+    let filterEggboard = $state(false);
+    let filterSecret = $state(false);
+
+    let searchInputEl = $state<HTMLInputElement | null>(null);
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let inFlightNav = $state(0);
+    let lastServerKey = "";
+    let lastTab = "";
+
+    $effect(() => {
+        const key = `${data.tab}|${data.q}|${data.rating}|${data.lang}|${data.eggboardOnly}|${data.secretOnly}|${data.sort}`;
+        if (key === lastServerKey) return;
+
+        const tabChanged = data.tab !== lastTab;
+        lastTab = data.tab;
+        lastServerKey = key;
+
+        if (tabChanged || inFlightNav === 0) {
+            filterRating = data.rating;
+            filterLang = data.lang;
+            filterSort = data.sort;
+            filterEggboard = data.eggboardOnly;
+            filterSecret = data.secretOnly;
+        }
+
+        const isFocused =
+            typeof document !== "undefined" && document.activeElement === searchInputEl;
+        if (
+            tabChanged ||
+            data.q === searchQuery.trim() ||
+            (debounceTimer === null && inFlightNav === 0 && !isFocused)
+        ) {
+            searchQuery = data.q;
+        }
+    });
+
+    $effect(() => {
+        return () => {
+            if (debounceTimer) {
+                clearTimeout(debounceTimer);
+                debounceTimer = null;
+            }
+        };
+    });
+
+    const hasActiveFilters = $derived(
+        Boolean(
+            searchQuery.trim() ||
+            filterRating ||
+            filterLang ||
+            filterEggboard ||
+            (data.tab !== "explore" && filterSecret) ||
+            filterSort !== "newest"
+        )
+    );
 
     $effect(() => {
         if (cooldownUntil <= Date.now()) return;
@@ -97,6 +159,21 @@
         return localizedHref(query ? `/eggs?${query}` : "/eggs");
     }
 
+    function buildFilterHref(nextPage = 1): string {
+        const params = new SvelteURLSearchParams();
+        if (data.tab !== "explore") params.set("tab", data.tab);
+        const qTrimmed = searchQuery.trim();
+        if (qTrimmed) params.set("q", qTrimmed);
+        if (filterRating) params.set("rating", filterRating);
+        if (filterLang) params.set("lang", filterLang);
+        if (filterEggboard) params.set("eggboard", "1");
+        if (data.tab !== "explore" && filterSecret) params.set("secret", "1");
+        if (filterSort !== "newest") params.set("sort", filterSort);
+        if (nextPage > 1) params.set("page", String(nextPage));
+        const qs = params.toString();
+        return localizedHref(qs ? `/eggs?${qs}` : "/eggs");
+    }
+
     function pageHref(nextPage: number): string {
         const params = new SvelteURLSearchParams();
         if (data.tab !== "explore") params.set("tab", data.tab);
@@ -109,6 +186,41 @@
         if (nextPage > 1) params.set("page", String(nextPage));
         const qs = params.toString();
         return localizedHref(qs ? `/eggs?${qs}` : "/eggs");
+    }
+
+    async function applyFilters(opts: { replaceState?: boolean } = {}) {
+        if (debounceTimer) {
+            clearTimeout(debounceTimer);
+            debounceTimer = null;
+        }
+        const target = resolve(buildFilterHref(1) as "/");
+        if (target === `${page.url.pathname}${page.url.search}`) return;
+
+        inFlightNav += 1;
+        try {
+            await goto(target, {
+                keepFocus: true,
+                noScroll: true,
+                replaceState: opts.replaceState ?? true
+            });
+        } finally {
+            inFlightNav = Math.max(0, inFlightNav - 1);
+        }
+    }
+
+    function handleSearchInput() {
+        if (debounceTimer) {
+            clearTimeout(debounceTimer);
+            debounceTimer = null;
+        }
+        if (searchQuery.trim() === "") {
+            void applyFilters({ replaceState: true });
+            return;
+        }
+        debounceTimer = setTimeout(() => {
+            debounceTimer = null;
+            void applyFilters({ replaceState: true });
+        }, 150);
     }
 
     function sortLabel(opt: EggSortOption): string {
@@ -126,7 +238,17 @@
     }
 
     function clearFilters() {
-        void goto(resolve(tabHref(data.tab) as "/"));
+        if (debounceTimer) {
+            clearTimeout(debounceTimer);
+            debounceTimer = null;
+        }
+        searchQuery = "";
+        filterRating = "";
+        filterLang = "";
+        filterSort = "newest";
+        filterEggboard = false;
+        filterSecret = false;
+        void goto(resolve(tabHref(data.tab) as "/"), { noScroll: true });
     }
 </script>
 
@@ -227,20 +349,30 @@
         </a>
     </nav>
 
-    <form method="GET" action={resolve(localizedHref("/eggs") as "/")} class="filter-bar">
+    <form
+        method="GET"
+        action={resolve(localizedHref("/eggs") as "/")}
+        class="filter-bar"
+        onsubmit={(e) => {
+            e.preventDefault();
+            void applyFilters({ replaceState: true });
+        }}
+    >
         {#if data.tab !== "explore"}
             <input type="hidden" name="tab" value={data.tab} />
         {/if}
         <div class="search-row">
             <input
+                bind:this={searchInputEl}
                 type="search"
                 name="q"
-                value={data.q}
+                bind:value={searchQuery}
+                oninput={handleSearchInput}
                 placeholder={m["eggs.search.placeholder"]()}
                 class="field-input flex-1"
             />
             <button type="submit" class="btn-primary">{m["eggs.search.submit"]()}</button>
-            {#if data.q || data.rating || data.lang || data.eggboardOnly || data.secretOnly || data.sort !== "newest"}
+            {#if hasActiveFilters}
                 <button type="button" class="btn-muted" onclick={clearFilters}>
                     {m["eggs.search.clear"]()}
                 </button>
@@ -248,7 +380,12 @@
         </div>
 
         <div class="filter-controls">
-            <select name="rating" value={data.rating} class="field-select">
+            <select
+                name="rating"
+                bind:value={filterRating}
+                onchange={() => applyFilters({ replaceState: true })}
+                class="field-select"
+            >
                 <option value="">{m["eggs.filters.rating_all"]()}</option>
                 <option value="SAFE">SAFE</option>
                 <option value="QUESTIONABLE">QUESTIONABLE</option>
@@ -257,27 +394,49 @@
                 {/if}
             </select>
 
-            <select name="lang" value={data.lang} class="field-select">
+            <select
+                name="lang"
+                bind:value={filterLang}
+                onchange={() => applyFilters({ replaceState: true })}
+                class="field-select"
+            >
                 <option value="">{m["eggs.filters.lang_all"]()}</option>
                 {#each data.languages as item (item.code)}
                     <option value={item.code}>{item.name} ({item.code})</option>
                 {/each}
             </select>
 
-            <select name="sort" value={data.sort} class="field-select">
+            <select
+                name="sort"
+                bind:value={filterSort}
+                onchange={() => applyFilters({ replaceState: true })}
+                class="field-select"
+            >
                 {#each EGG_SORT_OPTIONS as opt (opt)}
                     <option value={opt}>{sortLabel(opt)}</option>
                 {/each}
             </select>
 
             <label class="check-pill">
-                <input type="checkbox" name="eggboard" value="1" checked={data.eggboardOnly} />
+                <input
+                    type="checkbox"
+                    name="eggboard"
+                    value="1"
+                    bind:checked={filterEggboard}
+                    onchange={() => applyFilters({ replaceState: true })}
+                />
                 <span>🍳 {m["eggs.filters.eggboard_only"]()}</span>
             </label>
 
             {#if data.tab !== "explore" && data.viewerDiscordId}
                 <label class="check-pill">
-                    <input type="checkbox" name="secret" value="1" checked={data.secretOnly} />
+                    <input
+                        type="checkbox"
+                        name="secret"
+                        value="1"
+                        bind:checked={filterSecret}
+                        onchange={() => applyFilters({ replaceState: true })}
+                    />
                     <span>⭐ {m["eggs.filters.secret_only"]()}</span>
                 </label>
             {/if}
@@ -304,7 +463,7 @@
             <p>{m["eggs.empty"]()}</p>
         </div>
     {:else}
-        <div class="eggs-grid">
+        <div class="eggs-grid" class:loading={inFlightNav > 0}>
             {#each data.eggs as item (item.id)}
                 <EggCard
                     egg={item}
@@ -462,7 +621,11 @@
     }
 
     .eggs-grid {
-        @apply grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3;
+        @apply grid grid-cols-1 gap-4 transition-opacity duration-150 md:grid-cols-2 xl:grid-cols-3;
+
+        &.loading {
+            @apply opacity-65;
+        }
     }
 
     .pagination {

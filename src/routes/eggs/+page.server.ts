@@ -1,5 +1,4 @@
 import type { Rating } from "$lib/server/db/bot-schema";
-import { ApiError } from "$lib/server/api/http";
 import { browseEggs, listEggs, type SerializedEgg } from "$lib/server/services/eggs";
 import { listLanguagesSafe, resolveWebUserProfiles } from "$lib/server/web-profiles";
 import { buildAllowedRatings, normalizeEggSort } from "$lib/web-app";
@@ -75,33 +74,28 @@ export async function load({ url, parent }) {
         total = res.total;
         jumpEggId = res.jumpEggId;
     } else {
+        const res = await listEggs({
+            mode: tab,
+            userId: viewerUserId,
+            isNsfw: showExplicit,
+            query: q || null,
+            rating: rating || null,
+            secretOnly,
+            includeSecret: true,
+            lang: lang || null,
+            eggboardOnly,
+            sort,
+            limit: PAGE_SIZE,
+            offset,
+            viewerUserId
+        });
+        eggs = res.eggs;
+        total = res.total;
         const idMatch = /^#?(\d+)$/.exec(q);
-        const checkId = idMatch ? Number(idMatch[1]) : null;
-        try {
-            const res = await listEggs({
-                mode: tab,
-                userId: viewerUserId,
-                isNsfw: showExplicit,
-                checkId: checkId && Number.isSafeInteger(checkId) ? checkId : null,
-                rating: rating || null,
-                secretOnly,
-                includeSecret: true,
-                lang: lang || null,
-                eggboardOnly,
-                sort,
-                limit: PAGE_SIZE,
-                offset,
-                viewerUserId
-            });
-            eggs = res.eggs;
-            total = res.total;
-            if (checkId && eggs.length > 0) jumpEggId = eggs[0].id;
-        } catch (err) {
-            if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
-                eggs = [];
-                total = 0;
-            } else {
-                throw err;
+        if (idMatch) {
+            const parsedId = Number(idMatch[1]);
+            if (Number.isSafeInteger(parsedId) && eggs.some((e) => e.id === parsedId)) {
+                jumpEggId = parsedId;
             }
         }
     }

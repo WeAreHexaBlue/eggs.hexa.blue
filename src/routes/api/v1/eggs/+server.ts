@@ -70,6 +70,7 @@ export async function GET(event) {
             guildId,
             isNsfw,
             checkId,
+            query: q || null,
             rating,
             secretOnly,
             includeSecret: isSelfOrBot,

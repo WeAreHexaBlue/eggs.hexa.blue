@@ -54,6 +54,7 @@
                     playsinline
                     preload="metadata"
                     class:blurred={masked}
+                    class:interactive-media={!masked}
                 ></video>
                 {#if masked}
                     <button type="button" class="mask-btn" onclick={reveal}>
@@ -167,8 +168,12 @@
     }
 
     .mask-btn {
-        @apply absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-1 bg-black/45 p-3 text-center text-white transition hover:bg-black/55;
+        @apply absolute inset-0 z-10 flex cursor-pointer flex-col items-center justify-center gap-1 bg-black/45 p-3 text-center text-white transition hover:bg-black/55;
         @apply text-xs font-bold sm:text-sm;
+    }
+
+    .interactive-media {
+        @apply relative z-10;
     }
 
     .reveal-sub {
@@ -192,7 +197,7 @@
     }
 
     .embed-open {
-        @apply mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blurple-light hover:underline;
+        @apply relative z-10 mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blurple-light hover:underline;
     }
 
     .embed-img {
@@ -200,7 +205,7 @@
     }
 
     .link-box {
-        @apply flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs text-blurple-light hover:border-blurple-light/60;
+        @apply relative z-10 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs text-blurple-light hover:border-blurple-light/60;
     }
 
     .credit {

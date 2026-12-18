@@ -499,6 +499,7 @@ export interface ListEggsOptions {
     guildId?: bigint | null;
     isNsfw?: boolean;
     checkId?: number | null;
+    query?: string | null;
     rating?: Rating | null;
     secretOnly?: boolean;
     includeSecret?: boolean;
@@ -627,6 +628,24 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
 
     if (opts.eggboardOnly) {
         conditions.push(eq(egg.eggboard, true));
+    }
+
+    const textQuery = opts.query?.trim() ?? "";
+    if (textQuery) {
+        const pattern = accentRegexPattern(textQuery);
+        const terms = Array.from(expandSearchTerms(textQuery)).filter((t) => t !== textQuery);
+        const pred: SQL[] = [sql`${egg.text} ~* ${pattern}`];
+        for (const alt of terms) {
+            pred.push(sql`${egg.text} ILIKE ${`%${alt}%`}`);
+        }
+        const idMatch = /^#?(\d+)$/.exec(textQuery);
+        if (idMatch) {
+            const parsedId = Number(idMatch[1]);
+            if (Number.isSafeInteger(parsedId) && parsedId > 0) {
+                pred.push(eq(egg.id, parsedId));
+            }
+        }
+        conditions.push(pred.length === 1 ? pred[0] : or(...pred)!);
     }
 
     if (opts.mode === "all") {

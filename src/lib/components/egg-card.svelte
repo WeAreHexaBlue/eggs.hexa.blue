@@ -71,9 +71,7 @@
     </header>
 
     {#if egg.text}
-        <a href={resolve(localizedHref(`/eggs/${egg.id}`) as "/")} class="text-link">
-            <p class="egg-text" class:compact>{egg.text}</p>
-        </a>
+        <p class="egg-text" class:compact>{egg.text}</p>
     {/if}
 
     <EggMedia {egg} {compact} />
@@ -148,14 +146,18 @@
     @reference "../../base.css";
 
     .egg-card {
-        @apply flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-4 text-left shadow-lg;
+        @apply relative isolate flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-4 text-left shadow-lg;
         border-left: 4px solid var(--accent, #5865f2);
         transition:
             border-color 0.2s ease,
             transform 0.2s ease;
 
         &:hover {
-            @apply border-white/25;
+            @apply border-blurple-light/60;
+        }
+
+        &:has(.egg-id:focus-visible) {
+            @apply ring-2 ring-blurple-light;
         }
     }
 
@@ -168,7 +170,14 @@
     }
 
     .egg-id {
-        @apply text-base font-extrabold text-white hover:text-blurple-light hover:underline;
+        @apply text-base font-extrabold text-white hover:text-blurple-light hover:underline focus-visible:outline-none;
+
+        &::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+        }
     }
 
     .badge {
@@ -195,12 +204,8 @@
         @apply rounded-md bg-black/35 px-2 py-0.5 text-xs font-bold text-gray-300;
     }
 
-    .text-link {
-        @apply block text-gray-100 hover:text-white;
-    }
-
     .egg-text {
-        @apply text-sm leading-relaxed break-words whitespace-pre-wrap;
+        @apply text-sm leading-relaxed break-words whitespace-pre-wrap text-gray-100;
     }
 
     .egg-text.compact {
@@ -216,7 +221,7 @@
     }
 
     .creator-link {
-        @apply inline-flex max-w-full items-center gap-1.5 font-medium text-gray-200 hover:text-white hover:underline;
+        @apply relative z-10 inline-flex max-w-full items-center gap-1.5 font-medium text-gray-200 hover:text-white hover:underline;
     }
 
     .avatar {
@@ -232,7 +237,7 @@
     }
 
     .vote-group {
-        @apply inline-flex items-center overflow-hidden rounded-lg bg-black/35;
+        @apply relative z-10 inline-flex items-center overflow-hidden rounded-lg bg-black/35;
     }
 
     .vote-btn {
