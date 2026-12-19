@@ -1,0 +1,449 @@
+<script lang="ts">
+    import { invalidateAll } from "$app/navigation";
+    import { resolve } from "$app/paths";
+    import { page } from "$app/state";
+    import { readApiError } from "$lib/api-error";
+    import { authClient } from "$lib/auth-client";
+    import { localizedHref } from "$lib/i18n";
+    import { m } from "$lib/paraglide/messages";
+    import { formatCountdown } from "$lib/web-app";
+    import EggCard from "$lib/components/egg-card.svelte";
+    import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
+    import PageHead from "$lib/components/page-head.svelte";
+
+    let { data } = $props();
+
+    const battle = $derived(data.battle);
+    const hasExplicitEgg = $derived(
+        data.blockedByExplicit ||
+            battle.egg_a?.rating === "EXPLICIT" ||
+            battle.egg_b?.rating === "EXPLICIT" ||
+            battle.egg_a_redacted === "explicit" ||
+            battle.egg_b_redacted === "explicit"
+    );
+    const hasSecretEgg = $derived(
+        Boolean(
+            battle.egg_a?.secret ||
+            battle.egg_b?.secret ||
+            battle.egg_a_redacted === "secret" ||
+            battle.egg_b_redacted === "secret"
+        )
+    );
+    const hideMeta = $derived(hasExplicitEgg || hasSecretEgg);
+    const blockedByExplicit = $derived(data.blockedByExplicit);
+    const isChallenge = $derived(data.isChallenge);
+    const fighterAMissing = $derived(!battle.egg_a && !battle.egg_a_redacted);
+    const fighterBMissing = $derived(!battle.egg_b && !battle.egg_b_redacted);
+
+    let explicitModalOpen = $state(false);
+    let nowMs = $state(Date.now());
+    let reloadedOnExpiry = $state(false);
+    let voting = $state(false);
+    let stealing = $state(false);
+    let actionError = $state<string | null>(null);
+
+    $effect(() => {
+        void battle.id;
+        actionError = null;
+    });
+
+    $effect(() => {
+        if (battle.status !== "OPEN") {
+            reloadedOnExpiry = false;
+            return;
+        }
+        nowMs = Date.now();
+        const timer = setInterval(() => {
+            nowMs = Date.now();
+            const endMs = new Date(battle.ends_at).getTime();
+            if (Number.isFinite(endMs) && nowMs > endMs + 400 && !reloadedOnExpiry) {
+                reloadedOnExpiry = true;
+                void invalidateAll();
+            }
+        }, 1000);
+        return () => clearInterval(timer);
+    });
+
+    const countdown = $derived(formatCountdown(battle.ends_at, nowMs));
+    const totalVotes = $derived(battle.votes_a + battle.votes_b);
+    const pctA = $derived(totalVotes > 0 ? Math.round((battle.votes_a / totalVotes) * 100) : 50);
+
+    async function vote(choice: 0 | 1) {
+        if (!data.viewerDiscordId || voting || battle.status !== "OPEN") return;
+        voting = true;
+        actionError = null;
+        try {
+            const res = await fetch(`/api/v1/battles/${battle.id}/vote`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ choice })
+            });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not cast vote.");
+                actionError = err.message;
+                return;
+            }
+            await invalidateAll();
+        } catch {
+            actionError = "Could not cast vote.";
+        } finally {
+            voting = false;
+        }
+    }
+
+    async function stealEgg() {
+        if (stealing) return;
+        stealing = true;
+        actionError = null;
+        try {
+            const res = await fetch(`/api/v1/battles/${battle.id}/steal`, { method: "POST" });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not claim stolen Egg.");
+                actionError = err.message;
+                return;
+            }
+            await invalidateAll();
+        } catch {
+            actionError = "Could not claim stolen Egg.";
+        } finally {
+            stealing = false;
+        }
+    }
+
+    function redactedLabel(reason: string | null | undefined): string {
+        if (reason === "secret") return `⭐ ${m["app.common.secret_hidden"]()}`;
+        if (reason === "pending_scan") return `⏳ ${m["app.common.pending_scan"]()}`;
+        if (reason === "explicit") return `🌶️ ${m["explicit.badge"]()}`;
+        return m["app.common.deleted_egg"]();
+    }
+
+    async function signInHere() {
+        await authClient.signIn.social({
+            provider: "discord",
+            callbackURL: `${page.url.pathname}${page.url.search}`
+        });
+    }
+</script>
+
+<svelte:head>
+    <title>{m["battles.detail.title"]({ id: battle.id })}</title>
+    {#if hideMeta}
+        <meta name="robots" content="noindex, nofollow" />
+    {/if}
+</svelte:head>
+
+<PageHead
+    title={m["battles.detail.title"]({ id: battle.id })}
+    description={hideMeta
+        ? "Egg Battle on Server Eggs."
+        : `Egg #${battle.egg_a_id ?? "?"} vs Egg #${battle.egg_b_id ?? "?"} (${battle.votes_a}–${battle.votes_b})`}
+/>
+
+<ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
+
+<main class="shell">
+    <div class="crumbs">
+        <a href={resolve(localizedHref("/battles") as "/")} class="back-link">
+            ← {m["back"]()}
+        </a>
+    </div>
+
+    {#if blockedByExplicit}
+        <section class="gate-card">
+            <h2>🌶️ {m["explicit.gate_title"]()}</h2>
+            <p>{m["explicit.gate_desc"]()}</p>
+            <button type="button" class="btn-danger" onclick={() => (explicitModalOpen = true)}>
+                {m["explicit.enable_btn"]()}
+            </button>
+        </section>
+    {:else}
+        <section class="arena-head">
+            <div class="badges">
+                <h1>⚔️ Battle #{battle.id}</h1>
+                <span class="status-pill" class:open={battle.status === "OPEN"}>
+                    {battle.status === "OPEN"
+                        ? m["battles.status.open"]()
+                        : m["battles.status.finished"]()}
+                </span>
+                <span class="meta-pill">
+                    {isChallenge
+                        ? `⚔️ ${m["battles.type.challenge"]()}`
+                        : `🎲 ${m["battles.type.public"]()}`}
+                </span>
+                <span class="meta-pill">
+                    {data.originGuild ? data.originGuild.name : m["app.common.web"]()}
+                </span>
+            </div>
+
+            <div class="timer-box">
+                {#if battle.status === "OPEN" && !countdown.ended}
+                    <span>{m["battles.countdown.ends_in"]()}</span>
+                    <strong>{countdown.label}</strong>
+                {:else}
+                    <strong>🏁 {m["battles.countdown.ended"]()}</strong>
+                {/if}
+            </div>
+        </section>
+
+        {#if battle.status === "FINISHED"}
+            <section class="winner-banner">
+                {#if battle.winner_id !== null}
+                    <strong
+                        >🏆 {m["battles.detail.winner_egg"]({
+                            id: String(battle.winner_id)
+                        })}</strong
+                    >
+                    {#if data.profiles["winner"]}
+                        <span class="muted">
+                            — {m["battles.detail.winner_user"]()}:
+                            {data.profiles["winner"].displayName}
+                        </span>
+                    {/if}
+                {:else}
+                    <strong>🤝 {m["battles.detail.winner_tie"]()}</strong>
+                {/if}
+
+                {#if battle.stolen_at}
+                    <span class="stolen-pill">
+                        🏴 {data.isWinner
+                            ? m["battles.detail.steal_done"]()
+                            : m["battles.detail.stolen_badge"]()}
+                    </span>
+                {:else if battle.stealable_egg_id !== null && !battle.winner_already_collected && data.isWinner}
+                    <button type="button" class="btn-steal" disabled={stealing} onclick={stealEgg}>
+                        🏴 {m["battles.detail.steal_btn"]()}
+                    </button>
+                {/if}
+            </section>
+        {/if}
+
+        <div class="score-bar">
+            <div class="score-labels">
+                <span>Egg #{battle.egg_a_id ?? "?"}: {battle.votes_a}</span>
+                <span>Egg #{battle.egg_b_id ?? "?"}: {battle.votes_b}</span>
+            </div>
+            <div class="bar-track" aria-hidden="true">
+                <div class="bar-fill" style:width={`${pctA}%`}></div>
+            </div>
+        </div>
+
+        {#if actionError}
+            <p class="error-msg">{actionError}</p>
+        {/if}
+
+        <div class="arena-grid">
+            <div class="contender">
+                <div class="contender-head">
+                    <h2>{m["battles.detail.fighter_a"]()}</h2>
+                    {#if data.profiles["user_a"]}
+                        <span class="challenger">
+                            {data.profiles["user_a"].displayName}
+                        </span>
+                    {/if}
+                </div>
+                {#if battle.egg_a}
+                    <EggCard
+                        egg={battle.egg_a}
+                        creatorProfile={data.profiles["creator_a"] ?? null}
+                        canVote={Boolean(data.viewerDiscordId)}
+                        compact={false}
+                    />
+                {:else}
+                    <div class="redacted-box">{redactedLabel(battle.egg_a_redacted)}</div>
+                {/if}
+                {#if battle.status === "OPEN" && !fighterAMissing && !fighterBMissing}
+                    {#if data.viewerDiscordId}
+                        <button
+                            type="button"
+                            class="vote-choice"
+                            class:selected={battle.my_vote === 0}
+                            disabled={voting}
+                            onclick={() => vote(0)}
+                        >
+                            {battle.my_vote === 0 ? "✓ " : ""}{m["battles.detail.vote_a"]()}
+                            ({battle.votes_a})
+                        </button>
+                    {:else}
+                        <button type="button" class="btn-muted" onclick={signInHere}>
+                            {m["app.common.sign_in_cta"]()}
+                        </button>
+                    {/if}
+                {/if}
+            </div>
+
+            <div class="contender">
+                <div class="contender-head">
+                    <h2>{m["battles.detail.fighter_b"]()}</h2>
+                    {#if data.profiles["user_b"]}
+                        <span class="challenger">
+                            {data.profiles["user_b"].displayName}
+                        </span>
+                    {/if}
+                </div>
+                {#if battle.egg_b}
+                    <EggCard
+                        egg={battle.egg_b}
+                        creatorProfile={data.profiles["creator_b"] ?? null}
+                        canVote={Boolean(data.viewerDiscordId)}
+                        compact={false}
+                    />
+                {:else}
+                    <div class="redacted-box">{redactedLabel(battle.egg_b_redacted)}</div>
+                {/if}
+                {#if battle.status === "OPEN" && !fighterAMissing && !fighterBMissing}
+                    {#if data.viewerDiscordId}
+                        <button
+                            type="button"
+                            class="vote-choice b"
+                            class:selected={battle.my_vote === 1}
+                            disabled={voting}
+                            onclick={() => vote(1)}
+                        >
+                            {battle.my_vote === 1 ? "✓ " : ""}{m["battles.detail.vote_b"]()}
+                            ({battle.votes_b})
+                        </button>
+                    {:else}
+                        <button type="button" class="btn-muted" onclick={signInHere}>
+                            {m["app.common.sign_in_cta"]()}
+                        </button>
+                    {/if}
+                {/if}
+            </div>
+        </div>
+    {/if}
+</main>
+
+<style lang="postcss">
+    @reference "../../../base.css";
+
+    .shell {
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 text-center sm:text-left;
+    }
+
+    .crumbs {
+        @apply text-left;
+    }
+
+    .back-link {
+        @apply text-sm font-semibold text-gray-300 hover:text-white hover:underline;
+    }
+
+    .gate-card {
+        @apply grid justify-items-center gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-center sm:justify-items-start sm:text-left;
+
+        h2 {
+            @apply text-xl font-bold text-white;
+        }
+        p {
+            @apply text-sm text-gray-300;
+        }
+    }
+
+    .arena-head {
+        @apply flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-mist-800/90 p-5 sm:flex-row sm:flex-wrap sm:justify-between;
+
+        h1 {
+            @apply text-2xl font-extrabold text-white sm:text-3xl;
+        }
+    }
+
+    .badges {
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-start;
+    }
+
+    .status-pill {
+        @apply rounded-full bg-gray-500/25 px-3 py-1 text-xs font-bold text-gray-200;
+
+        &.open {
+            @apply bg-emerald-500/25 text-emerald-200;
+        }
+    }
+
+    .meta-pill {
+        @apply rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-gray-200;
+    }
+
+    .timer-box {
+        @apply flex items-center gap-2 rounded-xl bg-black/40 px-4 py-2 font-mono text-sm text-gray-200;
+    }
+
+    .winner-banner {
+        @apply flex flex-col items-center justify-center gap-3 rounded-2xl border border-yellow-400/40 bg-yellow-500/15 p-4 text-center text-white sm:flex-row sm:flex-wrap sm:justify-between sm:text-left;
+    }
+
+    .muted {
+        @apply text-sm text-gray-200;
+    }
+
+    .stolen-pill {
+        @apply rounded-full bg-purple-500/25 px-3 py-1 text-xs font-bold text-purple-200;
+    }
+
+    .btn-steal {
+        @apply cursor-pointer rounded-xl bg-purple-600 px-4 py-2 text-sm font-bold text-white hover:bg-purple-500 disabled:opacity-60;
+    }
+
+    .score-bar {
+        @apply grid gap-1.5 rounded-xl border border-white/10 bg-mist-800/80 p-3;
+    }
+
+    .score-labels {
+        @apply flex items-center justify-between text-xs font-bold text-gray-200;
+    }
+
+    .bar-track {
+        @apply h-3 w-full overflow-hidden rounded-full bg-rose-500/60;
+    }
+
+    .bar-fill {
+        @apply h-full bg-blurple transition-all duration-300;
+    }
+
+    .arena-grid {
+        @apply grid grid-cols-1 gap-5 lg:grid-cols-2;
+    }
+
+    .contender {
+        @apply flex flex-col gap-3;
+    }
+
+    .contender-head {
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-between;
+
+        h2 {
+            @apply text-lg font-extrabold text-white;
+        }
+    }
+
+    .challenger {
+        @apply rounded-full bg-blurple/25 px-3 py-0.5 text-xs font-bold text-blurple-light;
+    }
+
+    .vote-choice {
+        @apply cursor-pointer rounded-xl border border-blurple-light/40 bg-blurple px-4 py-3 text-sm font-extrabold text-white transition hover:bg-blurple-dark disabled:opacity-60;
+
+        &.b {
+            @apply border-rose-400/40 bg-rose-600 hover:bg-rose-500;
+        }
+
+        &.selected {
+            @apply ring-2 ring-white;
+        }
+    }
+
+    .btn-muted {
+        @apply cursor-pointer rounded-xl bg-mist-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-mist-600;
+    }
+
+    .btn-danger {
+        @apply cursor-pointer rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-500;
+    }
+
+    .error-msg {
+        @apply text-sm font-semibold text-red-300;
+    }
+
+    .redacted-box {
+        @apply flex min-h-40 items-center justify-center rounded-2xl border border-white/10 bg-mist-800/80 p-6 text-center text-sm font-semibold text-gray-300;
+    }
+</style>

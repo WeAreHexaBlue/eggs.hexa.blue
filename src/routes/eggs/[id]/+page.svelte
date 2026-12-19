@@ -1,0 +1,628 @@
+<script lang="ts">
+    import { onMount } from "svelte";
+    import { goto, invalidateAll } from "$app/navigation";
+    import { resolve } from "$app/paths";
+    import { readApiError } from "$lib/api-error";
+    import { localizedHref, ratingLabel } from "$lib/i18n";
+    import { m } from "$lib/paraglide/messages";
+    import type { Rating } from "$lib/server/db/bot-schema";
+    import { stripEggMarkdown } from "$lib/egg-markdown";
+    import {
+        classifyWebMedia,
+        eggAccentHex,
+        eggBadges,
+        isSafeHttpUrl,
+        type EggBadge
+    } from "$lib/web-app";
+    import EggMarkdown from "$lib/components/egg-markdown.svelte";
+    import EggMedia from "$lib/components/egg-media.svelte";
+    import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
+    import PageHead from "$lib/components/page-head.svelte";
+
+    let { data } = $props();
+
+    const egg = $derived(data.egg);
+    const blockedByExplicit = $derived(
+        data.blockedByExplicit || (egg.rating === "EXPLICIT" && !data.showExplicit)
+    );
+    const hideMeta = $derived(egg.secret || egg.rating === "EXPLICIT");
+    const media = $derived(classifyWebMedia(egg));
+    const safeOgImages = $derived(
+        !hideMeta && egg.rating === "SAFE" && media.kind === "image" && media.url ? [media.url] : []
+    );
+
+    const accent = $derived(eggAccentHex(egg));
+    const badges = $derived(eggBadges(egg));
+
+    let explicitModalOpen = $state(false);
+    let mounted = $state(false);
+    onMount(() => {
+        mounted = true;
+    });
+
+    // Voting state
+    let voteOverride = $state<{ id: number; score: number; myVote: -1 | 0 | 1 } | null>(null);
+    let voting = $state(false);
+    const voteScore = $derived(voteOverride?.id === egg.id ? voteOverride.score : egg.vote_score);
+    const myVote = $derived(voteOverride?.id === egg.id ? voteOverride.myVote : (egg.my_vote ?? 0));
+
+    // Report modal state
+    let reportOpen = $state(false);
+    let reportReason = $state("");
+    let reportStatus = $state<string | null>(null);
+    let reporting = $state(false);
+
+    // Manage edit/delete state
+    let editOpen = $state(false);
+    let editText = $state("");
+    let editLink = $state("");
+    let editCredit = $state("");
+    let editRating = $state<Rating>("SAFE");
+    let editSecret = $state(false);
+    let editLang = $state("en");
+    let clearAttachment = $state(false);
+    let saving = $state(false);
+    let deleting = $state(false);
+    let manageError = $state<string | null>(null);
+
+    $effect(() => {
+        void egg.id;
+        editOpen = false;
+        reportOpen = false;
+        manageError = null;
+        reportStatus = null;
+        clearAttachment = false;
+    });
+
+    function openEdit() {
+        editText = egg.text ?? "";
+        editLink = egg.attach_link ?? "";
+        editCredit = egg.media_credit ?? "";
+        editRating = egg.rating;
+        editSecret = egg.secret;
+        editLang = egg.lang;
+        clearAttachment = false;
+        manageError = null;
+        editOpen = !editOpen;
+    }
+
+    function badgeLabel(key: EggBadge["key"]): string {
+        if (key === "eggboard") return m["eggs.badges.eggboard"]();
+        if (key === "secret") return m["eggs.badges.secret"]();
+        if (key === "explicit") return m["eggs.badges.explicit"]();
+        if (key === "questionable") return m["eggs.badges.questionable"]();
+        return m["eggs.badges.pending"]();
+    }
+
+    async function castVote(value: -1 | 1) {
+        if (!data.viewerDiscordId || voting) return;
+        voting = true;
+        try {
+            const res = await fetch(`/api/v1/eggs/${egg.id}/vote`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ value })
+            });
+            if (res.ok) {
+                const payload = (await res.json()) as {
+                    vote_score: number;
+                    my_vote: -1 | 0 | 1;
+                };
+                voteOverride = { id: egg.id, score: payload.vote_score, myVote: payload.my_vote };
+            } else {
+                const err = await readApiError(res, "Could not cast vote.");
+                manageError = err.message;
+            }
+        } catch {
+            manageError = "Could not cast vote.";
+        } finally {
+            voting = false;
+        }
+    }
+
+    async function submitReport(e: Event) {
+        e.preventDefault();
+        if (!reportReason.trim() || reporting) return;
+        reporting = true;
+        reportStatus = null;
+        try {
+            const res = await fetch("/api/v1/reports", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ egg_id: egg.id, reason: reportReason.trim() })
+            });
+            if (res.ok) {
+                reportStatus = m["eggs.detail.report_sent"]();
+                reportReason = "";
+                reportOpen = false;
+            } else {
+                const err = await readApiError(res, "Could not send report.");
+                reportStatus = err.message;
+            }
+        } catch {
+            reportStatus = "Could not send report.";
+        } finally {
+            reporting = false;
+        }
+    }
+
+    async function saveEdit(e: Event) {
+        e.preventDefault();
+        if (saving) return;
+        saving = true;
+        manageError = null;
+        try {
+            const trimmedLink = editLink.trim();
+            const shouldClearAttachment =
+                clearAttachment ||
+                (Boolean(egg.attach_link) && !trimmedLink && !egg.media_filename);
+            const res = await fetch(`/api/v1/eggs/${egg.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    text: editText.trim() || null,
+                    link: trimmedLink || null,
+                    clear_attachment: shouldClearAttachment,
+                    media_credit: editCredit.trim() || null,
+                    rating: editRating,
+                    secret: editSecret,
+                    lang: editLang,
+                    is_nsfw: data.showExplicit || editRating === "EXPLICIT"
+                })
+            });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not save changes.");
+                manageError = err.message;
+                return;
+            }
+            editOpen = false;
+            await invalidateAll();
+        } catch {
+            manageError = "Could not save changes.";
+        } finally {
+            saving = false;
+        }
+    }
+
+    async function deleteEgg() {
+        if (deleting) return;
+        if (!window.confirm(m["eggs.detail.delete_confirm"]({ id: String(egg.id) }))) return;
+        deleting = true;
+        manageError = null;
+        try {
+            const res = await fetch(`/api/v1/eggs/${egg.id}`, { method: "DELETE" });
+            if (res.ok) {
+                await goto(resolve(localizedHref("/eggs") as "/"));
+            } else {
+                const err = await readApiError(res, "Could not delete Egg.");
+                manageError = err.message;
+            }
+        } catch {
+            manageError = "Could not delete Egg.";
+        } finally {
+            deleting = false;
+        }
+    }
+</script>
+
+<svelte:head>
+    <title>
+        {hideMeta ? `Egg #${egg.id} - Server Eggs` : m["eggs.detail.title"]({ id: String(egg.id) })}
+    </title>
+    {#if hideMeta}
+        <meta name="robots" content="noindex, nofollow" />
+    {/if}
+</svelte:head>
+
+<PageHead
+    title={hideMeta
+        ? `Egg #${egg.id} - Server Eggs`
+        : m["eggs.detail.title"]({ id: String(egg.id) })}
+    description={hideMeta
+        ? "Protected Egg on Server Eggs."
+        : (egg.text ? stripEggMarkdown(egg.text).slice(0, 180) : "") ||
+          "Community Egg on Server Eggs."}
+    images={safeOgImages}
+/>
+
+<ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
+
+<main class="shell">
+    <div class="crumbs">
+        <a href={resolve(localizedHref("/eggs") as "/")} class="back-link">
+            ← {m["back"]()}
+        </a>
+    </div>
+
+    {#if blockedByExplicit}
+        <section class="gate-card">
+            <h2>🌶️ {m["explicit.gate_title"]()}</h2>
+            <p>{m["explicit.gate_desc"]()}</p>
+            <button type="button" class="btn-danger" onclick={() => (explicitModalOpen = true)}>
+                {m["explicit.enable_btn"]()}
+            </button>
+        </section>
+    {:else}
+        <article class="detail-card" style:--accent={accent}>
+            <header class="detail-head">
+                <div class="badges">
+                    <h1>Egg #{egg.id}</h1>
+                    {#each badges as badge (badge.key)}
+                        <span class="badge">{badge.emoji} {badgeLabel(badge.key)}</span>
+                    {/each}
+                </div>
+                <span class="lang-pill">{ratingLabel(egg.rating)} · {egg.lang.toUpperCase()}</span>
+            </header>
+
+            {#if egg.text}
+                <div class="egg-body">
+                    <EggMarkdown text={egg.text} />
+                </div>
+            {/if}
+
+            <EggMedia {egg} />
+
+            <div class="actions-bar">
+                <div class="vote-box">
+                    {#if data.viewerDiscordId}
+                        <button
+                            type="button"
+                            class="vote-btn up"
+                            class:active={myVote === 1}
+                            disabled={voting}
+                            onclick={() => castVote(1)}
+                        >
+                            ▲ {m["eggs.detail.upvote"]()}
+                        </button>
+                        <span class="score">{voteScore}</span>
+                        <button
+                            type="button"
+                            class="vote-btn down"
+                            class:active={myVote === -1}
+                            disabled={voting}
+                            onclick={() => castVote(-1)}
+                        >
+                            ▼ {m["eggs.detail.downvote"]()}
+                        </button>
+                    {:else}
+                        <span class="chip">▲ {voteScore} {m["app.common.votes"]()}</span>
+                    {/if}
+                </div>
+
+                <div class="action-buttons">
+                    {#if !egg.secret && data.viewerDiscordId}
+                        <a
+                            href={resolve(localizedHref(`/battles?egg_a=${egg.id}`) as "/")}
+                            class="btn-primary"
+                        >
+                            ⚔️ {m["eggs.detail.battle_this"]()}
+                        </a>
+                    {/if}
+                    {#if data.viewerDiscordId}
+                        <button
+                            type="button"
+                            class="btn-muted"
+                            onclick={() => (reportOpen = !reportOpen)}
+                        >
+                            🚩 {m["eggs.detail.report"]()}
+                        </button>
+                    {/if}
+                    {#if data.canManage}
+                        <button type="button" class="btn-muted" onclick={openEdit}>
+                            ✏️ {m["eggs.detail.edit"]()}
+                        </button>
+                        <button
+                            type="button"
+                            class="btn-danger"
+                            disabled={deleting}
+                            onclick={deleteEgg}
+                        >
+                            🗑️ {m["eggs.detail.delete"]()}
+                        </button>
+                    {/if}
+                </div>
+            </div>
+
+            {#if reportStatus}
+                <p class="status-note">{reportStatus}</p>
+            {/if}
+
+            {#if manageError}
+                <p class="error-note">{manageError}</p>
+            {/if}
+
+            {#if reportOpen}
+                <form class="inline-form" onsubmit={submitReport}>
+                    <textarea
+                        rows="3"
+                        bind:value={reportReason}
+                        placeholder={m["eggs.detail.report_placeholder"]()}
+                        required
+                        class="field-textarea"></textarea>
+                    <div class="flex justify-end gap-2">
+                        <button
+                            type="button"
+                            class="btn-muted"
+                            onclick={() => (reportOpen = false)}
+                        >
+                            {m["app.common.cancel"]()}
+                        </button>
+                        <button type="submit" class="btn-danger" disabled={reporting}>
+                            {m["eggs.detail.report_submit"]()}
+                        </button>
+                    </div>
+                </form>
+            {/if}
+
+            {#if editOpen && data.canManage}
+                <form class="inline-form" onsubmit={saveEdit}>
+                    <label class="field-label">
+                        <span>{m["eggs.detail.edit_text"]()}</span>
+                        <textarea rows="3" bind:value={editText} class="field-textarea"></textarea>
+                    </label>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <label class="field-label">
+                            <span>{m["eggs.detail.edit_link"]()}</span>
+                            <input type="url" bind:value={editLink} class="field-input" />
+                        </label>
+                        <label class="field-label">
+                            <span>{m["eggs.detail.edit_credit"]()}</span>
+                            <input type="text" bind:value={editCredit} class="field-input" />
+                        </label>
+                        <label class="field-label">
+                            <span>{m["app.common.rating"]()}</span>
+                            <select bind:value={editRating} class="field-input">
+                                <option value="SAFE">{ratingLabel("SAFE")}</option>
+                                <option value="QUESTIONABLE">{ratingLabel("QUESTIONABLE")}</option>
+                                <option value="EXPLICIT">{ratingLabel("EXPLICIT")}</option>
+                            </select>
+                        </label>
+                        <label class="field-label">
+                            <span>{m["app.common.language"]()}</span>
+                            <select bind:value={editLang} class="field-input">
+                                {#if editLang && !data.languages.some((l) => l.code === editLang)}
+                                    <option value={editLang}>{editLang}</option>
+                                {/if}
+                                {#each data.languages as lang (lang.code)}
+                                    <option value={lang.code}>{lang.name} ({lang.code})</option>
+                                {/each}
+                            </select>
+                        </label>
+                    </div>
+                    {#if egg.media_filename || egg.attach_link}
+                        <label class="check-row">
+                            <input type="checkbox" bind:checked={clearAttachment} />
+                            <span>{m["app.common.remove_attachment"]()}</span>
+                        </label>
+                    {/if}
+                    <label class="check-row">
+                        <input type="checkbox" bind:checked={editSecret} />
+                        <span>⭐ {m["eggs.detail.edit_secret"]()}</span>
+                    </label>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" class="btn-muted" onclick={() => (editOpen = false)}>
+                            {m["app.common.cancel"]()}
+                        </button>
+                        <button type="submit" class="btn-primary" disabled={saving}>
+                            {saving ? m["app.common.saving"]() : m["app.common.save"]()}
+                        </button>
+                    </div>
+                </form>
+            {/if}
+
+            <div class="meta-grid">
+                <div class="meta-box">
+                    <h3>{m["app.common.creator"]()}</h3>
+                    {#if egg.creator_id && data.creatorProfile?.linkable}
+                        <a
+                            href={resolve(localizedHref(`/users/${egg.creator_id}`) as "/")}
+                            class="creator-link"
+                        >
+                            {#if data.creatorProfile.avatarUrl}
+                                <img
+                                    src={data.creatorProfile.avatarUrl}
+                                    alt=""
+                                    class="avatar"
+                                    referrerpolicy="no-referrer"
+                                />
+                            {/if}
+                            <span>{data.creatorProfile.displayName}</span>
+                        </a>
+                    {:else}
+                        <p class="muted">
+                            {data.creatorProfile?.displayName ?? m["app.common.anonymous_egg"]()}
+                        </p>
+                    {/if}
+                </div>
+
+                {#if egg.origin_id}
+                    <div class="meta-box">
+                        <h3>{m["app.common.origin"]()}</h3>
+                        <p class="font-semibold text-white">
+                            {data.originGuild?.name ?? `Server #${egg.origin_id.slice(-4)}`}
+                        </p>
+                        {#if egg.origin_description}
+                            <p class="muted mt-1 text-xs">{egg.origin_description}</p>
+                        {/if}
+                        {#if egg.origin_invite && isSafeHttpUrl(egg.origin_invite)}
+                            <a
+                                href={egg.origin_invite}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="mt-2 inline-block text-xs font-bold text-blurple-light hover:underline"
+                            >
+                                {m["eggs.detail.join_server"]()} ↗
+                            </a>
+                        {/if}
+                    </div>
+                {/if}
+
+                <div class="meta-box">
+                    <h3>{m["app.common.stats"]()}</h3>
+                    <p class="text-sm text-gray-200">
+                        🥚 {egg.collections_count}
+                        {m["app.common.collections"]()}
+                    </p>
+                    <p class="text-sm text-gray-200">
+                        ⚔️ {egg.battle_wins_count}W · {egg.battle_losses_count}L ·
+                        {egg.battle_ties_count}T
+                    </p>
+                    <p class="muted mt-1 text-xs">
+                        {m["eggs.detail.created_at"]()}: {mounted
+                            ? new Date(egg.created_at).toLocaleDateString()
+                            : new Date(egg.created_at).toISOString().slice(0, 10)}
+                    </p>
+                </div>
+            </div>
+        </article>
+    {/if}
+</main>
+
+<style lang="postcss">
+    @reference "../../../base.css";
+
+    .shell {
+        @apply mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 pb-16 text-center sm:text-left;
+    }
+
+    .crumbs {
+        @apply text-left;
+    }
+
+    .back-link {
+        @apply text-sm font-semibold text-gray-300 hover:text-white hover:underline;
+    }
+
+    .gate-card {
+        @apply grid justify-items-center gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-center sm:justify-items-start sm:text-left;
+
+        h2 {
+            @apply text-xl font-bold text-white;
+        }
+        p {
+            @apply text-sm text-gray-300;
+        }
+    }
+
+    .detail-card {
+        @apply grid gap-5 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl;
+        border-left: 5px solid var(--accent, #5865f2);
+    }
+
+    .detail-head {
+        @apply flex flex-col items-center gap-3 sm:flex-row sm:flex-wrap sm:justify-between;
+
+        h1 {
+            @apply text-2xl font-extrabold text-white sm:text-3xl;
+        }
+    }
+
+    .badges {
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-start;
+    }
+
+    .badge {
+        @apply rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-gray-100;
+    }
+
+    .lang-pill {
+        @apply rounded-lg bg-black/40 px-2.5 py-1 text-xs font-bold text-gray-300;
+    }
+
+    .egg-body {
+        @apply text-left text-base leading-relaxed break-words text-gray-100;
+    }
+
+    .actions-bar {
+        @apply flex flex-col items-center gap-3 border-t border-white/10 pt-4 sm:flex-row sm:flex-wrap sm:justify-between;
+    }
+
+    .vote-box {
+        @apply flex items-center gap-2;
+    }
+
+    .vote-btn {
+        @apply cursor-pointer rounded-xl bg-black/40 px-3 py-1.5 text-xs font-bold text-gray-200 transition hover:bg-white/15;
+
+        &.up.active {
+            @apply bg-emerald-500/30 text-emerald-200;
+        }
+
+        &.down.active {
+            @apply bg-red-500/30 text-red-200;
+        }
+    }
+
+    .score {
+        @apply min-w-8 text-center text-base font-extrabold text-white;
+    }
+
+    .chip {
+        @apply rounded-xl bg-black/40 px-3 py-1.5 text-xs font-bold text-gray-200;
+    }
+
+    .action-buttons {
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
+    }
+
+    .btn-primary {
+        @apply cursor-pointer rounded-xl bg-blurple px-4 py-2 text-xs font-bold text-white hover:bg-blurple-dark sm:text-sm;
+    }
+
+    .btn-muted {
+        @apply cursor-pointer rounded-xl bg-mist-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-mist-600 sm:text-sm;
+    }
+
+    .btn-danger {
+        @apply cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-500 sm:text-sm;
+    }
+
+    .inline-form {
+        @apply grid gap-3 rounded-xl border border-white/10 bg-black/30 p-4 text-left;
+    }
+
+    .field-label {
+        @apply grid gap-1 text-xs font-semibold text-gray-300;
+    }
+
+    .field-input,
+    .field-textarea {
+        @apply w-full rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-sm text-white focus:border-blurple-light focus:outline-none;
+    }
+
+    .check-row {
+        @apply inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-gray-200;
+    }
+
+    .meta-grid {
+        @apply grid gap-4 border-t border-white/10 pt-4 sm:grid-cols-3;
+    }
+
+    .meta-box {
+        @apply rounded-xl bg-black/25 p-3.5 text-center sm:text-left;
+
+        h3 {
+            @apply mb-1.5 text-xs font-bold tracking-wide text-gray-400 uppercase;
+        }
+    }
+
+    .creator-link {
+        @apply inline-flex items-center justify-center gap-2 text-sm font-bold text-white hover:text-blurple-light hover:underline sm:justify-start;
+    }
+
+    .avatar {
+        @apply size-7 rounded-full object-cover;
+    }
+
+    .muted {
+        @apply text-sm text-gray-300;
+    }
+
+    .status-note {
+        @apply text-sm font-semibold text-emerald-300;
+    }
+
+    .error-note {
+        @apply text-sm font-semibold text-red-300;
+    }
+</style>

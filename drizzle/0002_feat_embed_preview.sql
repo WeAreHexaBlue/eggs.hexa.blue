@@ -1,0 +1,1 @@
+ALTER TABLE "egg" ADD COLUMN IF NOT EXISTS "embed_preview" jsonb;

@@ -207,6 +207,7 @@ export async function getGuild(
 }
 
 let botGuildCache: { ids: Set<string>; at: number } | null = null;
+let botGuildInFlight: Promise<Set<string>> | null = null;
 
 /** IDs of every guild the bot is currently in. Cached briefly to avoid hitting Discord on every request. */
 export async function getBotGuildIds(): Promise<Set<string>> {
@@ -214,34 +215,49 @@ export async function getBotGuildIds(): Promise<Set<string>> {
         return botGuildCache.ids;
     }
 
-    const ids = new Set<string>();
-    let after: string | undefined;
-    let succeeded = false;
-
-    for (let page = 0; page < 10; page++) {
-        const url = new URL(`${DISCORD_API}/users/@me/guilds`);
-        url.searchParams.set("limit", "200");
-        if (after) url.searchParams.set("after", after);
-
-        const res = await fetch(url, { headers: botHeaders() });
-
-        if (!res.ok) break;
-
-        const data = (await res.json()) as unknown;
-        if (!Array.isArray(data)) break;
-
-        succeeded = true;
-
-        for (const guild of data as { id: string }[]) ids.add(guild.id);
-
-        if (data.length < 200) break;
-
-        after = (data[data.length - 1] as { id: string }).id;
+    if (botGuildInFlight) {
+        return botGuildInFlight;
     }
 
-    if (succeeded) botGuildCache = { ids, at: Date.now() };
+    botGuildInFlight = (async () => {
+        const ids = new Set<string>();
+        let after: string | undefined;
+        let complete = false;
 
-    return ids;
+        for (let page = 0; page < 100; page++) {
+            const url = new URL(`${DISCORD_API}/users/@me/guilds`);
+            url.searchParams.set("limit", "200");
+            if (after) url.searchParams.set("after", after);
+
+            const res = await fetch(url, { headers: botHeaders() });
+
+            if (!res.ok) break;
+
+            const data = (await res.json()) as unknown;
+            if (!Array.isArray(data)) break;
+
+            for (const guild of data as { id: string }[]) ids.add(guild.id);
+
+            if (data.length < 200) {
+                complete = true;
+                break;
+            }
+
+            after = (data[data.length - 1] as { id: string }).id;
+        }
+
+        if (complete) {
+            botGuildCache = { ids, at: Date.now() };
+        } else if (botGuildCache) {
+            return botGuildCache.ids;
+        }
+
+        return ids;
+    })().finally(() => {
+        botGuildInFlight = null;
+    });
+
+    return botGuildInFlight;
 }
 
 export async function fetchBotGuild(guildId: string): Promise<DiscordGuild | null> {
@@ -249,7 +265,13 @@ export async function fetchBotGuild(guildId: string): Promise<DiscordGuild | nul
         headers: botHeaders()
     });
 
-    if (!res.ok) return null;
+    if (res.status === 404 || res.status === 403) return null;
+    if (res.status === 429) {
+        error(503, "Discord is rate limiting us. Please try again in a moment.");
+    }
+    if (!res.ok) {
+        error(502, "Discord could not load this server.");
+    }
 
     return (await res.json()) as DiscordGuild;
 }
@@ -259,7 +281,12 @@ export async function fetchGuildChannels(guildId: string): Promise<DiscordChanne
         headers: botHeaders()
     });
 
-    if (!res.ok) return [];
+    if (res.status === 429) {
+        error(503, "Discord is rate limiting us. Please try again in a moment.");
+    }
+    if (!res.ok) {
+        error(502, "Discord could not load the server's channels.");
+    }
 
     const data = (await res.json()) as unknown;
 
@@ -283,7 +310,7 @@ export async function createGuildInvite(channelId: string): Promise<string | nul
     return null;
 }
 
-export function botOAuthUrl(guildId?: string, redirectTo = localizedHref("/dashboard")): string {
+export function botOAuthUrl(guildId?: string, redirectTo = "/dashboard"): string {
     const url = new URL("https://discord.com/oauth2/authorize");
 
     url.searchParams.set("client_id", env.DISCORD_CLIENT_ID ?? "");

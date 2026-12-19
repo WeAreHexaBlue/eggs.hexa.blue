@@ -1,0 +1,116 @@
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+export const EXT_TO_MIME: Record<string, string> = {
+    ".webp": "image/webp",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+    ".mp3": "audio/mpeg",
+    ".ogg": "audio/ogg",
+    ".wav": "audio/wav",
+    ".opus": "audio/opus",
+    ".m4a": "audio/mp4"
+};
+
+export const AUDIO_EXTS = new Set([".mp3", ".ogg", ".wav", ".opus", ".m4a"]);
+
+export function mimeForFilename(filename: string): string {
+    const ext = path.extname(filename).toLowerCase();
+    return EXT_TO_MIME[ext] ?? "application/octet-stream";
+}
+
+export function isAudioFilename(filename: string): boolean {
+    const clean = filename.split("?")[0].split("#")[0].toLowerCase();
+    return AUDIO_EXTS.has(path.extname(clean));
+}
+
+export function isAudioUrl(url: string): boolean {
+    if (!url.startsWith("http://") && !url.startsWith("https://")) return false;
+    return isAudioFilename(url);
+}
+
+export function audioWrapperSourceFilename(filename: string): string | null {
+    if (!filename.toLowerCase().endsWith(".mp4")) return null;
+    const base = filename.slice(0, -".mp4".length);
+    return isAudioFilename(base) ? base : null;
+}
+
+export function eggAudioLinkFilename(eggId: number): string {
+    return `egg-${eggId}-audio.mp4`;
+}
+
+export function parseEggAudioLinkId(filename: string): number | null {
+    const match = /^egg-(\d+)-audio\.mp4$/.exec(filename);
+    if (!match) return null;
+    const id = Number(match[1]);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export function mediaFilenameFromPath(attachPath: string | null | undefined): string | null {
+    if (!attachPath) return null;
+    return path.basename(attachPath);
+}
+
+export function playableMediaFilename(
+    attachPath: string | null | undefined,
+    attachLink: string | null | undefined,
+    eggId: number
+): string | null {
+    if (attachPath) {
+        const base = mediaFilenameFromPath(attachPath);
+        if (!base) return null;
+        return isAudioFilename(base) ? `${base}.mp4` : base;
+    }
+    if (attachLink && isAudioUrl(attachLink)) {
+        return eggAudioLinkFilename(eggId);
+    }
+    return null;
+}
+
+export function resolveSafeMediaFileInDir(filename: string, mediaDir: string): string | null {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,139}$/.test(filename)) return null;
+    if (filename.includes("..")) return null;
+
+    const resolvedDir = path.resolve(mediaDir);
+    const target = path.resolve(resolvedDir, filename);
+
+    if (!target.startsWith(`${resolvedDir}${path.sep}`)) return null;
+    return target;
+}
+
+export function resolveExistingMediaPath(
+    attachPath: string | null | undefined,
+    mediaDir: string | null = process.env.MEDIA_PATH?.trim() || null
+): string | null {
+    if (!attachPath) return null;
+    if (existsSync(attachPath)) return attachPath;
+
+    const filename = mediaFilenameFromPath(attachPath);
+    if (filename && mediaDir) {
+        const resolved = resolveSafeMediaFileInDir(filename, mediaDir);
+        if (resolved && existsSync(resolved)) {
+            return resolved;
+        }
+    }
+
+    return null;
+}
+
+export async function readMediaFile(
+    attachPath: string | null | undefined,
+    mediaDir: string | null = process.env.MEDIA_PATH?.trim() || null
+): Promise<Buffer | null> {
+    const target = resolveExistingMediaPath(attachPath, mediaDir);
+    if (!target) return null;
+
+    try {
+        return await readFile(target);
+    } catch {
+        return null;
+    }
+}

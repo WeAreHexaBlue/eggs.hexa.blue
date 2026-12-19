@@ -1,0 +1,62 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797246380083,
+      "tag": "0000_server_eggs_3_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797321242981,
+      "tag": "0001_feat_media_credit",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797368123192,
+      "tag": "0002_feat_embed_preview",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797495911482,
+      "tag": "0003_feat_egg_votes",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797534635519,
+      "tag": "0004_feat_battle_steal",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797549662217,
+      "tag": "0005_feat_eggboard",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797589110447,
+      "tag": "0006_feat_eggboard_secret",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797592496628,
+      "tag": "0007_feat_web_challenges",
+      "breakpoints": true
+    }
+  ]
+}

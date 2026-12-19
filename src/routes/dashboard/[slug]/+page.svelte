@@ -36,6 +36,8 @@
         invalid_channel_ratings: m["dashboard.slug.errors.invalid_channel_ratings"],
         invalid_logch: m["dashboard.slug.errors.invalid_logch"],
         invalid_battle_time: m["dashboard.slug.errors.invalid_battle_time"],
+        invalid_eggboard_channel: m["dashboard.slug.errors.invalid_eggboard_channel"],
+        invalid_eggboard_threshold: m["dashboard.slug.errors.invalid_eggboard_threshold"],
         invite_failed: m["dashboard.slug.errors.invite_failed"],
         save_failed: m["dashboard.slug.errors.save_failed"],
         unknown: m["dashboard.slug.errors.unknown"]
@@ -44,6 +46,16 @@
     let formState = $state(initForm());
     let submitting = $state(false);
     let overrideOrder = $state(initialOverrideOrder());
+    let lastGuildId = "";
+
+    $effect(() => {
+        const guildId = data.guild.id;
+        if (lastGuildId && guildId !== lastGuildId) {
+            formState = initForm();
+            overrideOrder = overrideOrderFrom(data.settings.channelRatings);
+        }
+        lastGuildId = guildId;
+    });
 
     const textChannels = $derived(
         data.channels.filter((channel) => channel.type === 0 || channel.type === 5)
@@ -81,7 +93,10 @@
             channelRatingsKey(formState.channelRatings) !==
                 channelRatingsKey(data.settings.channelRatings) ||
             formState.logch !== data.settings.logch ||
-            formState.battleTime !== data.settings.battleTime
+            formState.battleTime !== data.settings.battleTime ||
+            formState.eggboardChannelId !== data.settings.eggboardChannelId ||
+            formState.eggboardThreshold !== data.settings.eggboardThreshold ||
+            formState.eggboardSecretEnabled !== data.settings.eggboardSecretEnabled
     );
 
     function initForm() {
@@ -94,7 +109,10 @@
             ratings: structuredClone(data.settings.ratings) as GuildRatings,
             channelRatings: structuredClone(data.settings.channelRatings) as GuildChannelRatings,
             logch: data.settings.logch,
-            battleTime: data.settings.battleTime
+            battleTime: data.settings.battleTime,
+            eggboardChannelId: data.settings.eggboardChannelId,
+            eggboardThreshold: data.settings.eggboardThreshold,
+            eggboardSecretEnabled: data.settings.eggboardSecretEnabled
         };
     }
 
@@ -182,12 +200,14 @@
         }
     }
 
-    function toggleRating(context: RatingContext, rating: Rating) {
+    function toggleRating(context: RatingContext, rating: Rating, input?: HTMLInputElement) {
         const current = formState.ratings[context];
 
         if (current.includes(rating)) {
             if (current.length > 1) {
                 formState.ratings[context] = current.filter((entry) => entry !== rating);
+            } else if (input) {
+                input.checked = true;
             }
 
             return;
@@ -376,7 +396,8 @@
                                         name={`ratings.${context}`}
                                         value={rating}
                                         checked={formState.ratings[context].includes(rating)}
-                                        onchange={() => toggleRating(context, rating)}
+                                        onchange={(event) =>
+                                            toggleRating(context, rating, event.currentTarget)}
                                     />
                                     <span>{RATING_LABELS[rating]()}</span>
                                 </label>
@@ -395,7 +416,7 @@
             </div>
 
             <div class="settings-list">
-                {#if textChannels.length === 0}
+                {#if textChannels.length === 0 && channelRatingOverrides.length === 0}
                     <p class="hint">{m["dashboard.slug.channels.noChannels"]()}</p>
                 {:else if channelRatingOverrides.length === 0}
                     <p class="hint">{m["dashboard.slug.channels.none"]()}</p>
@@ -413,6 +434,11 @@
                                             override.rating
                                         )}
                                 >
+                                    {#if !textChannels.some((channel) => channel.id === override.id)}
+                                        <option value={override.id}>
+                                            {channelLabel(override.id)}
+                                        </option>
+                                    {/if}
                                     {#each textChannels as channel (channel.id)}
                                         <option
                                             value={channel.id}
@@ -434,7 +460,18 @@
                                         )}
                                 >
                                     {#each CHANNEL_RATINGS as rating (rating)}
-                                        <option value={rating}>{channelRatingLabel(rating)}</option>
+                                        {@const selectedChannel = data.channels.find(
+                                            (channel) => channel.id === override.id
+                                        )}
+                                        <option
+                                            value={rating}
+                                            disabled={rating === "explicit" &&
+                                                override.rating !== "explicit" &&
+                                                selectedChannel !== undefined &&
+                                                !selectedChannel.nsfw}
+                                        >
+                                            {channelRatingLabel(rating)}
+                                        </option>
                                     {/each}
                                 </select>
 
@@ -525,6 +562,79 @@
                         />
                         <span>{m["dashboard.slug.battles.minutes"]()}</span>
                     </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="section">
+            <div class="section-label">
+                <h2>{m["dashboard.slug.eggboard.title"]()}</h2>
+                <p class="section-desc">{m["dashboard.slug.eggboard.desc"]()}</p>
+            </div>
+
+            <div class="settings-list">
+                <div class="setting-row">
+                    <div class="setting-info">
+                        <label for="eggboardChannelId">
+                            {m["dashboard.slug.eggboard.channel.title"]()}
+                        </label>
+                        <p>{m["dashboard.slug.eggboard.channel.desc"]()}</p>
+                    </div>
+                    <select
+                        id="eggboardChannelId"
+                        name="eggboardChannelId"
+                        bind:value={formState.eggboardChannelId}
+                    >
+                        <option value="">{m["dashboard.slug.eggboard.none"]()}</option>
+                        {#if formState.eggboardChannelId && !textChannels.some((channel) => channel.id === formState.eggboardChannelId)}
+                            <option value={formState.eggboardChannelId}>
+                                {m["dashboard.slug.channels.unknown"]({
+                                    id: formState.eggboardChannelId
+                                })}
+                            </option>
+                        {/if}
+                        {#each textChannels as channel (channel.id)}
+                            <option value={channel.id}>{channelName(channel)}</option>
+                        {/each}
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div class="setting-info">
+                        <label for="eggboardThreshold">
+                            {m["dashboard.slug.eggboard.threshold.title"]()}
+                        </label>
+                        <p>{m["dashboard.slug.eggboard.threshold.desc"]()}</p>
+                    </div>
+                    <div class="field inline">
+                        <input
+                            id="eggboardThreshold"
+                            name="eggboardThreshold"
+                            type="number"
+                            min="1"
+                            max="1000"
+                            step="1"
+                            required
+                            bind:value={formState.eggboardThreshold}
+                        />
+                        <span>{m["dashboard.slug.eggboard.reactions"]()}</span>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <div class="setting-info">
+                        <label for="eggboardSecretEnabled">
+                            {m["dashboard.slug.eggboard.secret.title"]()}
+                        </label>
+                        <p>{m["dashboard.slug.eggboard.secret.desc"]()}</p>
+                    </div>
+                    <input
+                        class="switch"
+                        type="checkbox"
+                        id="eggboardSecretEnabled"
+                        name="eggboardSecretEnabled"
+                        bind:checked={formState.eggboardSecretEnabled}
+                    />
                 </div>
             </div>
         </section>

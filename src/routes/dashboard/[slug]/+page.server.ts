@@ -1,25 +1,20 @@
 import { fail, redirect } from "@sveltejs/kit";
-import { eq, sql } from "drizzle-orm";
 
 import { RATINGS } from "$lib";
 import { localizedHref } from "$lib/i18n";
-import { db } from "$lib/server/db";
+import { ApiError } from "$lib/server/api/http";
+import { isValidEggboardThreshold, normalizeEggboardThreshold } from "$lib/server/eggboard";
 import { getBotLanguages } from "$lib/server/languages";
-import { guild } from "$lib/server/db/bot-schema";
 import {
     CHANNEL_RATING_KEYS,
-    DEFAULT_BATTLE_MINUTES,
-    DEFAULT_RATINGS,
-    EMPTY_CHANNEL_RATINGS,
     isChannelRatingKey,
     isRating,
-    minutesToMicroseconds,
     microsecondsToMinutes,
     normalizeChannelRatings,
     normalizeRatings,
-    parseChannelRatingsJson,
-    serializeChannelRatings
+    parseChannelRatingsJson
 } from "$lib/server/guild-settings";
+import { getOrCreateGuildRow, updateGuildRow } from "$lib/server/services/guilds";
 import {
     botOAuthUrl,
     createGuildInvite,
@@ -30,51 +25,6 @@ import {
     manageCheck,
     protect
 } from "$lib/server/utils";
-
-const SETTINGS_SELECTION = {
-    lang: guild.lang,
-    allowExtLang: guild.allowExtLang,
-    description: guild.description,
-    invite: guild.invite,
-    logch: guild.logch,
-    ratings: guild.ratings,
-    viewJoinButton: guild.viewJoinButton,
-    battleTime: guild.battleTime,
-    channelRatingsRaw: sql<string>`${guild.channelRatings}::text`
-};
-
-async function findGuildRow(id: bigint) {
-    const [row] = await db.select(SETTINGS_SELECTION).from(guild).where(eq(guild.id, id)).limit(1);
-
-    return row;
-}
-
-async function getOrCreateGuildRow(id: bigint) {
-    const existing = await findGuildRow(id);
-    if (existing) return existing;
-
-    await db
-        .insert(guild)
-        .values({
-            id,
-            lang: "en",
-            allowExtLang: true,
-            description: null,
-            invite: null,
-            logch: null,
-            ratings: DEFAULT_RATINGS,
-            viewJoinButton: true,
-            battleTime: minutesToMicroseconds(DEFAULT_BATTLE_MINUTES),
-            channelRatings: EMPTY_CHANNEL_RATINGS
-        })
-        .onConflictDoNothing();
-
-    const created = await findGuildRow(id);
-
-    if (!created) throw new Error("Could not create guild settings row.");
-
-    return created;
-}
 
 function textChannels(channels: DiscordChannel[]): DiscordChannel[] {
     return channels.filter((channel) => channel.type === 0 || channel.type === 5);
@@ -153,7 +103,8 @@ export async function load({ locals, request, params }) {
             name: channel.name,
             type: channel.type,
             position: channel.position,
-            parentId: channel.parent_id
+            parentId: channel.parent_id,
+            nsfw: Boolean(channel.nsfw)
         }))
         .sort((a, b) => a.position - b.position);
 
@@ -174,7 +125,10 @@ export async function load({ locals, request, params }) {
             logch: row.logch?.toString() ?? "",
             ratings: normalizeRatings(row.ratings),
             channelRatings: parseChannelRatingsJson(row.channelRatingsRaw),
-            battleTime: microsecondsToMinutes(Number(row.battleTime))
+            battleTime: microsecondsToMinutes(Number(row.battleTime)),
+            eggboardChannelId: row.eggboardChannelId?.toString() ?? "",
+            eggboardThreshold: normalizeEggboardThreshold(row.eggboardThreshold),
+            eggboardSecretEnabled: row.eggboardSecretEnabled
         },
         languages,
         channels
@@ -217,7 +171,23 @@ export const actions = {
 
         if (!channelRatings) return fail(400, { error: "invalid_channel_ratings" });
 
-        const channels = await fetchGuildChannels(params.slug);
+        let channels: DiscordChannel[];
+        try {
+            channels = await fetchGuildChannels(params.slug);
+        } catch {
+            return fail(502, { error: "save_failed" });
+        }
+
+        const textChs = textChannels(channels);
+        const validTextChannelIds = new Set(textChs.map((c) => c.id));
+        const nsfwChannelIds = new Set(textChs.filter((c) => Boolean(c.nsfw)).map((c) => c.id));
+        const current = await getOrCreateGuildRow(BigInt(params.slug));
+        const currentChannelRatings = parseChannelRatingsJson(current.channelRatingsRaw);
+        const existingOverrideIds = new Set(
+            CHANNEL_RATING_KEYS.flatMap((key) => currentChannelRatings[key])
+        );
+        const existingExplicitIds = new Set(currentChannelRatings.explicit);
+
         const logchValue = String(data.get("logch") ?? "");
 
         if (logchValue && !/^\d+$/.test(logchValue)) {
@@ -226,10 +196,25 @@ export const actions = {
 
         if (
             logchValue &&
-            channels.length > 0 &&
-            !textChannels(channels).some((channel) => channel.id === logchValue)
+            !validTextChannelIds.has(logchValue) &&
+            logchValue !== current.logch?.toString()
         ) {
             return fail(400, { error: "invalid_logch" });
+        }
+
+        for (const key of CHANNEL_RATING_KEYS) {
+            for (const chId of channelRatings[key]) {
+                if (!validTextChannelIds.has(chId) && !existingOverrideIds.has(chId)) {
+                    return fail(400, { error: "invalid_channel_ratings" });
+                }
+                if (
+                    key === "explicit" &&
+                    !nsfwChannelIds.has(chId) &&
+                    !existingExplicitIds.has(chId)
+                ) {
+                    return fail(400, { error: "invalid_channel_ratings" });
+                }
+            }
         }
 
         const battleMinutes = Number(data.get("battleTime"));
@@ -242,7 +227,25 @@ export const actions = {
             return fail(400, { error: "invalid_battle_time" });
         }
 
-        const current = await getOrCreateGuildRow(BigInt(params.slug));
+        const eggboardChannelValue = String(data.get("eggboardChannelId") ?? "");
+
+        if (eggboardChannelValue && !/^\d+$/.test(eggboardChannelValue)) {
+            return fail(400, { error: "invalid_eggboard_channel" });
+        }
+
+        if (
+            eggboardChannelValue &&
+            !validTextChannelIds.has(eggboardChannelValue) &&
+            eggboardChannelValue !== current.eggboardChannelId?.toString()
+        ) {
+            return fail(400, { error: "invalid_eggboard_channel" });
+        }
+
+        const eggboardThreshold = Number(data.get("eggboardThreshold"));
+        if (!isValidEggboardThreshold(eggboardThreshold)) {
+            return fail(400, { error: "invalid_eggboard_threshold" });
+        }
+
         const isPublic = data.get("public") === "on";
         let invite = current.invite;
 
@@ -259,24 +262,24 @@ export const actions = {
         }
 
         try {
-            await db
-                .update(guild)
-                .set({
-                    lang,
-                    allowExtLang: data.get("allowExtLang") === "on",
-                    viewJoinButton: data.get("viewJoinButton") === "on",
-                    description:
-                        String(data.get("description") ?? "")
-                            .trim()
-                            .slice(0, 300) || null,
-                    invite,
-                    logch: logchValue ? BigInt(logchValue) : null,
-                    ratings: { normal: normalRatings, nsfw: nsfwRatings },
-                    battleTime: minutesToMicroseconds(battleMinutes),
-                    channelRatings: sql`${serializeChannelRatings(channelRatings)}::jsonb`
-                })
-                .where(eq(guild.id, BigInt(params.slug)));
+            await updateGuildRow(BigInt(params.slug), {
+                lang,
+                allow_ext_lang: data.get("allowExtLang") === "on",
+                view_join_button: data.get("viewJoinButton") === "on",
+                description: String(data.get("description") ?? ""),
+                invite,
+                logch: logchValue ? BigInt(logchValue) : null,
+                ratings: { normal: normalRatings, nsfw: nsfwRatings },
+                battle_time_minutes: battleMinutes,
+                channel_ratings: channelRatings,
+                eggboard_channel_id: eggboardChannelValue ? BigInt(eggboardChannelValue) : null,
+                eggboard_threshold: eggboardThreshold,
+                eggboard_secret_enabled: data.get("eggboardSecretEnabled") === "on"
+            });
         } catch (error) {
+            if (error instanceof ApiError) {
+                return fail(error.status, { error: error.code });
+            }
             console.error(error);
             return fail(500, { error: "save_failed" });
         }

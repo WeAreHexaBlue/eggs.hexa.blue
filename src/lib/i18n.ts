@@ -1,5 +1,13 @@
 import type { PathnameWithSearchOrHash } from "$app/types";
+import { m } from "$lib/paraglide/messages";
 import { localizeHref } from "$lib/paraglide/runtime";
+import type { Rating } from "$lib/server/db/bot-schema";
+
+export function ratingLabel(rating: Rating | string): string {
+    if (rating === "EXPLICIT") return m["dashboard.slug.ratings.explicit"]();
+    if (rating === "QUESTIONABLE") return m["dashboard.slug.ratings.questionable"]();
+    return m["dashboard.slug.ratings.safe"]();
+}
 
 const displayNames = new Map<string, Intl.DisplayNames>();
 

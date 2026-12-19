@@ -1,0 +1,35 @@
+import { requireAuth, resolveActor, resolveActingUserId } from "$lib/server/api/auth";
+import { ApiError, handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
+import { createReport } from "$lib/server/services/reports";
+import { createCooldownTracker } from "$lib/server/web-ratelimit";
+
+const webReportLimiter = createCooldownTracker(15_000);
+
+export async function POST(event) {
+    return handleApi(async () => {
+        const actor = await resolveActor(event);
+        requireAuth(actor);
+
+        if (actor.kind === "user") {
+            const rl = webReportLimiter.checkAndConsume(actor.discordUserId.toString());
+            if (!rl.allowed) {
+                throw new ApiError(
+                    429,
+                    "cooldown",
+                    "Please wait before submitting another report.",
+                    {
+                        retry_after_ms: rl.retryAfterMs
+                    }
+                );
+            }
+        }
+
+        const body = await parseJsonBody<Record<string, unknown>>(event.request);
+        const eggId = parsePositiveInt(body.egg_id, "egg_id");
+        const reporterId = resolveActingUserId(actor, body.reporter_id, "reporter_id");
+        const reason = typeof body.reason === "string" ? body.reason : null;
+
+        const report = await createReport({ eggId, reporterId, reason });
+        return jsonOk({ report }, 201);
+    });
+}

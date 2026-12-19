@@ -38,7 +38,13 @@
         schemas = []
     }: Props = $props();
 
-    const absoluteUrl = (value: string) => new URL(value, page.url.origin).href;
+    const absoluteUrl = (value: string) => {
+        try {
+            return new URL(value, page.url.origin).href;
+        } catch {
+            return page.url.origin;
+        }
+    };
 
     function normalizePath(path: string) {
         return path.length > 1 ? path.replace(/\/+$/, "") : path;

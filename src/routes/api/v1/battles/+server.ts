@@ -1,0 +1,149 @@
+import { requireAuth, resolveActor } from "$lib/server/api/auth";
+import {
+    ApiError,
+    handleApi,
+    jsonOk,
+    parseJsonBody,
+    parseOptionalSnowflake,
+    parsePositiveInt
+} from "$lib/server/api/http";
+import type { BattleStatus } from "$lib/server/db/bot-schema";
+import { isGlobalMod } from "$lib/server/discord";
+import { createBattle, listBattles, redactBattleForViewer } from "$lib/server/services/battles";
+import { getUserCollectedIds } from "$lib/server/services/users";
+import { normalizeBattleDuration } from "$lib/server/web-challenges";
+import { isCrawlerUserAgent } from "$lib/web-app";
+import { createCooldownTracker } from "$lib/server/web-ratelimit";
+
+const webBattleLimiter = createCooldownTracker(5_000);
+
+export async function GET(event) {
+    return handleApi(async () => {
+        const actor = await resolveActor(event);
+        const isBot = actor.kind === "bot";
+        const isMod = actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
+        const params = event.url.searchParams;
+
+        const statusRaw = params.get("status");
+        let status: BattleStatus | undefined;
+        if (statusRaw === "OPEN" || statusRaw === "FINISHED") {
+            status = statusRaw;
+        } else if (statusRaw) {
+            throw new ApiError(400, "invalid_status", "status must be OPEN or FINISHED.");
+        }
+
+        const guildId = parseOptionalSnowflake(params.get("guild_id"), "guild_id");
+        const userId = parseOptionalSnowflake(params.get("user_id"), "user_id");
+        const limitRaw = params.get("limit");
+        const offsetRaw = params.get("offset");
+        const limit = limitRaw ? Math.min(Math.max(Number(limitRaw) || 30, 1), 100) : 30;
+        const offset = offsetRaw ? Math.max(Number(offsetRaw) || 0, 0) : 0;
+
+        const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
+        const showExplicit =
+            isBot ||
+            (params.get("is_nsfw") === "true" &&
+                !isCrawlerUserAgent(event.request.headers.get("user-agent")));
+        const battles = await listBattles({
+            status,
+            guildId,
+            userId,
+            viewerUserId,
+            excludeExplicit: !isBot && params.get("is_nsfw") !== null && !showExplicit,
+            limit,
+            offset
+        });
+        const collectedEggIds =
+            !isBot && !isMod && viewerUserId
+                ? new Set(await getUserCollectedIds(viewerUserId))
+                : undefined;
+
+        return jsonOk({
+            battles: battles.map((item) =>
+                redactBattleForViewer(item, {
+                    isBot,
+                    viewerUserId,
+                    isGlobalMod: isMod,
+                    collectedEggIds,
+                    showExplicit: isBot
+                        ? true
+                        : params.get("is_nsfw") === null
+                          ? undefined
+                          : showExplicit
+                })
+            )
+        });
+    });
+}
+
+export async function POST(event) {
+    return handleApi(async () => {
+        const actor = await resolveActor(event);
+        requireAuth(actor);
+
+        const body = await parseJsonBody<Record<string, unknown>>(event.request);
+        const eggAId =
+            body.egg_a_id !== undefined && body.egg_a_id !== null
+                ? parsePositiveInt(body.egg_a_id, "egg_a_id")
+                : null;
+        const eggBId =
+            body.egg_b_id !== undefined && body.egg_b_id !== null
+                ? parsePositiveInt(body.egg_b_id, "egg_b_id")
+                : null;
+        const durationMinutes =
+            typeof body.duration_minutes === "number" ? body.duration_minutes : undefined;
+
+        if (actor.kind === "user") {
+            const rl = webBattleLimiter.checkAndConsume(actor.discordUserId.toString());
+            if (!rl.allowed) {
+                throw new ApiError(429, "cooldown", "Please wait before starting another battle.", {
+                    retry_after_ms: rl.retryAfterMs
+                });
+            }
+
+            const isNsfw =
+                Boolean(body.is_nsfw) &&
+                !isCrawlerUserAgent(event.request.headers.get("user-agent"));
+            const battle = await createBattle({
+                guildId: null,
+                isNsfw,
+                eggAId,
+                eggBId,
+                userAId: null,
+                userBId: null,
+                isChallenge: false,
+                durationMinutes: normalizeBattleDuration(durationMinutes ?? body.duration_minutes)
+            });
+            const isMod = await isGlobalMod(actor.discordUserId);
+            return jsonOk(
+                {
+                    battle: redactBattleForViewer(battle, {
+                        isBot: false,
+                        viewerUserId: actor.discordUserId,
+                        isGlobalMod: isMod
+                    })
+                },
+                201
+            );
+        }
+
+        const guildId = parseOptionalSnowflake(body.guild_id, "guild_id");
+        const userAId = parseOptionalSnowflake(body.user_a_id, "user_a_id");
+        const userBId = parseOptionalSnowflake(body.user_b_id, "user_b_id");
+        const isNsfw = Boolean(body.is_nsfw);
+        const isChallenge = Boolean(body.is_challenge);
+
+        const battle = await createBattle({
+            guildId,
+            isNsfw,
+            eggAId,
+            eggBId,
+            userAId,
+            userBId,
+            isChallenge,
+            durationMinutes
+        });
+
+        return jsonOk({ battle }, 201);
+    });
+}

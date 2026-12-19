@@ -8,10 +8,16 @@
     "seggs_short": "Eggs",
     "hexablue": "HexaBlue",
     "nav": {
+        "explore": "Esplora",
+        "battles": "Battaglie",
+        "leaderboards": "Classifiche",
         "dash": "Pannello di Controllo",
         "support": "Supporto",
         "source": "Sorgente",
         "actions": {
+            "profile": "Il mio Profilo",
+            "collection": "La mia Collezione",
+            "my_eggs": "Le mie Uova",
             "signin": "Accedi con Discord",
             "signin_short": "Accedi",
             "signout": "Logout",
@@ -56,13 +62,15 @@
         "embed": {
             "description": "Un simpatico bot Discord per **condividere contenuti** che fa **crescere la tua community**. Crea, condividi, colleziona e sfida gli amici con le **Uova**!",
             "add": "Aggiungi a Discord",
+            "explore": "Esplora le Uova",
             "dashboard": "Pannello",
             "support": "Supporto",
             "source": "Sorgente"
         },
         "cta": {
             "title": "Che stai aspettando?",
-            "button": "Aggiungi <b>Server Eggs</b>!"
+            "button": "Aggiungi <b>Server Eggs</b>!",
+            "explore": "Esplora le Uova"
         }
     },
     "dashboard": {
@@ -145,6 +153,24 @@
                 },
                 "minutes": "Minuti"
             },
+            "eggboard": {
+                "title": "Eggboard",
+                "desc": "Trasforma automaticamente in Uova e mostra in un canale dedicato i messaggi che ricevono abbastanza reazioni 🥚.",
+                "channel": {
+                    "title": "Canale Eggboard",
+                    "desc": "Scegli un canale di testo per mostrare i messaggi premiati, oppure disattiva l'Eggboard."
+                },
+                "none": "Disattivato",
+                "threshold": {
+                    "title": "Soglia di Reazioni",
+                    "desc": "Numero di reazioni 🥚 necessarie (esclusi i bot e l'autore)."
+                },
+                "reactions": "Reazioni 🥚",
+                "secret": {
+                    "title": "Segreto a 2× la Soglia",
+                    "desc": "Rendi automaticamente Segreto un Uovo dell'Eggboard quando raggiunge il doppio della soglia di reazioni."
+                }
+            },
             "save": "Salva modifiche",
             "reset": "Reimposta",
             "saving": "Salvataggio…",
@@ -160,6 +186,8 @@
                 "invalid_channel_ratings": "Uno o più override dei canali non sono validi.",
                 "invalid_logch": "Scegli un canale di testo valido per il registro.",
                 "invalid_battle_time": "La durata della battaglia deve essere un numero intero di minuti.",
+                "invalid_eggboard_channel": "Scegli un canale di testo valido per l'Eggboard.",
+                "invalid_eggboard_threshold": "La soglia di reazioni dell'Eggboard deve essere un numero intero tra 1 e 1000.",
                 "invite_failed": "Impossibile creare un invito. Assicurati che Server Eggs possa creare inviti in questo server.",
                 "save_failed": "Qualcosa è andato storto durante il salvataggio. Riprova.",
                 "unknown": "Qualcosa è andato storto. Riprova."
@@ -167,6 +195,266 @@
         }
     },
     "footer": {
+        "links_label": "Navigazione a piè di pagina",
         "desc": "<b>Server Eggs</b>, come tutto il software HexaBlue, è libero sotto la <i>GNU General Public License 3.0</i>"
+    },
+    "explicit": {
+        "badge": "18+ Esplicito",
+        "modal_title": "Abilitare i Contenuti Espliciti 18+?",
+        "modal_desc": "Le Uova classificate come Esplicite possono contenere contenuti per adulti destinati esclusivamente a utenti maggiorenni. I media espliciti restano sfocati finché non vengono cliccati e questa preferenza viene salvata in un cookie locale.",
+        "modal_confirm": "Ho 18+ anni — Mostra Espliciti",
+        "modal_cancel": "Mantieni Nascosti",
+        "enable_btn": "Mostra Contenuti 18+ (Off)",
+        "disable_btn": "Contenuti 18+ Abilitati",
+        "gate_title": "Contenuto Esplicito 18+ Nascosto",
+        "gate_desc": "Questo contenuto è classificato Esplicito. Abilita la modalità 18+ nel browser per vederlo.",
+        "reveal_media": "Clicca per mostrare",
+        "questionable_warning": "⚠️ Contenuto Dubbio",
+        "explicit_warning": "🌶️ Contenuto Esplicito (18+)"
+    },
+    "app": {
+        "common": {
+            "sign_in_prompt": "Accedi con Discord per collezionare Uova, votare, partecipare alle battaglie e gestire il profilo.",
+            "sign_in_cta": "Accedi con Discord",
+            "cancel": "Annulla",
+            "save": "Salva modifiche",
+            "saving": "Salvataggio…",
+            "saved": "Salvato!",
+            "loading": "Caricamento…",
+            "copy_link": "Copia link",
+            "copied": "Copiato!",
+            "open_external": "Apri link",
+            "credit": "Crediti media",
+            "previous": "Precedente",
+            "next": "Successiva",
+            "page_of": "Pagina {page} di {total}",
+            "votes": "Punteggio voti",
+            "collections": "Collezioni",
+            "battles_record": "Vittorie in battaglia",
+            "stats": "Statistiche",
+            "creator": "Creatore",
+            "origin": "Server d'origine",
+            "language": "Lingua",
+            "rating": "Classificazione",
+            "unknown_user": "Utente Sconosciuto",
+            "private_user": "Utente Privato",
+            "anonymous_egg": "Uovo di Sistema",
+            "media_egg": "Uovo multimediale",
+            "web": "Web",
+            "my_profile": "Il mio Profilo",
+            "auto_default": "Automatico / Predefinito",
+            "open_menu": "Apri menu",
+            "close_menu": "Chiudi menu",
+            "spoiler": "Spoiler",
+            "reveal_spoiler": "Mostra spoiler",
+            "secret_hidden": "Uovo Segreto (nascosto al termine della battaglia)",
+            "deleted_egg": "Uovo eliminato",
+            "pending_scan": "In attesa di verifica di sicurezza",
+            "remove_attachment": "Rimuovi allegato attuale"
+        }
+    },
+    "eggs": {
+        "title": "Esplora le Uova",
+        "subtitle": "Sfoglia le Uova della community, cerca per testo o ID, ottieni un Uovo casuale e gestisci la tua collezione.",
+        "tabs": {
+            "explore": "Esplora",
+            "collected": "La mia Collezione",
+            "created": "Le mie Uova"
+        },
+        "random": {
+            "title": "Ottieni Uovo Casuale",
+            "desc": "Estrai un Uovo casuale direttamente dal web! Gli utenti connessi lo collezionano automaticamente (con il 2% di possibilità di trovare un Uovo Segreto).",
+            "roll_btn": "Estrai Uovo Casuale",
+            "roll_cooldown": "Attendi {seconds}s…",
+            "new_collected": "✨ Aggiunto alla tua collezione!",
+            "already_collected": "Già nella tua collezione",
+            "secret_found": "⭐ UOVO SEGRETO TROVATO!",
+            "preview_only": "Modalità anteprima — accedi per collezionare le Uova estratte."
+        },
+        "search": {
+            "placeholder": "Cerca testo o #ID…",
+            "submit": "Cerca",
+            "jump": "Vai direttamente all'Uovo #{id}",
+            "clear": "Pulisci"
+        },
+        "filters": {
+            "rating_all": "Tutte le classificazioni",
+            "lang_all": "Tutte le lingue",
+            "eggboard_only": "Solo Eggboard",
+            "secret_only": "Solo Segrete",
+            "sort_newest": "Più recenti",
+            "sort_oldest": "Meno recenti",
+            "sort_top_voted": "Più votate",
+            "sort_most_collected": "Più collezionate"
+        },
+        "empty": "Nessun Uovo corrisponde ai filtri.",
+        "need_signin_tab": "Accedi con Discord per vedere le tue Uova collezionate e create.",
+        "detail": {
+            "title": "Uovo #{id} - Server Eggs",
+            "upvote": "Vota positivo",
+            "downvote": "Vota negativo",
+            "battle_this": "Sfida con questo Uovo",
+            "report": "Segnala Uovo",
+            "report_placeholder": "Spiega perché questo Uovo viola le regole…",
+            "report_submit": "Invia segnalazione",
+            "report_sent": "Segnalazione inviata ai moderatori.",
+            "edit": "Modifica Uovo",
+            "delete": "Elimina Uovo",
+            "delete_confirm": "Eliminare l'Uovo #{id}? L'azione è irreversibile.",
+            "edit_text": "Testo dell'Uovo",
+            "edit_link": "URL media",
+            "edit_credit": "Crediti media",
+            "edit_secret": "Uovo Segreto",
+            "join_server": "Unisciti al Server d'Origine",
+            "created_at": "Creato il",
+            "edited_at": "Ultima modifica"
+        },
+        "badges": {
+            "eggboard": "Eggboard",
+            "secret": "Segreto",
+            "questionable": "Dubbio",
+            "explicit": "Esplicito",
+            "pending": "In scansione"
+        }
+    },
+    "battles": {
+        "title": "Battaglie di Uova",
+        "subtitle": "Vota negli scontri in corso, avvia battaglie pubbliche o invia un link di Sfida 1v1.",
+        "tabs": {
+            "open": "Battaglie Aperte",
+            "finished": "Concluse",
+            "all": "Tutte",
+            "challenges": "Le mie Sfide"
+        },
+        "status": {
+            "open": "APERTA",
+            "finished": "CONCLUSA"
+        },
+        "type": {
+            "challenge": "Sfida",
+            "public": "Pubblica"
+        },
+        "countdown": {
+            "ends_in": "Termina tra",
+            "ended": "Conclusa"
+        },
+        "start_public": {
+            "title": "Avvia Battaglia Pubblica",
+            "desc": "Lascia Uovo A o Uovo B vuoti per scegliere Uova casuali abbinate per MMR.",
+            "egg_a": "ID Uovo A (opzionale)",
+            "egg_b": "ID Uovo B (opzionale)",
+            "egg_placeholder": "Casuale",
+            "duration": "Durata (minuti, 1–1440)",
+            "allow_explicit": "Includi Uova Esplicite",
+            "submit": "Avvia Battaglia"
+        },
+        "create_challenge": {
+            "title": "Crea Link di Sfida",
+            "desc": "Scegli una delle tue Uova (o casuale) e invia il link a un amico. Chi vince ruba l'Uovo dell'avversario!",
+            "pick_egg": "Il tuo Uovo",
+            "random_egg": "Uovo casuale dal mio pool (MMR)",
+            "submit": "Crea Link d'Invito",
+            "ready": "Link di sfida creato!",
+            "open_invite": "Apri Invito"
+        },
+        "challenges": {
+            "outgoing": "Sfide Inviate",
+            "incoming": "Sfide Accettate",
+            "empty": "Non hai ancora creato o accettato sfide web.",
+            "cancel_btn": "Annulla Invito",
+            "view_battle": "Vai alla Battaglia"
+        },
+        "empty": "Nessuna battaglia da mostrare al momento.",
+        "detail": {
+            "title": "Battaglia #{id} - Server Eggs",
+            "vote_a": "Vota Uovo A",
+            "vote_b": "Vota Uovo B",
+            "voted": "Il tuo voto",
+            "winner_egg": "Vincitore: Uovo #{id}",
+            "winner_tie": "La battaglia è finita in pareggio!",
+            "winner_user": "Sfidante Vincitore",
+            "steal_btn": "Ruba l'Uovo dell'Avversario",
+            "steal_done": "Preso! L'Uovo dell'avversario è stato aggiunto alla tua collezione.",
+            "stolen_badge": "Uovo Rubato",
+            "fighter_a": "Contendente A",
+            "fighter_b": "Contendente B"
+        },
+        "challenge": {
+            "title": "Sfida in Battaglia - Server Eggs",
+            "invited_by": "Invitato da",
+            "expires_in": "L'invito scade tra",
+            "status_accepted": "Questa sfida è stata accettata!",
+            "status_cancelled": "Questo invito è stato annullato.",
+            "status_expired": "Questo invito è scaduto.",
+            "own_notice": "Hai creato tu questa sfida. Condividi il link qui sopra!",
+            "choose_egg": "Scegli il tuo Uovo (o abbina per MMR)",
+            "accept_btn": "Accetta Sfida e Avvia Battaglia",
+            "signin_accept": "Accedi con Discord per Accettare"
+        }
+    },
+    "leaderboards": {
+        "title": "Classifiche",
+        "subtitle": "I migliori collezionisti, creatori, Uova più votate, campioni e combattenti di Server Eggs.",
+        "categories": {
+            "collections": "Top Collezionisti",
+            "creations": "Top Creatori",
+            "votes": "Uova Più Votate",
+            "battles": "Uova Più Vincenti",
+            "battlers": "Top Combattenti"
+        },
+        "your_rank": "La tua Posizione",
+        "rank": "Pos.",
+        "player": "Utente",
+        "egg": "Uovo",
+        "score": "Punteggio",
+        "secret_egg": "Uovo Segreto",
+        "empty": "Nessun risultato disponibile."
+    },
+    "profile": {
+        "title": "Il mio Profilo - Server Eggs",
+        "subtitle": "Le tue statistiche personali di Server Eggs, link rapidi e preferenze.",
+        "view_public": "Profilo Pubblico",
+        "view_collection": "Apri Collezione",
+        "view_created": "Apri Uova Create",
+        "settings": {
+            "title": "Preferenze Account",
+            "public": "Profilo Pubblico e Crediti Creatore",
+            "public_desc": "Consenti di mostrare il tuo nome Discord e link profilo su Uova e classifiche.",
+            "allow_explicit_dms": "Consenti DM Giornalieri Espliciti",
+            "allow_explicit_dms_desc": "Consenti ai DM giornalieri per i sostenitori di includere Uova ESPLICITE.",
+            "lang": "Lingua del Bot",
+            "explicit_web": "Mostra Contenuti Espliciti 18+ sul Web",
+            "explicit_web_desc": "Preferenza del browser per visualizzare Uova e battaglie ESPLICITE su questo sito."
+        }
+    },
+    "stats": {
+        "collection": "Collezione",
+        "creations": "Creazioni",
+        "battles": "Battaglie e Voti",
+        "collected_progress": "Collezionate",
+        "collected_secret": "Segrete collezionate",
+        "collected_rank": "Pos. collezionista",
+        "created_count": "Uova create",
+        "created_secret": "Segrete create",
+        "times_collected": "Collezioni totali ottenute",
+        "total_vote_score": "Punteggio voti totale",
+        "egg_wins": "Vittorie delle tue Uova",
+        "created_rank": "Pos. creatore",
+        "top_collected": "Più collezionata",
+        "top_voted": "Più votata",
+        "top_winner": "Più vittorie",
+        "record": "Bilancio sfide",
+        "battle_votes_cast": "Voti nelle battaglie",
+        "egg_votes_cast": "Voti alle Uova",
+        "battler_rank": "Pos. combattente",
+        "unranked": "Non classificato"
+    },
+    "users": {
+        "title": "{name} - Server Eggs",
+        "subtitle": "Profilo community e creazioni pubbliche",
+        "private_notice": "Questo utente mantiene privato il proprio profilo.",
+        "created_eggs": "Uova Pubbliche Create",
+        "no_public_eggs": "Nessun Uovo pubblico creato finora.",
+        "discord_profile": "Profilo Discord"
     }
 }
