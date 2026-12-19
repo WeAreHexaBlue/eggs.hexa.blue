@@ -7,11 +7,19 @@ import {
     parseOptionalSnowflake,
     parseSnowflake
 } from "$lib/server/api/http";
-import { getBattleById, updateBattleMessage } from "$lib/server/services/battles";
+import { isGlobalMod } from "$lib/server/discord";
+import {
+    getBattleById,
+    redactBattleForViewer,
+    updateBattleMessage
+} from "$lib/server/services/battles";
+import { getUserCollectedIds } from "$lib/server/services/users";
 
 export async function GET(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
+        const isBot = actor.kind === "bot";
+        const isMod = actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
         const battleId = parseSnowflake(event.params.id, "battle_id");
         const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
 
@@ -20,7 +28,19 @@ export async function GET(event) {
             throw new ApiError(404, "not_found", "Battle not found.");
         }
 
-        return jsonOk({ battle });
+        const collectedEggIds =
+            !isBot && !isMod && viewerUserId
+                ? new Set(await getUserCollectedIds(viewerUserId))
+                : undefined;
+
+        return jsonOk({
+            battle: redactBattleForViewer(battle, {
+                isBot,
+                viewerUserId,
+                isGlobalMod: isMod,
+                collectedEggIds
+            })
+        });
     });
 }
 

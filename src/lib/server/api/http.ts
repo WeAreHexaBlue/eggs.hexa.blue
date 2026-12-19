@@ -52,14 +52,48 @@ export async function handleApi(fn: () => Promise<Response>): Promise<Response> 
     }
 }
 
+export const MAX_PG_BIGINT = 9_223_372_036_854_775_807n;
+
 export function parseSnowflake(value: unknown, field = "id"): bigint {
     const str = typeof value === "bigint" ? value.toString() : String(value ?? "").trim();
 
-    if (!/^\d{1,20}$/.test(str)) {
+    if (!/^\d{1,19}$/.test(str)) {
         throw new ApiError(400, "invalid_id", `Invalid snowflake for ${field}.`);
     }
 
-    return BigInt(str);
+    const parsed = BigInt(str);
+    if (parsed <= 0n || parsed > MAX_PG_BIGINT) {
+        throw new ApiError(400, "invalid_id", `Invalid snowflake for ${field}.`);
+    }
+
+    return parsed;
+}
+
+export function isSafeHttpUrl(raw: string | null | undefined): boolean {
+    if (!raw) return false;
+    try {
+        const parsed = new URL(raw);
+        return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+        return false;
+    }
+}
+
+export function isValidDiscordInviteUrl(raw: string): boolean {
+    try {
+        const parsed = new URL(raw.trim());
+        if (parsed.protocol !== "https:") return false;
+        const host = parsed.hostname.toLowerCase();
+        if (host === "discord.gg") {
+            return /^\/[A-Za-z0-9-]{2,64}\/?$/.test(parsed.pathname);
+        }
+        if (host === "discord.com" || host === "discordapp.com") {
+            return /^\/invite\/[A-Za-z0-9-]{2,64}\/?$/.test(parsed.pathname);
+        }
+        return false;
+    } catch {
+        return false;
+    }
 }
 
 export function parseOptionalSnowflake(value: unknown, field = "id"): bigint | null {

@@ -23,4 +23,4 @@ CREATE INDEX IF NOT EXISTS "idx_egg_vote_egg_id" ON "egg_vote" USING btree ("egg
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "idx_egg_vote_voter_id" ON "egg_vote" USING btree ("voter_id" int8_ops);
 --> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "idx_egg_vote_score" ON "egg" USING btree ("vote_score" int4_ops);
+CREATE INDEX IF NOT EXISTS "idx_egg_vote_score" ON "egg" USING btree ("vote_score" DESC NULLS LAST int4_ops);

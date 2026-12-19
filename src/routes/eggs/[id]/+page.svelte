@@ -1,11 +1,19 @@
 <script lang="ts">
+    import { onMount } from "svelte";
     import { goto, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
-    import { localizedHref } from "$lib/i18n";
+    import { readApiError } from "$lib/api-error";
+    import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { Rating } from "$lib/server/db/bot-schema";
     import { stripEggMarkdown } from "$lib/egg-markdown";
-    import { classifyWebMedia, eggAccentHex, eggBadges, type EggBadge } from "$lib/web-app";
+    import {
+        classifyWebMedia,
+        eggAccentHex,
+        eggBadges,
+        isSafeHttpUrl,
+        type EggBadge
+    } from "$lib/web-app";
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import EggMedia from "$lib/components/egg-media.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
@@ -14,7 +22,9 @@
     let { data } = $props();
 
     const egg = $derived(data.egg);
-    const blockedByExplicit = $derived(egg.rating === "EXPLICIT" && !data.showExplicit);
+    const blockedByExplicit = $derived(
+        data.blockedByExplicit || (egg.rating === "EXPLICIT" && !data.showExplicit)
+    );
     const hideMeta = $derived(egg.secret || egg.rating === "EXPLICIT");
     const media = $derived(classifyWebMedia(egg));
     const safeOgImages = $derived(
@@ -25,6 +35,10 @@
     const badges = $derived(eggBadges(egg));
 
     let explicitModalOpen = $state(false);
+    let mounted = $state(false);
+    onMount(() => {
+        mounted = true;
+    });
 
     // Voting state
     let voteOverride = $state<{ id: number; score: number; myVote: -1 | 0 | 1 } | null>(null);
@@ -46,8 +60,19 @@
     let editRating = $state<Rating>("SAFE");
     let editSecret = $state(false);
     let editLang = $state("en");
+    let clearAttachment = $state(false);
     let saving = $state(false);
+    let deleting = $state(false);
     let manageError = $state<string | null>(null);
+
+    $effect(() => {
+        void egg.id;
+        editOpen = false;
+        reportOpen = false;
+        manageError = null;
+        reportStatus = null;
+        clearAttachment = false;
+    });
 
     function openEdit() {
         editText = egg.text ?? "";
@@ -56,6 +81,7 @@
         editRating = egg.rating;
         editSecret = egg.secret;
         editLang = egg.lang;
+        clearAttachment = false;
         manageError = null;
         editOpen = !editOpen;
     }
@@ -83,7 +109,12 @@
                     my_vote: -1 | 0 | 1;
                 };
                 voteOverride = { id: egg.id, score: payload.vote_score, myVote: payload.my_vote };
+            } else {
+                const err = await readApiError(res, "Could not cast vote.");
+                manageError = err.message;
             }
+        } catch {
+            manageError = "Could not cast vote.";
         } finally {
             voting = false;
         }
@@ -105,9 +136,11 @@
                 reportReason = "";
                 reportOpen = false;
             } else {
-                const body = (await res.json()) as { message?: string };
-                reportStatus = body.message ?? "Could not send report.";
+                const err = await readApiError(res, "Could not send report.");
+                reportStatus = err.message;
             }
+        } catch {
+            reportStatus = "Could not send report.";
         } finally {
             reporting = false;
         }
@@ -119,12 +152,17 @@
         saving = true;
         manageError = null;
         try {
+            const trimmedLink = editLink.trim();
+            const shouldClearAttachment =
+                clearAttachment ||
+                (Boolean(egg.attach_link) && !trimmedLink && !egg.media_filename);
             const res = await fetch(`/api/v1/eggs/${egg.id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     text: editText.trim() || null,
-                    link: editLink.trim() || null,
+                    link: trimmedLink || null,
+                    clear_attachment: shouldClearAttachment,
                     media_credit: editCredit.trim() || null,
                     rating: editRating,
                     secret: editSecret,
@@ -133,25 +171,36 @@
                 })
             });
             if (!res.ok) {
-                const body = (await res.json()) as { message?: string };
-                manageError = body.message ?? "Could not save changes.";
+                const err = await readApiError(res, "Could not save changes.");
+                manageError = err.message;
                 return;
             }
             editOpen = false;
             await invalidateAll();
+        } catch {
+            manageError = "Could not save changes.";
         } finally {
             saving = false;
         }
     }
 
     async function deleteEgg() {
+        if (deleting) return;
         if (!window.confirm(m["eggs.detail.delete_confirm"]({ id: String(egg.id) }))) return;
-        const res = await fetch(`/api/v1/eggs/${egg.id}`, { method: "DELETE" });
-        if (res.ok) {
-            await goto(resolve(localizedHref("/eggs") as "/"));
-        } else {
-            const body = (await res.json()) as { message?: string };
-            manageError = body.message ?? "Could not delete Egg.";
+        deleting = true;
+        manageError = null;
+        try {
+            const res = await fetch(`/api/v1/eggs/${egg.id}`, { method: "DELETE" });
+            if (res.ok) {
+                await goto(resolve(localizedHref("/eggs") as "/"));
+            } else {
+                const err = await readApiError(res, "Could not delete Egg.");
+                manageError = err.message;
+            }
+        } catch {
+            manageError = "Could not delete Egg.";
+        } finally {
+            deleting = false;
         }
     }
 </script>
@@ -166,7 +215,9 @@
 </svelte:head>
 
 <PageHead
-    title={hideMeta ? `Egg #${egg.id} - Server Eggs` : `Egg #${egg.id} - Server Eggs`}
+    title={hideMeta
+        ? `Egg #${egg.id} - Server Eggs`
+        : m["eggs.detail.title"]({ id: String(egg.id) })}
     description={hideMeta
         ? "Protected Egg on Server Eggs."
         : (egg.text ? stripEggMarkdown(egg.text).slice(0, 180) : "") ||
@@ -200,7 +251,7 @@
                         <span class="badge">{badge.emoji} {badgeLabel(badge.key)}</span>
                     {/each}
                 </div>
-                <span class="lang-pill">{egg.rating} · {egg.lang.toUpperCase()}</span>
+                <span class="lang-pill">{ratingLabel(egg.rating)} · {egg.lang.toUpperCase()}</span>
             </header>
 
             {#if egg.text}
@@ -260,7 +311,12 @@
                         <button type="button" class="btn-muted" onclick={openEdit}>
                             ✏️ {m["eggs.detail.edit"]()}
                         </button>
-                        <button type="button" class="btn-danger" onclick={deleteEgg}>
+                        <button
+                            type="button"
+                            class="btn-danger"
+                            disabled={deleting}
+                            onclick={deleteEgg}
+                        >
                             🗑️ {m["eggs.detail.delete"]()}
                         </button>
                     {/if}
@@ -316,20 +372,29 @@
                         <label class="field-label">
                             <span>{m["app.common.rating"]()}</span>
                             <select bind:value={editRating} class="field-input">
-                                <option value="SAFE">SAFE</option>
-                                <option value="QUESTIONABLE">QUESTIONABLE</option>
-                                <option value="EXPLICIT">EXPLICIT</option>
+                                <option value="SAFE">{ratingLabel("SAFE")}</option>
+                                <option value="QUESTIONABLE">{ratingLabel("QUESTIONABLE")}</option>
+                                <option value="EXPLICIT">{ratingLabel("EXPLICIT")}</option>
                             </select>
                         </label>
                         <label class="field-label">
                             <span>{m["app.common.language"]()}</span>
                             <select bind:value={editLang} class="field-input">
+                                {#if editLang && !data.languages.some((l) => l.code === editLang)}
+                                    <option value={editLang}>{editLang}</option>
+                                {/if}
                                 {#each data.languages as lang (lang.code)}
                                     <option value={lang.code}>{lang.name} ({lang.code})</option>
                                 {/each}
                             </select>
                         </label>
                     </div>
+                    {#if egg.media_filename || egg.attach_link}
+                        <label class="check-row">
+                            <input type="checkbox" bind:checked={clearAttachment} />
+                            <span>{m["app.common.remove_attachment"]()}</span>
+                        </label>
+                    {/if}
                     <label class="check-row">
                         <input type="checkbox" bind:checked={editSecret} />
                         <span>⭐ {m["eggs.detail.edit_secret"]()}</span>
@@ -379,7 +444,7 @@
                         {#if egg.origin_description}
                             <p class="muted mt-1 text-xs">{egg.origin_description}</p>
                         {/if}
-                        {#if egg.origin_invite}
+                        {#if egg.origin_invite && isSafeHttpUrl(egg.origin_invite)}
                             <a
                                 href={egg.origin_invite}
                                 target="_blank"
@@ -393,7 +458,7 @@
                 {/if}
 
                 <div class="meta-box">
-                    <h3>Stats</h3>
+                    <h3>{m["app.common.stats"]()}</h3>
                     <p class="text-sm text-gray-200">
                         🥚 {egg.collections_count}
                         {m["app.common.collections"]()}
@@ -403,9 +468,9 @@
                         {egg.battle_ties_count}T
                     </p>
                     <p class="muted mt-1 text-xs">
-                        {m["eggs.detail.created_at"]()}: {new Date(
-                            egg.created_at
-                        ).toLocaleDateString()}
+                        {m["eggs.detail.created_at"]()}: {mounted
+                            ? new Date(egg.created_at).toLocaleDateString()
+                            : new Date(egg.created_at).toISOString().slice(0, 10)}
                     </p>
                 </div>
             </div>

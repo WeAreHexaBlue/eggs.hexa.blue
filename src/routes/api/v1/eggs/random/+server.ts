@@ -10,7 +10,8 @@ import {
     parseRating,
     parseRatingsList
 } from "$lib/server/api/http";
-import { pickRandomEgg, type SerializedEgg } from "$lib/server/services/eggs";
+import { isGlobalMod } from "$lib/server/discord";
+import { pickRandomEgg, redactEggForViewer, type SerializedEgg } from "$lib/server/services/eggs";
 import { getOrCreateUser } from "$lib/server/services/users";
 import { resolveWebUserProfiles, type WebUserProfile } from "$lib/server/web-profiles";
 import {
@@ -33,11 +34,13 @@ function safeClientIp(event: { getClientAddress: () => string }): string {
 
 async function resolveCreatorProfile(
     egg: SerializedEgg,
-    viewerUserId?: bigint | null
+    viewerUserId?: bigint | null,
+    isMod = false
 ): Promise<WebUserProfile | null> {
     if (!egg.creator_id) return null;
     const profiles = await resolveWebUserProfiles([egg.creator_id], {
         viewerUserId,
+        isGlobalMod: isMod,
         publicMap: new Map([[egg.creator_id, egg.creator_public]])
     });
     return profiles[egg.creator_id] ?? null;
@@ -46,18 +49,35 @@ async function resolveCreatorProfile(
 export async function GET(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
+        const isBot = actor.kind === "bot";
+        const isMod = actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
         const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
+
+        if (!isBot) {
+            const limiter = actor.kind === "user" ? userRandomLimiter : anonRandomLimiter;
+            const key =
+                actor.kind === "user" ? actor.discordUserId.toString() : safeClientIp(event);
+            const rl = limiter.checkAndConsume(key);
+            if (!rl.allowed) {
+                throw new ApiError(
+                    429,
+                    "cooldown",
+                    `Slow down! Try rolling again in ${Math.ceil(rl.retryAfterMs / 1000)}s.`,
+                    { retry_after_ms: rl.retryAfterMs }
+                );
+            }
+        }
+
         const params = event.url.searchParams;
         const guildId = parseOptionalSnowflake(params.get("guild_id"), "guild_id");
         const isNsfw =
             params.get("is_nsfw") === "true" &&
-            !(actor.kind !== "bot" && isCrawlerUserAgent(event.request.headers.get("user-agent")));
+            !(!isBot && isCrawlerUserAgent(event.request.headers.get("user-agent")));
         const ratingRaw = params.get("rating");
         const rating = ratingRaw ? parseRating(ratingRaw) : null;
-        const secretChance =
-            actor.kind === "bot"
-                ? Math.min(Math.max(Number(params.get("secret_chance") ?? 0) || 0, 0), 1)
-                : 0;
+        const secretChance = isBot
+            ? Math.min(Math.max(Number(params.get("secret_chance") ?? 0) || 0, 0), 1)
+            : 0;
 
         const result = await pickRandomEgg({
             guildId,
@@ -71,13 +91,15 @@ export async function GET(event) {
             throw new ApiError(404, "no_egg", "Could not find any Eggs.");
         }
 
-        const creatorProfile =
-            actor.kind === "bot"
-                ? undefined
-                : await resolveCreatorProfile(result.egg, viewerUserId);
+        const creatorProfile = isBot
+            ? undefined
+            : await resolveCreatorProfile(result.egg, viewerUserId, isMod);
+        const eggOut = redactEggForViewer(result.egg, { isBot, viewerUserId, isGlobalMod: isMod });
 
         return jsonOk(
-            creatorProfile !== undefined ? { ...result, creator_profile: creatorProfile } : result
+            creatorProfile !== undefined
+                ? { ...result, egg: eggOut, creator_profile: creatorProfile }
+                : result
         );
     });
 }
@@ -85,13 +107,22 @@ export async function GET(event) {
 export async function POST(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
+        const isBot = actor.kind === "bot";
+        const isMod = actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
         const body = await parseJsonBody<Record<string, unknown>>(event.request);
 
-        const isNsfw = Boolean(body.is_nsfw);
+        const isNsfw =
+            Boolean(body.is_nsfw) &&
+            !(!isBot && isCrawlerUserAgent(event.request.headers.get("user-agent")));
         const rating =
             body.rating !== undefined && body.rating !== null ? parseRating(body.rating) : null;
-        const excludeIds = Array.isArray(body.exclude_ids)
-            ? body.exclude_ids.map((v, i) => parsePositiveInt(v, `exclude_ids[${i}]`))
+        const rawExclude = Array.isArray(body.exclude_ids)
+            ? isBot
+                ? body.exclude_ids
+                : body.exclude_ids.slice(0, 50)
+            : undefined;
+        const excludeIds = rawExclude
+            ? rawExclude.map((v, i) => parsePositiveInt(v, `exclude_ids[${i}]`))
             : undefined;
 
         if (actor.kind === "bot") {
@@ -165,10 +196,19 @@ export async function POST(event) {
                 throw new ApiError(404, "no_egg", "Could not find any Eggs.");
             }
 
-            const creatorProfile = await resolveCreatorProfile(result.egg, actor.discordUserId);
+            const creatorProfile = await resolveCreatorProfile(
+                result.egg,
+                actor.discordUserId,
+                isMod
+            );
 
             return jsonOk({
                 ...result,
+                egg: redactEggForViewer(result.egg, {
+                    isBot: false,
+                    viewerUserId: actor.discordUserId,
+                    isGlobalMod: isMod
+                }),
                 creator_profile: creatorProfile,
                 cooldown_ms: WEB_RANDOM_COOLDOWN_MS
             });
@@ -201,10 +241,11 @@ export async function POST(event) {
             throw new ApiError(404, "no_egg", "Could not find any Eggs.");
         }
 
-        const creatorProfile = await resolveCreatorProfile(result.egg, null);
+        const creatorProfile = await resolveCreatorProfile(result.egg, null, false);
 
         return jsonOk({
             ...result,
+            egg: redactEggForViewer(result.egg, { isBot: false, viewerUserId: null }),
             creator_profile: creatorProfile,
             cooldown_ms: WEB_ANON_RANDOM_COOLDOWN_MS
         });

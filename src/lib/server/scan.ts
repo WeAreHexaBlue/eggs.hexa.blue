@@ -112,13 +112,15 @@ export async function extractVideoPdqHashes(vidBytes: Buffer): Promise<string[]>
     }
 }
 
+export type CsamScanResult = { status: "clean" | "harmful" | "too_big" | "error" };
+
 async function runCsamRequest(
     endpoint: string,
     authHeader: string,
     label: string,
     getClassifications: (payload: Record<string, unknown>) => string[],
     opts: { timeoutMs: number; body: BodyInit; headers: Record<string, string> }
-): Promise<{ harmful: boolean; tooLong: boolean }> {
+): Promise<CsamScanResult> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
 
@@ -135,28 +137,25 @@ async function runCsamRequest(
             for (const cls of getClassifications(payload)) {
                 if (HARMFUL_CLASSIFICATIONS.has(cls)) {
                     await logDevError(`CRITICAL: HARMFUL CONTENT DETECTED: ${cls}`);
-                    return { harmful: true, tooLong: false };
+                    return { status: "harmful" };
                 }
             }
-            return { harmful: false, tooLong: false };
+            return { status: "clean" };
         }
 
         await logDevError(
             `ERROR: Arachnid Shield ${label} Error: HTTP ${res.status} ${await res.text()}`
         );
-        return { harmful: false, tooLong: false };
+        return { status: "error" };
     } catch (error) {
         await logDevError(`ERROR: Arachnid Shield connection error: ${String(error)}`);
-        return { harmful: false, tooLong: false };
+        return { status: "error" };
     } finally {
         clearTimeout(timer);
     }
 }
 
-export async function scanCsam(
-    scanBytes: Buffer,
-    filename: string
-): Promise<{ harmful: boolean; tooLong: boolean }> {
+export async function scanCsam(scanBytes: Buffer, filename: string): Promise<CsamScanResult> {
     const contentType = getContentType(filename);
 
     if (
@@ -167,18 +166,18 @@ export async function scanCsam(
         await logDevError(
             `ERROR: Rejected upload: media size ${mb}MB exceeds limit of ${Math.floor(UPLOAD_LIMIT / 1024 / 1024)}MB`
         );
-        return { harmful: false, tooLong: true };
+        return { status: "too_big" };
     }
 
     if (contentType === "audio") {
-        return { harmful: false, tooLong: false };
+        return { status: "clean" };
     }
 
     const user = env.ARACHNID_USER?.trim();
     const password = env.ARACHNID_PASSWORD?.trim();
     if (!user || !password) {
         await logDevError("[Warning] Arachnid Shield credentials missing. Skipping CSAM scan.");
-        return { harmful: false, tooLong: false };
+        return { status: "clean" };
     }
 
     const authHeader = `Basic ${Buffer.from(`${user}:${password}`, "utf8").toString("base64")}`;
@@ -186,8 +185,10 @@ export async function scanCsam(
     if (contentType === "video") {
         const hashes = await extractVideoPdqHashes(scanBytes);
         if (hashes.length === 0) {
-            await logDevError("WARN: Could not extract frame hashes from video.");
-            return { harmful: false, tooLong: false };
+            await logDevError(
+                "ERROR: Could not extract frame hashes from video; failing scan closed."
+            );
+            return { status: "error" };
         }
 
         return runCsamRequest(
@@ -256,7 +257,10 @@ export interface ScanFinishOptions {
     expectedHash?: string | null;
     expectedLink?: string | null;
     guildId?: bigint | null;
+    extraLogGuildId?: bigint | null;
     actorId?: bigint | null;
+    creatorId?: bigint | null;
+    originId?: bigint | null;
     isEdit?: boolean;
 }
 
@@ -266,7 +270,7 @@ export async function finishCsamScan(
     filename: string,
     opts: ScanFinishOptions = {}
 ): Promise<void> {
-    let result: { harmful: boolean; tooLong: boolean };
+    let result: CsamScanResult;
     try {
         result = await scanCsam(scanBytes, filename);
     } catch (error) {
@@ -274,47 +278,87 @@ export async function finishCsamScan(
         return;
     }
 
+    if (result.status === "error") {
+        await logDevError(
+            `WARN: CSAM scan inconclusive for Egg #${eggId}; leaving pending_scan=true for retry.`
+        );
+        return;
+    }
+
     const [eggRow] = await db.select().from(egg).where(eq(egg.id, eggId)).limit(1);
+
+    if (result.status === "harmful") {
+        const offenderId = opts.actorId ?? eggRow?.creatorId ?? opts.creatorId ?? null;
+        if (offenderId !== null) {
+            await db.update(duser).set({ banned: true }).where(eq(duser.id, offenderId));
+        }
+        await logDevError(
+            `CRITICAL: Harmful media rejected on Egg #${eggId} (uploader=${offenderId?.toString() ?? "unknown"}).`
+        );
+
+        if (
+            eggRow &&
+            eggRow.pendingScan &&
+            (opts.expectedHash === undefined || eggRow.attachHash === opts.expectedHash) &&
+            (opts.expectedLink === undefined || eggRow.attachLink === opts.expectedLink)
+        ) {
+            safeRemoveMedia(eggRow.attachPath);
+            await db.delete(eggboardEntry).where(eq(eggboardEntry.eggId, eggId));
+            await db.delete(egg).where(eq(egg.id, eggId));
+        }
+
+        await notifyScanUploader(offenderId, eggRow?.originId ?? opts.originId ?? null, "illegal");
+        return;
+    }
+
     if (!eggRow || !eggRow.pendingScan) return;
 
     if (opts.expectedHash !== undefined && eggRow.attachHash !== opts.expectedHash) return;
     if (opts.expectedLink !== undefined && eggRow.attachLink !== opts.expectedLink) return;
 
-    if (result.harmful || result.tooLong) {
+    if (result.status === "too_big") {
         safeRemoveMedia(eggRow.attachPath);
         await db.delete(eggboardEntry).where(eq(eggboardEntry.eggId, eggId));
         await db.delete(egg).where(eq(egg.id, eggId));
 
-        if (result.harmful && eggRow.creatorId !== null) {
-            await db.update(duser).set({ banned: true }).where(eq(duser.id, eggRow.creatorId));
-        }
-
-        await notifyScanUploader(
-            eggRow.creatorId,
-            eggRow.originId,
-            result.harmful ? "illegal" : "too_big"
-        );
+        await notifyScanUploader(eggRow.creatorId, eggRow.originId, "too_big");
         return;
     }
 
-    await db.update(egg).set({ pendingScan: false }).where(eq(egg.id, eggId));
+    const [clearedEgg] = await db
+        .update(egg)
+        .set({ pendingScan: false })
+        .where(and(eq(egg.id, eggId), eq(egg.pendingScan, true)))
+        .returning();
+    if (!clearedEgg) return;
 
-    const [guildRow, pendingBoardEntries] = await Promise.all([
-        opts.guildId
-            ? db
-                  .select()
-                  .from(guild)
-                  .where(eq(guild.id, opts.guildId))
-                  .limit(1)
-                  .then((rows) => rows[0] ?? null)
-            : Promise.resolve(null),
+    const logGuildIds = new Set<bigint>();
+    if (opts.guildId) logGuildIds.add(opts.guildId);
+    if (opts.extraLogGuildId) logGuildIds.add(opts.extraLogGuildId);
+
+    const [logGuildRows, pendingBoardEntries] = await Promise.all([
+        logGuildIds.size > 0
+            ? Promise.all(
+                  [...logGuildIds].map((gid) =>
+                      db
+                          .select()
+                          .from(guild)
+                          .where(eq(guild.id, gid))
+                          .limit(1)
+                          .then((rows) => rows[0] ?? null)
+                  )
+              )
+            : Promise.resolve([]),
         db
             .select()
             .from(eggboardEntry)
             .where(and(eq(eggboardEntry.eggId, eggRow.id), isNull(eggboardEntry.boardMessageId)))
     ]);
 
-    if (!guildRow?.logch && pendingBoardEntries.length === 0) {
+    const guildsWithLog = logGuildRows.filter(
+        (g): g is NonNullable<typeof g> => g !== null && g.logch !== null
+    );
+    if (guildsWithLog.length === 0 && pendingBoardEntries.length === 0) {
         return;
     }
 
@@ -334,14 +378,13 @@ export async function finishCsamScan(
         fetchEggBattleStats([eggRow.id]),
         eggRow.originId === null
             ? Promise.resolve(null)
-            : guildRow && eggRow.originId === guildRow.id
-              ? Promise.resolve(guildRow)
-              : db
-                    .select()
-                    .from(guild)
-                    .where(eq(guild.id, eggRow.originId))
-                    .limit(1)
-                    .then((rows) => rows[0] ?? null)
+            : (guildsWithLog.find((g) => g.id === eggRow.originId) ??
+              (await db
+                  .select()
+                  .from(guild)
+                  .where(eq(guild.id, eggRow.originId))
+                  .limit(1)
+                  .then((rows) => rows[0] ?? null)))
     ]);
     const battleStats = battleStatsMap.get(eggRow.id);
 
@@ -367,30 +410,40 @@ export async function finishCsamScan(
         battleTiesCount: battleStats?.ties ?? 0
     };
 
-    if (guildRow?.logch) {
+    for (const targetGuild of guildsWithLog) {
+        const allowManageButtons =
+            !opts.isEdit || eggRow.originId === null || targetGuild.id === eggRow.originId;
         await postGuildModLog(
-            { logch: guildRow.logch, lang: guildRow.lang },
+            { logch: targetGuild.logch, lang: targetGuild.lang },
             logEggPayload,
             opts.actorId ?? eggRow.creatorId,
-            Boolean(opts.isEdit)
+            Boolean(opts.isEdit),
+            { allowManageButtons }
         );
     }
 
     for (const entry of pendingBoardEntries) {
         const boardGuildRow =
-            guildRow && entry.guildId === guildRow.id
-                ? guildRow
-                : await db
-                      .select()
-                      .from(guild)
-                      .where(eq(guild.id, entry.guildId))
-                      .limit(1)
-                      .then((rows) => rows[0] ?? null);
+            guildsWithLog.find((g) => g.id === entry.guildId) ??
+            (await db
+                .select()
+                .from(guild)
+                .where(eq(guild.id, entry.guildId))
+                .limit(1)
+                .then((rows) => rows[0] ?? null));
 
         if (!boardGuildRow?.eggboardChannelId) {
             await db.delete(eggboardEntry).where(eq(eggboardEntry.id, entry.id));
             continue;
         }
+
+        // Claim the entry before posting to avoid duplicate board messages on races.
+        const [claimed] = await db
+            .update(eggboardEntry)
+            .set({ boardMessageId: -1n })
+            .where(and(eq(eggboardEntry.id, entry.id), isNull(eggboardEntry.boardMessageId)))
+            .returning();
+        if (!claimed) continue;
 
         const boardMsgId = await postEggboardMessage({
             guildId: boardGuildRow.id,
@@ -403,15 +456,13 @@ export async function finishCsamScan(
             egg: logEggPayload
         });
 
-        if (boardMsgId !== null) {
-            await db
-                .update(eggboardEntry)
-                .set({
-                    boardChannelId: boardGuildRow.eggboardChannelId,
-                    boardMessageId: boardMsgId
-                })
-                .where(eq(eggboardEntry.id, entry.id));
-        }
+        await db
+            .update(eggboardEntry)
+            .set({
+                boardChannelId: boardGuildRow.eggboardChannelId,
+                boardMessageId: boardMsgId
+            })
+            .where(eq(eggboardEntry.id, entry.id));
     }
 }
 

@@ -2,8 +2,9 @@
     import { goto, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
+    import { readApiError } from "$lib/api-error";
     import { authClient } from "$lib/auth-client";
-    import { localizedHref } from "$lib/i18n";
+    import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { SerializedChallenge } from "$lib/server/services/challenges";
     import { stripEggMarkdown } from "$lib/egg-markdown";
@@ -41,6 +42,7 @@
     let challengeEggA = $state("");
     let challengeDuration = $state(10);
     let creatingChallenge = $state(false);
+    let cancellingCode = $state<string | null>(null);
     let challengeError = $state<string | null>(null);
     let createdChallenge = $state<SerializedChallenge | null>(null);
     let copiedCode = $state<string | null>(null);
@@ -51,11 +53,15 @@
     }
 
     async function copyInvite(code: string) {
-        await navigator.clipboard.writeText(challengeUrl(code));
-        copiedCode = code;
-        setTimeout(() => {
-            if (copiedCode === code) copiedCode = null;
-        }, 2000);
+        try {
+            await navigator.clipboard.writeText(challengeUrl(code));
+            copiedCode = code;
+            setTimeout(() => {
+                if (copiedCode === code) copiedCode = null;
+            }, 2000);
+        } catch {
+            challengeError = "Could not copy invite link.";
+        }
     }
 
     async function toggleExplicit() {
@@ -73,24 +79,33 @@
         startingPublic = true;
         publicError = null;
         try {
+            const rawA = String(eggAInput ?? "").trim();
+            const rawB = String(eggBInput ?? "").trim();
             const payload: Record<string, unknown> = {
                 duration_minutes: Number(durationMinutes) || 10,
                 is_nsfw: data.showExplicit && allowExplicitBattle
             };
-            if (eggAInput.trim()) payload.egg_a_id = Number(eggAInput.trim());
-            if (eggBInput.trim()) payload.egg_b_id = Number(eggBInput.trim());
+            if (rawA) payload.egg_a_id = Number(rawA);
+            if (rawB) payload.egg_b_id = Number(rawB);
 
             const res = await fetch("/api/v1/battles", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload)
             });
-            const body = (await res.json()) as { battle?: { id: string }; message?: string };
-            if (!res.ok || !body.battle) {
-                publicError = body.message ?? "Could not start battle.";
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not start battle.");
+                publicError = err.message;
+                return;
+            }
+            const body = (await res.json()) as { battle?: { id: string } };
+            if (!body.battle) {
+                publicError = "Could not start battle.";
                 return;
             }
             await goto(resolve(localizedHref(`/battles/${body.battle.id}`) as "/"));
+        } catch {
+            publicError = "Could not start battle.";
         } finally {
             startingPublic = false;
         }
@@ -107,30 +122,49 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     egg_a_id: challengeEggA ? Number(challengeEggA) : null,
-                    duration_minutes: Number(challengeDuration) || 10
+                    duration_minutes: Number(challengeDuration) || 10,
+                    is_nsfw: data.showExplicit
                 })
             });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not create challenge invite.");
+                challengeError = err.message;
+                return;
+            }
             const body = (await res.json()) as {
                 challenge?: SerializedChallenge;
-                message?: string;
             };
-            if (!res.ok || !body.challenge) {
-                challengeError = body.message ?? "Could not create challenge invite.";
+            if (!body.challenge) {
+                challengeError = "Could not create challenge invite.";
                 return;
             }
             createdChallenge = body.challenge;
             if (data.tab === "challenges") {
                 await invalidateAll();
             }
+        } catch {
+            challengeError = "Could not create challenge invite.";
         } finally {
             creatingChallenge = false;
         }
     }
 
     async function cancelChallenge(code: string) {
-        const res = await fetch(`/api/v1/battles/challenges/${code}`, { method: "DELETE" });
-        if (res.ok) {
+        if (cancellingCode) return;
+        cancellingCode = code;
+        challengeError = null;
+        try {
+            const res = await fetch(`/api/v1/battles/challenges/${code}`, { method: "DELETE" });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not cancel challenge invite.");
+                challengeError = err.message;
+                return;
+            }
             await invalidateAll();
+        } catch {
+            challengeError = "Could not cancel challenge invite.";
+        } finally {
+            cancellingCode = null;
         }
     }
 
@@ -258,13 +292,15 @@
             <div class="form-grid">
                 <label class="field-label sm:col-span-2">
                     <span>{m["battles.create_challenge.pick_egg"]()}</span>
-                    <select bind:value={challengeEggA} class="field-input">
+                    <select bind:value={challengeEggA} class="field-input w-full min-w-0">
                         <option value="">{m["battles.create_challenge.random_egg"]()}</option>
                         {#each data.poolEggs as item (item.id)}
                             <option value={String(item.id)}>
                                 #{item.id} — {(item.text
                                     ? stripEggMarkdown(item.text).slice(0, 60)
-                                    : "") || "Media Egg"} ({item.rating})
+                                    : "") || m["app.common.media_egg"]()} ({ratingLabel(
+                                    item.rating
+                                )})
                             </option>
                         {/each}
                     </select>
@@ -352,6 +388,9 @@
             </div>
         {:else}
             <div class="challenges-stack">
+                {#if challengeError}
+                    <p class="error-msg">{challengeError}</p>
+                {/if}
                 {#if data.challenges.outgoing.length > 0}
                     <section class="grid gap-3">
                         <h2 class="text-lg font-bold text-white">
@@ -374,14 +413,16 @@
                                         <span class="status-tag">{ch.status}</span>
                                     </div>
                                     <p class="truncate text-xs text-gray-300">
-                                        {#if ch.egg_a?.text}
+                                        {#if !ch.egg_a}
+                                            🌶️ {m["explicit.badge"]()}
+                                        {:else if ch.egg_a.text}
                                             <EggMarkdown
                                                 text={ch.egg_a.text}
                                                 inlineOnly
                                                 interactive={false}
                                             />
                                         {:else}
-                                            Media Egg
+                                            {m["app.common.media_egg"]()}
                                         {/if}
                                     </p>
                                     <div class="flex flex-wrap gap-2 pt-1">
@@ -398,6 +439,7 @@
                                             <button
                                                 type="button"
                                                 class="btn-danger"
+                                                disabled={cancellingCode === ch.code}
                                                 onclick={() => cancelChallenge(ch.code)}
                                             >
                                                 {m["battles.challenges.cancel_btn"]()}
@@ -436,8 +478,8 @@
                                             )}
                                             class="font-bold text-white hover:underline"
                                         >
-                                            vs {data.profiles[ch.challenger_id]?.displayName ??
-                                                m["app.common.private_user"]()}
+                                            vs {data.profiles[`challenge:${ch.code}`]
+                                                ?.displayName ?? m["app.common.private_user"]()}
                                         </a>
                                         <span class="status-tag">{ch.status}</span>
                                     </div>

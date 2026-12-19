@@ -309,7 +309,7 @@ export function parseOEmbedJson(data: unknown, originalUrl: string): Partial<Egg
 
 export function sanitizeEmbedPreview(preview: EggEmbedPreview): EggEmbedPreview {
     return {
-        url: preview.url,
+        url: sanitizeHttpUrl(preview.url, preview.url) ?? "",
         title: cleanTextField(preview.title, 200),
         description: cleanTextField(preview.description, 220),
         site_name: cleanTextField(preview.site_name, 60),

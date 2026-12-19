@@ -3,8 +3,9 @@
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import { SvelteURLSearchParams } from "svelte/reactivity";
+    import { readApiError } from "$lib/api-error";
     import { authClient } from "$lib/auth-client";
-    import { localizedHref } from "$lib/i18n";
+    import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { SerializedEgg } from "$lib/server/services/eggs";
     import type { WebUserProfile } from "$lib/server/web-profiles";
@@ -33,7 +34,6 @@
     let filterEggboard = $state(false);
     let filterSecret = $state(false);
 
-    let searchInputEl = $state<HTMLInputElement | null>(null);
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     let inFlightNav = $state(0);
     let lastServerKey = "";
@@ -55,14 +55,18 @@
             filterSecret = data.secretOnly;
         }
 
-        const isFocused =
-            typeof document !== "undefined" && document.activeElement === searchInputEl;
         if (
             tabChanged ||
             data.q === searchQuery.trim() ||
-            (debounceTimer === null && inFlightNav === 0 && !isFocused)
+            (debounceTimer === null && inFlightNav === 0)
         ) {
             searchQuery = data.q;
+        }
+    });
+
+    $effect(() => {
+        if (!data.showExplicit && rollRating === "EXPLICIT") {
+            rollRating = "";
         }
     });
 
@@ -115,22 +119,21 @@
                     exclude_ids: rolledEgg ? [rolledEgg.id] : undefined
                 })
             });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not roll an Egg.");
+                if (res.status === 429 && err.retryAfterMs) {
+                    cooldownUntil = Date.now() + err.retryAfterMs;
+                    nowMs = Date.now();
+                }
+                rollError = err.message;
+                return;
+            }
             const body = (await res.json()) as {
                 egg?: SerializedEgg;
                 creator_profile?: WebUserProfile | null;
                 collected?: boolean;
                 cooldown_ms?: number;
-                message?: string;
-                details?: { retry_after_ms?: number };
             };
-            if (!res.ok) {
-                if (res.status === 429 && body.details?.retry_after_ms) {
-                    cooldownUntil = Date.now() + body.details.retry_after_ms;
-                    nowMs = Date.now();
-                }
-                rollError = body.message ?? "Could not roll an Egg.";
-                return;
-            }
             if (body.egg) {
                 rolledEgg = body.egg;
                 rolledCreatorProfile = body.creator_profile ?? null;
@@ -292,10 +295,10 @@
                 aria-label={m["app.common.rating"]()}
             >
                 <option value="">{m["eggs.filters.rating_all"]()}</option>
-                <option value="SAFE">SAFE</option>
-                <option value="QUESTIONABLE">QUESTIONABLE</option>
+                <option value="SAFE">{ratingLabel("SAFE")}</option>
+                <option value="QUESTIONABLE">{ratingLabel("QUESTIONABLE")}</option>
                 {#if data.showExplicit}
-                    <option value="EXPLICIT">EXPLICIT</option>
+                    <option value="EXPLICIT">{ratingLabel("EXPLICIT")}</option>
                 {/if}
             </select>
             <button
@@ -368,7 +371,6 @@
         {/if}
         <div class="search-row">
             <input
-                bind:this={searchInputEl}
                 type="search"
                 name="q"
                 bind:value={searchQuery}
@@ -392,10 +394,10 @@
                 class="field-select"
             >
                 <option value="">{m["eggs.filters.rating_all"]()}</option>
-                <option value="SAFE">SAFE</option>
-                <option value="QUESTIONABLE">QUESTIONABLE</option>
+                <option value="SAFE">{ratingLabel("SAFE")}</option>
+                <option value="QUESTIONABLE">{ratingLabel("QUESTIONABLE")}</option>
                 {#if data.showExplicit}
-                    <option value="EXPLICIT">EXPLICIT</option>
+                    <option value="EXPLICIT">{ratingLabel("EXPLICIT")}</option>
                 {/if}
             </select>
 
@@ -472,7 +474,7 @@
             {#each data.eggs as item (item.id)}
                 <EggCard
                     egg={item}
-                    creatorProfile={item.creator_id ? data.creatorProfiles[item.creator_id] : null}
+                    creatorProfile={data.creatorProfiles[String(item.id)] ?? null}
                     canVote={Boolean(data.viewerDiscordId)}
                 />
             {/each}

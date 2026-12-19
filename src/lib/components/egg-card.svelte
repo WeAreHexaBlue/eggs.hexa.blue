@@ -49,6 +49,8 @@
                 };
                 voteOverride = { id: egg.id, score: data.vote_score, myVote: data.my_vote };
             }
+        } catch {
+            // Keep existing score when request fails
         } finally {
             voting = false;
         }
@@ -81,27 +83,25 @@
 
     <footer class="card-foot">
         <div class="creator">
-            {#if egg.creator_id}
-                {#if creatorProfile?.linkable}
-                    <a
-                        href={resolve(localizedHref(`/users/${egg.creator_id}`) as "/")}
-                        class="creator-link"
-                    >
-                        {#if creatorProfile.avatarUrl}
-                            <img
-                                src={creatorProfile.avatarUrl}
-                                alt=""
-                                class="avatar"
-                                referrerpolicy="no-referrer"
-                            />
-                        {/if}
-                        <span class="truncate">{creatorProfile.displayName}</span>
-                    </a>
-                {:else}
-                    <span class="creator-anon">
-                        {creatorProfile?.displayName ?? m["app.common.private_user"]()}
-                    </span>
-                {/if}
+            {#if creatorProfile?.linkable && creatorProfile.id}
+                <a
+                    href={resolve(localizedHref(`/users/${creatorProfile.id}`) as "/")}
+                    class="creator-link"
+                >
+                    {#if creatorProfile.avatarUrl}
+                        <img
+                            src={creatorProfile.avatarUrl}
+                            alt=""
+                            class="avatar"
+                            referrerpolicy="no-referrer"
+                        />
+                    {/if}
+                    <span class="truncate">{creatorProfile.displayName}</span>
+                </a>
+            {:else if egg.creator_id || creatorProfile}
+                <span class="creator-anon">
+                    {creatorProfile?.displayName ?? m["app.common.private_user"]()}
+                </span>
             {:else}
                 <span class="creator-anon">{m["app.common.anonymous_egg"]()}</span>
             {/if}

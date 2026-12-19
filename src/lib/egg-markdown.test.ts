@@ -52,6 +52,34 @@ describe("egg-markdown safety and links", () => {
             assert.equal(link.url, "https://example.com/test_(1)");
         }
     });
+
+    it("parses case-insensitive autolinks and prevents nested link nodes", () => {
+        const upper = parseEggMarkdownInline("See HTTPS://example.com/UPPER now");
+        const upperLink = upper.find((n) => n.type === "link");
+        assert.ok(upperLink && upperLink.type === "link");
+        if (upperLink && upperLink.type === "link") {
+            assert.equal(upperLink.url, "https://example.com/UPPER");
+        }
+
+        const nested = parseEggMarkdownInline(
+            "[[inner](https://inner.example)](https://outer.example)"
+        );
+        const hasNestedLink = (
+            nodes: ReturnType<typeof parseEggMarkdownInline>,
+            insideLink = false
+        ): boolean =>
+            nodes.some((node) => {
+                if (node.type === "link") {
+                    if (insideLink) return true;
+                    return hasNestedLink(node.children, true);
+                }
+                if ("children" in node) {
+                    return hasNestedLink(node.children, insideLink);
+                }
+                return false;
+            });
+        assert.equal(hasNestedLink(nested), false);
+    });
 });
 
 describe("egg-markdown Discord inline formatting", () => {

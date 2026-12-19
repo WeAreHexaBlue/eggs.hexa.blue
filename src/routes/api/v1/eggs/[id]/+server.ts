@@ -9,75 +9,97 @@ import {
     parseRating
 } from "$lib/server/api/http";
 import { hasGuildManagePermission, isGlobalMod } from "$lib/server/discord";
+import { UPLOAD_LIMIT } from "$lib/server/media";
 import { checkFighterEgg } from "$lib/server/services/battles";
 import {
     deleteEggById,
     editEgg,
+    ensureEggEmbedPreview,
     getEggForSend,
     getEggRowById,
-    getHydratedEggById,
-    hasUserCollectedEgg
+    hasUserCollectedEgg,
+    hydrateEggs,
+    redactEggForViewer
 } from "$lib/server/services/eggs";
+import { isCrawlerUserAgent } from "$lib/web-app";
 
 export async function GET(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
+        const isBot = actor.kind === "bot";
+        const isMod = actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
         const eggId = parsePositiveInt(event.params.id, "egg_id");
         const params = event.url.searchParams;
         const context = params.get("context") ?? "default";
         const guildId = parseOptionalSnowflake(params.get("guild_id"), "guild_id");
-        const isNsfw = params.get("is_nsfw") === "true";
+        const isNsfw =
+            params.get("is_nsfw") === "true" &&
+            !(!isBot && isCrawlerUserAgent(event.request.headers.get("user-agent")));
 
         const skipPreview = params.get("skip_preview") === "true";
         const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
 
         if (context === "send") {
             const egg = await getEggForSend(eggId, { guildId, isNsfw, viewerUserId });
-            return jsonOk({ egg });
+            return jsonOk({
+                egg: redactEggForViewer(egg, { isBot, viewerUserId, isGlobalMod: isMod })
+            });
         }
 
         if (context === "battle") {
-            const allowSecret = actor.kind === "bot" && params.get("allow_secret") === "true";
+            const allowSecret = isBot && params.get("allow_secret") === "true";
             const egg = await checkFighterEgg({ eggId, guildId, isNsfw, allowSecret });
-            return jsonOk({ egg });
+            return jsonOk({
+                egg: redactEggForViewer(egg, { isBot, viewerUserId, isGlobalMod: isMod })
+            });
         }
 
-        const egg = await getHydratedEggById(eggId, { skipPreview, viewerUserId });
-        if (!egg) {
+        // Authorize BEFORE calling ensureEggEmbedPreview to avoid unauthenticated outbound fetches.
+        const rawRow = await getEggRowById(eggId);
+        if (!rawRow) {
             throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
                 egg_id: eggId
             });
         }
 
-        if ((egg.secret || egg.pending_scan) && actor.kind !== "bot") {
+        if ((rawRow.secret || rawRow.pendingScan) && !isBot && !isMod) {
             if (actor.kind === "anonymous") {
-                throw new ApiError(
-                    403,
-                    egg.pending_scan ? "pending_scan" : "secret",
-                    `Egg #${eggId} is not publicly viewable.`,
-                    { egg_id: eggId }
-                );
+                throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
+                    egg_id: eggId
+                });
             }
 
-            const isCreator = egg.creator_id === actor.discordUserId.toString();
+            const isCreator = rawRow.creatorId === actor.discordUserId;
             const isCollector =
-                !egg.pending_scan && (await hasUserCollectedEgg(actor.discordUserId, eggId));
+                !rawRow.pendingScan && (await hasUserCollectedEgg(actor.discordUserId, eggId));
             const isOriginMod =
-                egg.origin_id !== null &&
-                (await hasGuildManagePermission(actor.discordUserId, BigInt(egg.origin_id)));
-            const isMod = await isGlobalMod(actor.discordUserId);
+                rawRow.originId !== null &&
+                (await hasGuildManagePermission(actor.discordUserId, rawRow.originId));
 
-            if (!isCreator && !isCollector && !isOriginMod && !isMod) {
-                throw new ApiError(
-                    403,
-                    egg.pending_scan ? "pending_scan" : "secret",
-                    `Egg #${eggId} is not publicly viewable.`,
-                    { egg_id: eggId }
-                );
+            if (!isCreator && !isCollector && !isOriginMod) {
+                throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
+                    egg_id: eggId
+                });
             }
         }
 
-        return jsonOk({ egg });
+        if (
+            rawRow.rating === "EXPLICIT" &&
+            !isBot &&
+            isCrawlerUserAgent(event.request.headers.get("user-agent"))
+        ) {
+            throw new ApiError(
+                403,
+                "explicit_not_allowed",
+                "Explicit Eggs are not available to crawlers."
+            );
+        }
+
+        const enriched = skipPreview ? rawRow : await ensureEggEmbedPreview(rawRow);
+        const [hydrated] = await hydrateEggs([enriched], viewerUserId);
+        return jsonOk({
+            egg: redactEggForViewer(hydrated, { isBot, viewerUserId, isGlobalMod: isMod })
+        });
     });
 }
 
@@ -112,6 +134,9 @@ export async function PATCH(event) {
 
             const uploaded = form.get("file");
             if (uploaded instanceof File) {
+                if (uploaded.size > UPLOAD_LIMIT) {
+                    throw new ApiError(400, "too_big", "Attachment exceeds 20 MB limit.");
+                }
                 fileInput = {
                     bytes: Buffer.from(await uploaded.arrayBuffer()),
                     filename: uploaded.name || "upload.bin",
@@ -153,11 +178,13 @@ export async function PATCH(event) {
                 ? Boolean(fields.secret)
                 : undefined;
         const lang = typeof fields.lang === "string" ? fields.lang : undefined;
-        const guildId = parseOptionalSnowflake(fields.guild_id, "guild_id");
-        const isNsfw = Boolean(fields.is_nsfw);
+        const guildId =
+            actor.kind === "bot" ? parseOptionalSnowflake(fields.guild_id, "guild_id") : null;
+        const isNsfw = actor.kind === "bot" ? Boolean(fields.is_nsfw) : true;
 
         const bypassChannelRatingCheck =
-            actor.kind === "bot" && Boolean(fields.bypass_channel_rating);
+            actor.kind === "user" ||
+            (actor.kind === "bot" && Boolean(fields.bypass_channel_rating));
         const notifyLog = actor.kind === "bot" && fields.notify_log === false ? false : true;
 
         const egg = await editEgg(eggId, {

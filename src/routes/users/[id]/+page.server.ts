@@ -1,70 +1,74 @@
 import { error } from "@sveltejs/kit";
-import { inArray } from "drizzle-orm";
 
-import { db } from "$lib/server/db";
-import { egg } from "$lib/server/db/bot-schema";
-import { listEggs } from "$lib/server/services/eggs";
+import { MAX_PG_BIGINT } from "$lib/server/api/http";
+import { listEggs, redactEggForViewer } from "$lib/server/services/eggs";
 import { getUserStats } from "$lib/server/services/users";
 import { resolveWebUserProfiles } from "$lib/server/web-profiles";
 
 const PAGE_SIZE = 24;
 
 export async function load({ params, url, parent }) {
-    if (!/^\d{1,20}$/.test(params.id)) {
+    if (!/^\d{1,19}$/.test(params.id)) {
         error(404, "User not found");
     }
 
-    const { viewerDiscordId, showExplicit } = await parent();
-    const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
     const targetId = BigInt(params.id);
+    if (targetId <= 0n || targetId > MAX_PG_BIGINT) {
+        error(404, "User not found");
+    }
+
+    const { viewerDiscordId, viewerIsGlobalMod, showExplicit } = await parent();
+    const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
     const isSelf = viewerDiscordId === params.id;
+    const canViewPrivate = isSelf || viewerIsGlobalMod;
+
+    const statsRes = await getUserStats(targetId);
+    if (!statsRes.exists || !statsRes.user) {
+        error(404, "User not found");
+    }
+
+    if (!statsRes.user.public && !canViewPrivate) {
+        error(404, "User not found");
+    }
 
     const pageRaw = Number(url.searchParams.get("page") ?? "1");
-    const pageNum = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
-    const offset = (pageNum - 1) * PAGE_SIZE;
+    let pageNum = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
 
-    const [statsRes, profiles, createdEggs] = await Promise.all([
-        getUserStats(targetId),
-        resolveWebUserProfiles([targetId], { viewerUserId }),
+    const fetchCreated = (targetPage: number) =>
         listEggs({
             mode: "created",
             userId: targetId,
             isNsfw: showExplicit,
-            includeSecret: false,
+            includeSecret: canViewPrivate,
             limit: PAGE_SIZE,
-            offset,
+            offset: (targetPage - 1) * PAGE_SIZE,
             viewerUserId
-        })
+        });
+
+    const [profiles, initialCreatedEggs] = await Promise.all([
+        resolveWebUserProfiles([targetId], {
+            viewerUserId,
+            isGlobalMod: viewerIsGlobalMod
+        }),
+        fetchCreated(pageNum)
     ]);
-
-    if (!statsRes.exists && createdEggs.total === 0) {
-        error(404, "User not found");
-    }
-
-    const topIds = [
-        statsRes.stats?.top_collected?.id,
-        statsRes.stats?.top_voted?.id,
-        statsRes.stats?.top_winner?.id
-    ].filter((v): v is number => typeof v === "number");
-
-    let secretEggIds: number[] = [];
-    if (!isSelf && topIds.length > 0) {
-        const rows = await db
-            .select({ id: egg.id, secret: egg.secret })
-            .from(egg)
-            .where(inArray(egg.id, topIds));
-        secretEggIds = rows.filter((r) => r.secret).map((r) => r.id);
-    }
+    let createdEggs = initialCreatedEggs;
 
     const totalPages = Math.max(1, Math.ceil(createdEggs.total / PAGE_SIZE));
+    if (pageNum > totalPages && createdEggs.total > 0) {
+        pageNum = totalPages;
+        createdEggs = await fetchCreated(pageNum);
+    }
 
     return {
         targetId: params.id,
-        isSelf,
+        isSelf: canViewPrivate,
         profile: profiles[params.id] ?? null,
         stats: statsRes.stats,
-        secretEggIds,
-        eggs: createdEggs.eggs,
+        secretEggIds: [] as number[],
+        eggs: createdEggs.eggs.map((item) =>
+            redactEggForViewer(item, { viewerUserId, isGlobalMod: viewerIsGlobalMod })
+        ),
         total: createdEggs.total,
         page: pageNum,
         totalPages

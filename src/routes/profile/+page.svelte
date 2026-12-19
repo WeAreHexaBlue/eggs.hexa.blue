@@ -1,6 +1,7 @@
 <script lang="ts">
     import { invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
+    import { readApiError } from "$lib/api-error";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import { setExplicitCookie } from "$lib/web-app";
@@ -46,12 +47,14 @@
                 })
             });
             if (!res.ok) {
-                const body = (await res.json()) as { message?: string };
-                errorMsg = body.message ?? "Could not save preferences.";
+                const err = await readApiError(res, "Could not save preferences.");
+                errorMsg = err.message;
                 return;
             }
             savedMsg = m["app.common.saved"]();
             await invalidateAll();
+        } catch {
+            errorMsg = "Could not save preferences.";
         } finally {
             saving = false;
         }
@@ -69,6 +72,7 @@
 
 <svelte:head>
     <title>{m["profile.title"]()}</title>
+    <meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
 <PageHead title={m["profile.title"]()} description={m["profile.subtitle"]()} />
@@ -87,7 +91,7 @@
                 />
             {/if}
             <div>
-                <h1>{data.profile?.displayName ?? "My Profile"}</h1>
+                <h1>{data.profile?.displayName ?? m["app.common.my_profile"]()}</h1>
                 <p class="sub">{m["profile.subtitle"]()}</p>
             </div>
         </div>
@@ -117,7 +121,12 @@
                 <strong>{m["profile.settings.public"]()}</strong>
                 <p>{m["profile.settings.public_desc"]()}</p>
             </div>
-            <input type="checkbox" bind:checked={isPublic} class="toggle-box" />
+            <input
+                type="checkbox"
+                bind:checked={isPublic}
+                onchange={() => (savedMsg = null)}
+                class="toggle-box"
+            />
         </label>
 
         <label class="setting-row">
@@ -125,15 +134,23 @@
                 <strong>{m["profile.settings.allow_explicit_dms"]()}</strong>
                 <p>{m["profile.settings.allow_explicit_dms_desc"]()}</p>
             </div>
-            <input type="checkbox" bind:checked={allowExplicitDms} class="toggle-box" />
+            <input
+                type="checkbox"
+                bind:checked={allowExplicitDms}
+                onchange={() => (savedMsg = null)}
+                class="toggle-box"
+            />
         </label>
 
         <div class="setting-row-stack">
             <div>
                 <strong>{m["profile.settings.lang"]()}</strong>
             </div>
-            <select bind:value={lang} class="field-select">
-                <option value="">Auto / Default</option>
+            <select bind:value={lang} onchange={() => (savedMsg = null)} class="field-select">
+                <option value="">{m["app.common.auto_default"]()}</option>
+                {#if lang && !data.languages.some((item) => item.code === lang)}
+                    <option value={lang}>{lang}</option>
+                {/if}
                 {#each data.languages as item (item.code)}
                     <option value={item.code}>{item.name} ({item.code})</option>
                 {/each}

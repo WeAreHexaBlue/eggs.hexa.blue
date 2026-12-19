@@ -7,6 +7,14 @@ export const FUZZY_CUTOFF = 0.7;
 export const FUZZY_LIMIT = 50;
 export const FUZZY_THRESHOLD = 0.2;
 
+export const MAX_SEARCH_QUERY_LEN = 150;
+const MAX_FUZZY_QUERY_WORDS = 12;
+const MAX_FUZZY_TEXT_WORDS = 120;
+
+export function escapeLikePattern(text: string): string {
+    return text.replace(/[\\%_]/g, "\\$&");
+}
+
 function foldAccents(text: string): string {
     return text.normalize("NFD").replace(/\p{Mn}/gu, "");
 }
@@ -134,12 +142,12 @@ function sequenceSimilarity(a: string, b: string): number {
 }
 
 export function fuzzyWordScore(query: string, text: string): number {
-    const qwords = (query.toLowerCase().match(/[a-z0-9']+/g) ?? []).filter(
-        (w) => w.length >= FUZZY_MIN_WORD
-    );
+    const qwords = (query.toLowerCase().match(/[a-z0-9']+/g) ?? [])
+        .filter((w) => w.length >= FUZZY_MIN_WORD)
+        .slice(0, MAX_FUZZY_QUERY_WORDS);
     if (qwords.length === 0) return 0;
 
-    const twords = text.toLowerCase().match(/[a-z0-9']+/g) ?? [];
+    const twords = (text.toLowerCase().match(/[a-z0-9']+/g) ?? []).slice(0, MAX_FUZZY_TEXT_WORDS);
     if (twords.length === 0) return 0;
 
     let best = 0;

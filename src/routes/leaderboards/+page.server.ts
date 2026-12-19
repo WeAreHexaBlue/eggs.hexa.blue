@@ -3,7 +3,7 @@ import { inArray } from "drizzle-orm";
 import { db } from "$lib/server/db";
 import { egg, type Rating } from "$lib/server/db/bot-schema";
 import { getLeaderboard, type LeaderboardCategory } from "$lib/server/services/leaderboards";
-import { resolveWebUserProfiles } from "$lib/server/web-profiles";
+import { resolveWebUserProfiles, type WebUserProfile } from "$lib/server/web-profiles";
 
 const CATEGORIES: LeaderboardCategory[] = [
     "collections",
@@ -23,7 +23,7 @@ export interface LeaderboardEggPreview {
 }
 
 export async function load({ url, parent }) {
-    const { viewerDiscordId, showExplicit } = await parent();
+    const { viewerDiscordId, viewerIsGlobalMod, showExplicit } = await parent();
     const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
 
     const rawCat = url.searchParams.get("category") ?? "collections";
@@ -62,8 +62,12 @@ export async function load({ url, parent }) {
         userIds.push(leaderboard.self.id);
     }
 
-    const [profiles, eggRows] = await Promise.all([
-        resolveWebUserProfiles(userIds, { viewerUserId, publicMap }),
+    const [resolvedProfiles, eggRows] = await Promise.all([
+        resolveWebUserProfiles(userIds, {
+            viewerUserId,
+            isGlobalMod: viewerIsGlobalMod,
+            publicMap
+        }),
         isEggCategory && eggIds.length > 0
             ? db
                   .select({
@@ -77,6 +81,27 @@ export async function load({ url, parent }) {
                   .where(inArray(egg.id, eggIds))
             : Promise.resolve([])
     ]);
+
+    const profiles: Record<string, WebUserProfile> = {};
+    const entries = leaderboard.entries.map((entry, idx) => {
+        if (isEggCategory) {
+            if (entry.creator_id && resolvedProfiles[entry.creator_id]) {
+                profiles[`row:${idx}`] = resolvedProfiles[entry.creator_id];
+            }
+            const hideCreator =
+                !viewerIsGlobalMod &&
+                entry.creator_public === false &&
+                entry.creator_id !== null &&
+                entry.creator_id !== viewerDiscordId;
+            return hideCreator ? { ...entry, creator_id: null } : entry;
+        }
+        if (resolvedProfiles[entry.id]) {
+            profiles[`row:${idx}`] = resolvedProfiles[entry.id];
+        }
+        const hideUser =
+            !viewerIsGlobalMod && entry.public === false && entry.id !== viewerDiscordId;
+        return hideUser ? { ...entry, id: "" } : entry;
+    });
 
     const eggPreviews: Record<string, LeaderboardEggPreview> = {};
     for (const row of eggRows) {
@@ -94,7 +119,7 @@ export async function load({ url, parent }) {
 
     return {
         category,
-        leaderboard,
+        leaderboard: { ...leaderboard, entries },
         isEggCategory,
         profiles,
         eggPreviews

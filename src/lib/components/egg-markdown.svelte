@@ -1,5 +1,7 @@
 <script lang="ts">
+    import { onMount } from "svelte";
     import { SvelteSet } from "svelte/reactivity";
+    import { m } from "$lib/paraglide/messages";
     import {
         formatDiscordTimestamp,
         parseEggMarkdown,
@@ -22,6 +24,11 @@
 
     const revealedIds = new SvelteSet<number>();
     let lastText = "";
+    let mounted = $state(false);
+
+    onMount(() => {
+        mounted = true;
+    });
 
     $effect(() => {
         if (text !== lastText) {
@@ -30,11 +37,22 @@
         }
     });
 
-    function revealSpoiler(e: MouseEvent, id: number) {
+    function revealSpoiler(e: MouseEvent | KeyboardEvent, id: number) {
         if (revealedIds.has(id)) return;
         e.preventDefault();
         e.stopPropagation();
         revealedIds.add(id);
+    }
+
+    function spoilerKeydown(e: KeyboardEvent, id: number) {
+        if (e.key === "Enter" || e.key === " ") {
+            revealSpoiler(e, id);
+        }
+    }
+
+    function isoTimestamp(unix: number): string {
+        const d = new Date(unix * 1000);
+        return Number.isFinite(d.getTime()) ? d.toISOString() : `<t:${unix}>`;
     }
 
     function emojiUrl(node: Extract<EggMarkdownInline, { type: "emoji" }>): string {
@@ -69,25 +87,38 @@
                 referrerpolicy="no-referrer"
             />
         {:else if node.type === "timestamp"}
-            <span class="md-timestamp" title={formatDiscordTimestamp(node.unix, "F")}>
-                {formatDiscordTimestamp(node.unix, node.style)}
-            </span>
+            <time
+                class="md-timestamp"
+                datetime={isoTimestamp(node.unix)}
+                title={mounted ? formatDiscordTimestamp(node.unix, "F") : isoTimestamp(node.unix)}
+            >
+                {mounted
+                    ? formatDiscordTimestamp(node.unix, node.style)
+                    : isoTimestamp(node.unix).slice(0, 16).replace("T", " ") + " UTC"}
+            </time>
         {:else if node.type === "spoiler"}
             {#if interactive}
                 {@const isRevealed = revealedIds.has(node.id)}
-                <button
-                    type="button"
-                    class="md-spoiler"
-                    class:revealed={isRevealed}
-                    aria-label={isRevealed ? undefined : "Reveal spoiler"}
-                    onclick={(e) => revealSpoiler(e, node.id)}
-                >
-                    <span class:spoiler-concealed={!isRevealed}>
+                {#if isRevealed}
+                    <span class="md-spoiler revealed">
                         {@render renderInlines(node.children)}
                     </span>
-                </button>
+                {:else}
+                    <span
+                        role="button"
+                        tabindex="0"
+                        class="md-spoiler"
+                        aria-label={m["app.common.reveal_spoiler"]()}
+                        onclick={(e) => revealSpoiler(e, node.id)}
+                        onkeydown={(e) => spoilerKeydown(e, node.id)}
+                    >
+                        <span class="spoiler-concealed">
+                            {@render renderInlines(node.children)}
+                        </span>
+                    </span>
+                {/if}
             {:else}
-                <span class="md-spoiler-static" aria-label="Spoiler">
+                <span class="md-spoiler-static" aria-label={m["app.common.spoiler"]()}>
                     <span class="spoiler-concealed">{@render renderInlines(node.children)}</span>
                 </span>
             {/if}

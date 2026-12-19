@@ -207,10 +207,10 @@
         "enable_btn": "Show 18+ Content (Off)",
         "disable_btn": "18+ Content Enabled",
         "gate_title": "18+ Explicit Content Hidden",
-        "gate_desc": "This content is rated EXPLICIT. Enable 18+ mode in your browser to view it.",
+        "gate_desc": "This content is rated Explicit. Enable 18+ mode in your browser to view it.",
         "reveal_media": "Click to reveal",
-        "questionable_warning": "⚠️ QUESTIONABLE Content",
-        "explicit_warning": "🌶️ EXPLICIT Content (18+)"
+        "questionable_warning": "⚠️ Questionable Content",
+        "explicit_warning": "🌶️ Explicit Content (18+)"
     },
     "app": {
         "common": {
@@ -231,13 +231,26 @@
             "votes": "Vote score",
             "collections": "Collections",
             "battles_record": "Battle wins",
+            "stats": "Stats",
             "creator": "Creator",
             "origin": "Origin server",
             "language": "Language",
             "rating": "Rating",
             "unknown_user": "Unknown User",
             "private_user": "Private User",
-            "anonymous_egg": "System Egg"
+            "anonymous_egg": "System Egg",
+            "media_egg": "Media Egg",
+            "web": "Web",
+            "my_profile": "My Profile",
+            "auto_default": "Auto / Default",
+            "open_menu": "Open menu",
+            "close_menu": "Close menu",
+            "spoiler": "Spoiler",
+            "reveal_spoiler": "Reveal spoiler",
+            "secret_hidden": "Secret Egg (hidden after battle ended)",
+            "deleted_egg": "Deleted Egg",
+            "pending_scan": "Pending safety scan",
+            "remove_attachment": "Remove current attachment"
         }
     },
     "eggs": {

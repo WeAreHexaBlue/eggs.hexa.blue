@@ -2,6 +2,7 @@
     import { invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
+    import { readApiError } from "$lib/api-error";
     import { authClient } from "$lib/auth-client";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
@@ -14,12 +15,25 @@
 
     const battle = $derived(data.battle);
     const hasExplicitEgg = $derived(
-        battle.egg_a?.rating === "EXPLICIT" || battle.egg_b?.rating === "EXPLICIT"
+        data.blockedByExplicit ||
+            battle.egg_a?.rating === "EXPLICIT" ||
+            battle.egg_b?.rating === "EXPLICIT" ||
+            battle.egg_a_redacted === "explicit" ||
+            battle.egg_b_redacted === "explicit"
     );
-    const hasSecretEgg = $derived(Boolean(battle.egg_a?.secret || battle.egg_b?.secret));
+    const hasSecretEgg = $derived(
+        Boolean(
+            battle.egg_a?.secret ||
+            battle.egg_b?.secret ||
+            battle.egg_a_redacted === "secret" ||
+            battle.egg_b_redacted === "secret"
+        )
+    );
     const hideMeta = $derived(hasExplicitEgg || hasSecretEgg);
-    const blockedByExplicit = $derived(hasExplicitEgg && !data.showExplicit);
-    const isChallenge = $derived(Boolean(battle.user_a_id && battle.user_b_id));
+    const blockedByExplicit = $derived(data.blockedByExplicit);
+    const isChallenge = $derived(data.isChallenge);
+    const fighterAMissing = $derived(!battle.egg_a && !battle.egg_a_redacted);
+    const fighterBMissing = $derived(!battle.egg_b && !battle.egg_b_redacted);
 
     let explicitModalOpen = $state(false);
     let nowMs = $state(Date.now());
@@ -27,6 +41,11 @@
     let voting = $state(false);
     let stealing = $state(false);
     let actionError = $state<string | null>(null);
+
+    $effect(() => {
+        void battle.id;
+        actionError = null;
+    });
 
     $effect(() => {
         if (battle.status !== "OPEN") {
@@ -60,11 +79,13 @@
                 body: JSON.stringify({ choice })
             });
             if (!res.ok) {
-                const body = (await res.json()) as { message?: string };
-                actionError = body.message ?? "Could not cast vote.";
+                const err = await readApiError(res, "Could not cast vote.");
+                actionError = err.message;
                 return;
             }
             await invalidateAll();
+        } catch {
+            actionError = "Could not cast vote.";
         } finally {
             voting = false;
         }
@@ -77,14 +98,23 @@
         try {
             const res = await fetch(`/api/v1/battles/${battle.id}/steal`, { method: "POST" });
             if (!res.ok) {
-                const body = (await res.json()) as { message?: string };
-                actionError = body.message ?? "Could not claim stolen Egg.";
+                const err = await readApiError(res, "Could not claim stolen Egg.");
+                actionError = err.message;
                 return;
             }
             await invalidateAll();
+        } catch {
+            actionError = "Could not claim stolen Egg.";
         } finally {
             stealing = false;
         }
+    }
+
+    function redactedLabel(reason: string | null | undefined): string {
+        if (reason === "secret") return `⭐ ${m["app.common.secret_hidden"]()}`;
+        if (reason === "pending_scan") return `⏳ ${m["app.common.pending_scan"]()}`;
+        if (reason === "explicit") return `🌶️ ${m["explicit.badge"]()}`;
+        return m["app.common.deleted_egg"]();
     }
 
     async function signInHere() {
@@ -141,7 +171,7 @@
                         : `🎲 ${m["battles.type.public"]()}`}
                 </span>
                 <span class="meta-pill">
-                    {data.originGuild ? data.originGuild.name : "Web"}
+                    {data.originGuild ? data.originGuild.name : m["app.common.web"]()}
                 </span>
             </div>
 
@@ -163,10 +193,10 @@
                             id: String(battle.winner_id)
                         })}</strong
                     >
-                    {#if battle.winner_user_id && data.profiles[battle.winner_user_id]}
+                    {#if data.profiles["winner"]}
                         <span class="muted">
                             — {m["battles.detail.winner_user"]()}:
-                            {data.profiles[battle.winner_user_id].displayName}
+                            {data.profiles["winner"].displayName}
                         </span>
                     {/if}
                 {:else}
@@ -174,8 +204,12 @@
                 {/if}
 
                 {#if battle.stolen_at}
-                    <span class="stolen-pill">🏴 {m["battles.detail.steal_done"]()}</span>
-                {:else if battle.stealable_egg_id !== null && !battle.winner_already_collected && data.viewerDiscordId && data.viewerDiscordId === battle.winner_user_id}
+                    <span class="stolen-pill">
+                        🏴 {data.isWinner
+                            ? m["battles.detail.steal_done"]()
+                            : m["battles.detail.stolen_badge"]()}
+                    </span>
+                {:else if battle.stealable_egg_id !== null && !battle.winner_already_collected && data.isWinner}
                     <button type="button" class="btn-steal" disabled={stealing} onclick={stealEgg}>
                         🏴 {m["battles.detail.steal_btn"]()}
                     </button>
@@ -201,23 +235,23 @@
             <div class="contender">
                 <div class="contender-head">
                     <h2>{m["battles.detail.fighter_a"]()}</h2>
-                    {#if battle.user_a_id && data.profiles[battle.user_a_id]}
+                    {#if data.profiles["user_a"]}
                         <span class="challenger">
-                            {data.profiles[battle.user_a_id].displayName}
+                            {data.profiles["user_a"].displayName}
                         </span>
                     {/if}
                 </div>
                 {#if battle.egg_a}
                     <EggCard
                         egg={battle.egg_a}
-                        creatorProfile={battle.egg_a.creator_id
-                            ? data.profiles[battle.egg_a.creator_id]
-                            : null}
+                        creatorProfile={data.profiles["creator_a"] ?? null}
                         canVote={Boolean(data.viewerDiscordId)}
                         compact={false}
                     />
+                {:else}
+                    <div class="redacted-box">{redactedLabel(battle.egg_a_redacted)}</div>
                 {/if}
-                {#if battle.status === "OPEN"}
+                {#if battle.status === "OPEN" && !fighterAMissing && !fighterBMissing}
                     {#if data.viewerDiscordId}
                         <button
                             type="button"
@@ -240,23 +274,23 @@
             <div class="contender">
                 <div class="contender-head">
                     <h2>{m["battles.detail.fighter_b"]()}</h2>
-                    {#if battle.user_b_id && data.profiles[battle.user_b_id]}
+                    {#if data.profiles["user_b"]}
                         <span class="challenger">
-                            {data.profiles[battle.user_b_id].displayName}
+                            {data.profiles["user_b"].displayName}
                         </span>
                     {/if}
                 </div>
                 {#if battle.egg_b}
                     <EggCard
                         egg={battle.egg_b}
-                        creatorProfile={battle.egg_b.creator_id
-                            ? data.profiles[battle.egg_b.creator_id]
-                            : null}
+                        creatorProfile={data.profiles["creator_b"] ?? null}
                         canVote={Boolean(data.viewerDiscordId)}
                         compact={false}
                     />
+                {:else}
+                    <div class="redacted-box">{redactedLabel(battle.egg_b_redacted)}</div>
                 {/if}
-                {#if battle.status === "OPEN"}
+                {#if battle.status === "OPEN" && !fighterAMissing && !fighterBMissing}
                     {#if data.viewerDiscordId}
                         <button
                             type="button"
@@ -407,5 +441,9 @@
 
     .error-msg {
         @apply text-sm font-semibold text-red-300;
+    }
+
+    .redacted-box {
+        @apply flex min-h-40 items-center justify-center rounded-2xl border border-white/10 bg-mist-800/80 p-6 text-center text-sm font-semibold text-gray-300;
     }
 </style>

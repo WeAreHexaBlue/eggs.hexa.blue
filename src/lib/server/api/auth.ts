@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
 import { account } from "$lib/server/db/auth-schema";
-import { ApiError } from "./http";
+import { ApiError, MAX_PG_BIGINT } from "./http";
 
 export type Actor =
     | { kind: "bot" }
@@ -46,14 +46,19 @@ export async function resolveActor(event: RequestEvent): Promise<Actor> {
         .where(and(eq(account.userId, sessionUser.id), eq(account.providerId, "discord")))
         .limit(1);
 
-    if (!record || !/^\d{1,20}$/.test(record.accountId)) {
+    if (!record || !/^\d{1,19}$/.test(record.accountId)) {
+        return { kind: "anonymous" };
+    }
+
+    const discordUserId = BigInt(record.accountId);
+    if (discordUserId <= 0n || discordUserId > MAX_PG_BIGINT) {
         return { kind: "anonymous" };
     }
 
     return {
         kind: "user",
         authUserId: sessionUser.id,
-        discordUserId: BigInt(record.accountId)
+        discordUserId
     };
 }
 
@@ -87,9 +92,14 @@ export function resolveActingUserId(
     }
 
     const raw = String(suppliedUserId ?? "").trim();
-    if (!/^\d{1,20}$/.test(raw)) {
+    if (!/^\d{1,19}$/.test(raw)) {
         throw new ApiError(400, "invalid_id", `Invalid snowflake for ${field}.`);
     }
 
-    return BigInt(raw);
+    const parsed = BigInt(raw);
+    if (parsed <= 0n || parsed > MAX_PG_BIGINT) {
+        throw new ApiError(400, "invalid_id", `Invalid snowflake for ${field}.`);
+    }
+
+    return parsed;
 }

@@ -9,7 +9,8 @@ import {
     type GuildRatings,
     type Rating
 } from "$lib/server/db/bot-schema";
-import { ApiError } from "$lib/server/api/http";
+import { ApiError, isValidDiscordInviteUrl } from "$lib/server/api/http";
+import { escapeLikePattern } from "$lib/server/search";
 import {
     DEFAULT_EGGBOARD_THRESHOLD,
     isValidEggboardThreshold,
@@ -210,10 +211,27 @@ export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promis
         }
         nextBattleTimeUs = minutesToMicroseconds(patch.battle_time_minutes);
     } else if (patch.battle_time_us !== undefined) {
-        if (!Number.isSafeInteger(patch.battle_time_us) || patch.battle_time_us < 60_000_000) {
+        if (
+            !Number.isSafeInteger(patch.battle_time_us) ||
+            patch.battle_time_us < 60_000_000 ||
+            patch.battle_time_us > minutesToMicroseconds(1_000_000)
+        ) {
             throw new ApiError(400, "invalid_battle_time", "Invalid battle duration.");
         }
         nextBattleTimeUs = patch.battle_time_us;
+    }
+
+    let nextInvite = current.invite;
+    if (patch.invite !== undefined) {
+        const trimmed = patch.invite?.trim() || null;
+        if (trimmed && !isValidDiscordInviteUrl(trimmed)) {
+            throw new ApiError(
+                400,
+                "invalid_invite",
+                "Invite must be a valid https://discord.gg/ or https://discord.com/invite/ link."
+            );
+        }
+        nextInvite = trimmed;
     }
 
     let nextChannelRatings = parseChannelRatingsJson(current.channelRatingsRaw);
@@ -254,7 +272,7 @@ export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promis
             lang: nextLang,
             allowExtLang: patch.allow_ext_lang ?? current.allowExtLang,
             description: nextDescription,
-            invite: patch.invite !== undefined ? patch.invite : current.invite,
+            invite: nextInvite,
             logch: patch.logch !== undefined ? patch.logch : current.logch,
             ratings: nextRatings,
             viewJoinButton: patch.view_join_button ?? current.viewJoinButton,
@@ -285,7 +303,7 @@ export async function searchGuildRows(query?: string | null, limit = 50) {
         ? await db
               .select(GUILD_SELECTION)
               .from(guild)
-              .where(ilike(guild.description, `%${clean}%`))
+              .where(ilike(guild.description, `%${escapeLikePattern(clean)}%`))
               .limit(limit)
         : await db.select(GUILD_SELECTION).from(guild).limit(limit);
 

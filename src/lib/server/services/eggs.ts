@@ -58,11 +58,13 @@ import { playableMediaFilename } from "$lib/server/media-files";
 import { csamScanNeeded, scheduleCsamScan } from "$lib/server/scan";
 import {
     accentRegexPattern,
+    escapeLikePattern,
     expandSearchTerms,
     FUZZY_CUTOFF,
     FUZZY_LIMIT,
     FUZZY_THRESHOLD,
     fuzzyWordScore,
+    MAX_SEARCH_QUERY_LEN,
     normalizeSearchText
 } from "$lib/server/search";
 import {
@@ -250,6 +252,38 @@ export async function refreshEggEmbedPreviewById(id: number): Promise<Serialized
 export async function getEggRowById(id: number): Promise<EggRow | null> {
     const [row] = await db.select().from(egg).where(eq(egg.id, id)).limit(1);
     return row ?? null;
+}
+
+export async function findEggByMediaFilename(filename: string): Promise<EggRow | null> {
+    const clean = filename.trim();
+    if (!clean || clean.includes("/") || clean.includes("\\") || clean.includes("..")) {
+        return null;
+    }
+
+    const escaped = escapeLikePattern(clean);
+    const [row] = await db
+        .select()
+        .from(egg)
+        .where(
+            or(eq(egg.attachPath, clean), sql`${egg.attachPath} LIKE ${`%/${escaped}`} ESCAPE '\\'`)
+        )
+        .limit(1);
+    return row ?? null;
+}
+
+export function redactEggForViewer(
+    item: SerializedEgg,
+    opts: { isBot?: boolean; viewerUserId?: bigint | null; isGlobalMod?: boolean } = {}
+): SerializedEgg {
+    if (opts.isBot || opts.isGlobalMod) return item;
+    const viewerId =
+        opts.viewerUserId !== undefined && opts.viewerUserId !== null
+            ? opts.viewerUserId.toString()
+            : null;
+    if (!item.creator_public && item.creator_id !== null && item.creator_id !== viewerId) {
+        return { ...item, creator_id: null };
+    }
+    return item;
 }
 
 export async function getHydratedEggById(
@@ -574,7 +608,13 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
         }
 
         if (found.secret && opts.includeSecret === false) {
-            throw new ApiError(403, "secret", `Egg #${opts.checkId} is not publicly viewable.`, {
+            const code =
+                opts.mode === "collected"
+                    ? "not_collected"
+                    : opts.mode === "created"
+                      ? "not_created"
+                      : "not_found";
+            throw new ApiError(404, code, `Egg #${opts.checkId} not found.`, {
                 egg_id: opts.checkId
             });
         }
@@ -630,13 +670,13 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
         conditions.push(eq(egg.eggboard, true));
     }
 
-    const textQuery = opts.query?.trim() ?? "";
+    const textQuery = (opts.query?.trim() ?? "").slice(0, MAX_SEARCH_QUERY_LEN);
     if (textQuery) {
         const pattern = accentRegexPattern(textQuery);
         const terms = Array.from(expandSearchTerms(textQuery)).filter((t) => t !== textQuery);
         const pred: SQL[] = [sql`${egg.text} ~* ${pattern}`];
         for (const alt of terms) {
-            pred.push(sql`${egg.text} ILIKE ${`%${alt}%`}`);
+            pred.push(sql`${egg.text} ILIKE ${`%${escapeLikePattern(alt)}%`} ESCAPE '\\'`);
         }
         const idMatch = /^#?(\d+)$/.exec(textQuery);
         if (idMatch) {
@@ -728,6 +768,7 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
 
 export async function browseEggs(opts: {
     query?: string | null;
+    guildId?: bigint | null;
     isNsfw?: boolean;
     rating?: Rating | null;
     lang?: string | null;
@@ -737,13 +778,14 @@ export async function browseEggs(opts: {
     offset?: number;
     viewerUserId?: bigint | null;
 }): Promise<{ eggs: SerializedEgg[]; total: number; jumpEggId: number | null }> {
-    const query = (opts.query ?? "").trim();
+    const query = (opts.query ?? "").trim().slice(0, MAX_SEARCH_QUERY_LEN);
     const limit = Math.min(Math.max(opts.limit ?? 24, 1), 100);
     const offset = Math.max(opts.offset ?? 0, 0);
 
     if (!query) {
         const res = await listEggs({
             mode: "all",
+            guildId: opts.guildId ?? null,
             isNsfw: Boolean(opts.isNsfw),
             rating: opts.rating ?? null,
             lang: opts.lang ?? null,
@@ -757,6 +799,18 @@ export async function browseEggs(opts: {
         return { ...res, jumpEggId: null };
     }
 
+    const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
+    const filteredIds = opts.guildId
+        ? new Set(
+              (
+                  await db
+                      .select({ eggId: guildFilteredEggs.eggId })
+                      .from(guildFilteredEggs)
+                      .where(eq(guildFilteredEggs.guildId, opts.guildId))
+              ).map((r) => r.eggId)
+          )
+        : null;
+
     const idMatch = /^#?(\d+)$/.exec(query);
     let exactIdEgg: SerializedEgg | null = null;
     let jumpEggId: number | null = null;
@@ -767,12 +821,16 @@ export async function browseEggs(opts: {
                 skipPreview: true,
                 viewerUserId: opts.viewerUserId
             });
-            const allowedRatings = channelRatingsFor(null, Boolean(opts.isNsfw));
+            const allowedRatings = channelRatingsFor(guildRow, Boolean(opts.isNsfw));
             if (
                 candidate &&
                 !candidate.pending_scan &&
                 !candidate.secret &&
                 allowedRatings.includes(candidate.rating) &&
+                (!filteredIds || !filteredIds.has(candidate.id)) &&
+                (!guildRow ||
+                    guildRow.allowExtLang ||
+                    langBase(candidate.lang) === langBase(guildRow.lang)) &&
                 (!opts.rating || candidate.rating === opts.rating) &&
                 (!opts.lang || langBase(candidate.lang) === langBase(opts.lang)) &&
                 (!opts.eggboardOnly || candidate.eggboard)
@@ -785,6 +843,7 @@ export async function browseEggs(opts: {
 
     const matched = await searchEggs({
         query,
+        guildId: opts.guildId ?? null,
         isNsfw: Boolean(opts.isNsfw),
         limit: 500,
         viewerUserId: opts.viewerUserId
@@ -826,7 +885,7 @@ export async function searchEggs(opts: {
     limit?: number;
     viewerUserId?: bigint | null;
 }): Promise<SerializedEgg[]> {
-    const query = opts.query.trim();
+    const query = opts.query.trim().slice(0, MAX_SEARCH_QUERY_LEN);
     if (!query) return [];
 
     const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
@@ -860,14 +919,15 @@ export async function searchEggs(opts: {
 
     const textPredicates: SQL[] = [sql`${egg.text} ~* ${pattern}`];
     for (const alt of terms) {
-        textPredicates.push(sql`${egg.text} ILIKE ${`%${alt}%`}`);
+        textPredicates.push(sql`${egg.text} ILIKE ${`%${escapeLikePattern(alt)}%`} ESCAPE '\\'`);
     }
     const textFilter = textPredicates.length === 1 ? textPredicates[0] : or(...textPredicates)!;
 
     const exactCandidates = await db
         .select()
         .from(egg)
-        .where(and(...conditions, textFilter));
+        .where(and(...conditions, textFilter))
+        .limit(1000);
 
     let matched = exactCandidates.filter((row) =>
         normalizeSearchText(row.text ?? "").includes(normQuery)
@@ -1243,6 +1303,8 @@ export async function createEggWithScanHandle(input: CreateEggInput): Promise<{
                     expectedLink: created.attachLink,
                     guildId: input.originId,
                     actorId: input.creatorId,
+                    creatorId: input.creatorId,
+                    originId: input.originId,
                     isEdit: false
                 });
         } else if (guildRow.logch) {
@@ -1457,48 +1519,60 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
         const enriched = await ensureEggEmbedPreview(updated);
         const [serialized] = await hydrateEggs([enriched]);
 
-        const logGuildId = input.guildId ?? updated.originId;
-        const logGuildRow =
-            input.notifyLog === false || !logGuildId
-                ? null
-                : guildRow?.id === logGuildId
-                  ? guildRow
-                  : await findGuildRow(logGuildId);
+        const logGuildIds = new Set<bigint>();
+        if (input.notifyLog !== false) {
+            if (updated.originId !== null) logGuildIds.add(updated.originId);
+            if (input.guildId) logGuildIds.add(input.guildId);
+        }
 
         if (media?.needsScan && media.scanBytes && media.scanFilename) {
+            const ids = [...logGuildIds];
             scheduleCsamScan(updated.id, media.scanBytes, media.scanFilename, {
                 expectedHash: updated.attachHash,
                 expectedLink: updated.attachLink,
-                guildId: input.notifyLog === false ? null : logGuildId,
+                guildId: ids[0] ?? null,
+                extraLogGuildId: ids[1] ?? null,
                 actorId: input.actorId,
+                creatorId: updated.creatorId,
+                originId: updated.originId,
                 isEdit: true
             });
-        } else if (logGuildRow?.logch && !updated.pendingScan) {
-            void postGuildModLog(
-                { logch: logGuildRow.logch, lang: logGuildRow.lang },
-                {
-                    id: updated.id,
-                    text: serialized.text,
-                    attachPath: serialized.attach_path,
-                    attachLink: serialized.attach_link,
-                    mediaCredit: serialized.media_credit,
-                    embedPreview: serialized.embed_preview,
-                    rating: serialized.rating,
-                    secret: serialized.secret,
-                    eggboard: serialized.eggboard,
-                    creatorId: updated.creatorId,
-                    creatorPublic: serialized.creator_public,
-                    originId: updated.originId,
-                    originDescription: serialized.origin_description,
-                    collectionsCount: serialized.collections_count,
-                    voteScore: serialized.vote_score,
-                    battleWinsCount: serialized.battle_wins_count,
-                    battleLossesCount: serialized.battle_losses_count,
-                    battleTiesCount: serialized.battle_ties_count
-                },
-                input.actorId,
-                true
-            );
+        } else if (!updated.pendingScan && logGuildIds.size > 0) {
+            const logEggPayload = {
+                id: updated.id,
+                text: serialized.text,
+                attachPath: serialized.attach_path,
+                attachLink: serialized.attach_link,
+                mediaCredit: serialized.media_credit,
+                embedPreview: serialized.embed_preview,
+                rating: serialized.rating,
+                secret: serialized.secret,
+                eggboard: serialized.eggboard,
+                creatorId: updated.creatorId,
+                creatorPublic: serialized.creator_public,
+                originId: updated.originId,
+                originDescription: serialized.origin_description,
+                collectionsCount: serialized.collections_count,
+                voteScore: serialized.vote_score,
+                battleWinsCount: serialized.battle_wins_count,
+                battleLossesCount: serialized.battle_losses_count,
+                battleTiesCount: serialized.battle_ties_count
+            };
+
+            for (const targetGid of logGuildIds) {
+                const logGuildRow =
+                    guildRow?.id === targetGid ? guildRow : await findGuildRow(targetGid);
+                if (!logGuildRow?.logch) continue;
+                const allowManageButtons =
+                    updated.originId === null || targetGid === updated.originId;
+                void postGuildModLog(
+                    { logch: logGuildRow.logch, lang: logGuildRow.lang },
+                    logEggPayload,
+                    input.actorId,
+                    true,
+                    { allowManageButtons }
+                );
+            }
         }
 
         return serialized;

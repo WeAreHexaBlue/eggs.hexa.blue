@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 
 import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
@@ -172,6 +172,7 @@ async function editReportDiscordMessage(logMessageId: bigint, content: string): 
                 body: JSON.stringify({
                     flags: 1 << 15,
                     attachments: [],
+                    allowed_mentions: { parse: [] },
                     components: [{ type: 10, content }]
                 })
             }
@@ -216,32 +217,58 @@ export async function resolveReports(opts: {
         });
     }
 
-    const allReports = await db
-        .select({
+    const deletedReports = await db.transaction(async (tx) => {
+        const deleted = await tx.delete(report).where(eq(report.eggId, targetEggId)).returning({
             id: report.id,
             reporterId: report.reporterId,
             reason: report.reason,
-            logMessageId: report.logMessageId,
-            reporterLang: duser.lang
-        })
-        .from(report)
-        .leftJoin(duser, eq(report.reporterId, duser.id))
-        .where(eq(report.eggId, targetEggId));
+            logMessageId: report.logMessageId
+        });
+
+        if (opts.action === "rating" && opts.rating) {
+            await tx.update(egg).set({ rating: opts.rating }).where(eq(egg.id, targetEggId));
+        } else if (opts.action === "lang" && opts.lang) {
+            await tx.update(egg).set({ lang: opts.lang }).where(eq(egg.id, targetEggId));
+        } else if (opts.action === "delete_ban") {
+            if (targetEgg?.creatorId !== null && targetEgg?.creatorId !== undefined) {
+                await tx
+                    .update(duser)
+                    .set({ banned: true })
+                    .where(eq(duser.id, targetEgg.creatorId));
+            }
+        }
+
+        return deleted;
+    });
+
+    if (deletedReports.length === 0) {
+        throw new ApiError(404, "not_found", "This report has already been resolved.");
+    }
 
     let creatorIdStr = "unknown";
-    if (opts.action === "rating" && opts.rating) {
-        await db.update(egg).set({ rating: opts.rating }).where(eq(egg.id, targetEggId));
-    } else if (opts.action === "lang" && opts.lang) {
-        await db.update(egg).set({ lang: opts.lang }).where(eq(egg.id, targetEggId));
-    } else if (opts.action === "delete") {
+    if (opts.action === "delete") {
         await deleteEggById(targetEggId);
     } else if (opts.action === "delete_ban") {
         if (targetEgg?.creatorId !== null && targetEgg?.creatorId !== undefined) {
             creatorIdStr = targetEgg.creatorId.toString();
-            await db.update(duser).set({ banned: true }).where(eq(duser.id, targetEgg.creatorId));
         }
         await deleteEggById(targetEggId);
     }
+
+    const reporterIds = [...new Set(deletedReports.map((r) => r.reporterId))];
+    const reporterLangRows =
+        reporterIds.length > 0
+            ? await db
+                  .select({ id: duser.id, lang: duser.lang })
+                  .from(duser)
+                  .where(inArray(duser.id, reporterIds))
+            : [];
+    const reporterLangMap = new Map(reporterLangRows.map((r) => [r.id, r.lang]));
+
+    const allReports = deletedReports.map((r) => ({
+        ...r,
+        reporterLang: reporterLangMap.get(r.reporterId) ?? ""
+    }));
 
     const locales = await getAllBotLocaleData();
     const enReportLines = (locales.en?.lines?.eggs as Record<string, unknown> | undefined)
@@ -290,7 +317,6 @@ export async function resolveReports(opts: {
     }
 
     await Promise.allSettled(sideEffects);
-    await db.delete(report).where(eq(report.eggId, targetEggId));
 
     return {
         egg_id: targetEggId,

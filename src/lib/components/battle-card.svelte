@@ -15,6 +15,19 @@
 
     let { battle, profiles = {}, guilds = {} }: Props = $props();
 
+    const userALabel = $derived(
+        profiles[`battle:${battle.id}:a`]?.displayName ??
+            (battle.user_a_id ? profiles[battle.user_a_id]?.displayName : null) ??
+            m["app.common.private_user"]()
+    );
+    const userBLabel = $derived(
+        profiles[`battle:${battle.id}:b`]?.displayName ??
+            (battle.user_b_id ? profiles[battle.user_b_id]?.displayName : null) ??
+            m["app.common.private_user"]()
+    );
+    const showUserA = $derived(Boolean(battle.user_a_id || profiles[`battle:${battle.id}:a`]));
+    const showUserB = $derived(Boolean(battle.user_b_id || profiles[`battle:${battle.id}:b`]));
+
     let nowMs = $state(Date.now());
 
     $effect(() => {
@@ -27,13 +40,13 @@
     });
 
     const countdown = $derived(formatCountdown(battle.ends_at, nowMs));
-    const isChallenge = $derived(Boolean(battle.user_a_id && battle.user_b_id));
+    const isChallenge = $derived(showUserA && showUserB);
     const totalVotes = $derived(battle.votes_a + battle.votes_b);
     const pctA = $derived(totalVotes > 0 ? Math.round((battle.votes_a / totalVotes) * 100) : 50);
     const guildName = $derived(
         battle.guild_id
             ? (guilds[battle.guild_id]?.name ?? `Server #${battle.guild_id.slice(-4)}`)
-            : "Web"
+            : m["app.common.web"]()
     );
 </script>
 
@@ -78,16 +91,22 @@
                 </span>
                 <span class="votes">{battle.votes_a}</span>
             </div>
-            {#if battle.user_a_id}
-                <p class="challenger">
-                    {profiles[battle.user_a_id]?.displayName ?? m["app.common.private_user"]()}
-                </p>
+            {#if showUserA}
+                <p class="challenger">{userALabel}</p>
             {/if}
             <p class="snippet">
-                {#if battle.egg_a?.text}
+                {#if battle.egg_a_redacted === "secret"}
+                    ⭐ {m["app.common.secret_hidden"]()}
+                {:else if battle.egg_a_redacted === "pending_scan"}
+                    🛡️ {m["app.common.pending_scan"]()}
+                {:else if battle.egg_a_redacted === "explicit"}
+                    🌶️ {m["explicit.badge"]()}
+                {:else if !battle.egg_a}
+                    {m["app.common.deleted_egg"]()}
+                {:else if battle.egg_a.text}
                     <EggMarkdown text={battle.egg_a.text} inlineOnly interactive={false} />
                 {:else}
-                    Media Egg
+                    {m["app.common.media_egg"]()}
                 {/if}
             </p>
         </div>
@@ -107,16 +126,22 @@
                 </span>
                 <span class="votes">{battle.votes_b}</span>
             </div>
-            {#if battle.user_b_id}
-                <p class="challenger">
-                    {profiles[battle.user_b_id]?.displayName ?? m["app.common.private_user"]()}
-                </p>
+            {#if showUserB}
+                <p class="challenger">{userBLabel}</p>
             {/if}
             <p class="snippet">
-                {#if battle.egg_b?.text}
+                {#if battle.egg_b_redacted === "secret"}
+                    ⭐ {m["app.common.secret_hidden"]()}
+                {:else if battle.egg_b_redacted === "pending_scan"}
+                    🛡️ {m["app.common.pending_scan"]()}
+                {:else if battle.egg_b_redacted === "explicit"}
+                    🌶️ {m["explicit.badge"]()}
+                {:else if !battle.egg_b}
+                    {m["app.common.deleted_egg"]()}
+                {:else if battle.egg_b.text}
                     <EggMarkdown text={battle.egg_b.text} inlineOnly interactive={false} />
                 {:else}
-                    Media Egg
+                    {m["app.common.media_egg"]()}
                 {/if}
             </p>
         </div>
@@ -167,7 +192,7 @@
     }
 
     .fighter {
-        @apply flex flex-col gap-1 rounded-xl border border-white/10 bg-black/30 p-3;
+        @apply flex min-w-0 flex-col gap-1 rounded-xl border border-white/10 bg-black/30 p-3;
 
         &.winner {
             @apply border-yellow-400/50 bg-yellow-500/10;

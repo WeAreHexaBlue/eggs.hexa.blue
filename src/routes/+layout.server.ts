@@ -1,4 +1,5 @@
 import { resolveActor } from "$lib/server/api/auth";
+import { isGlobalMod } from "$lib/server/discord";
 import { EXPLICIT_COOKIE_NAME, resolveExplicitPreference } from "$lib/web-app";
 
 export async function load({ cookies, request, locals }) {
@@ -7,9 +8,12 @@ export async function load({ cookies, request, locals }) {
         cookies.get(EXPLICIT_COOKIE_NAME),
         request.headers.get("user-agent")
     );
+    const viewerIsGlobalMod =
+        actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
 
     return {
         viewerDiscordId: actor.kind === "user" ? actor.discordUserId.toString() : null,
+        viewerIsGlobalMod,
         showExplicit
     };
 }

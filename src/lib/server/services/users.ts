@@ -13,7 +13,6 @@ import {
 } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
 import { getBotLanguages } from "$lib/server/languages";
-import { getLeaderboard } from "$lib/server/services/leaderboards";
 
 export type UserRow = typeof duser.$inferSelect;
 
@@ -224,26 +223,67 @@ export async function getUserStats(userId: bigint) {
         db.select({ c: count() }).from(eggVote).where(eq(eggVote.voterId, userId))
     ]);
 
-    const [colLb, creLb, batLb] = await Promise.all([
-        getLeaderboard("collections", { limit: 1, selfId: userId }),
-        getLeaderboard("creations", { limit: 1, selfId: userId }),
-        getLeaderboard("battlers", { limit: 1, selfId: userId })
+    const collectedCount = Number(collectedRow?.c ?? 0);
+    const [colRankRow, creRankRow, batRankRow] = await Promise.all([
+        collectedCount > 0
+            ? db.execute(sql`
+                SELECT (count(*) + 1)::int AS rank
+                FROM (
+                    SELECT uce.user_id
+                    FROM user_collected_eggs uce
+                    INNER JOIN egg e ON e.id = uce.egg_id AND e.pending_scan = false
+                    GROUP BY uce.user_id
+                    HAVING count(*) > ${collectedCount}
+                ) h
+            `)
+            : Promise.resolve(null),
+        created > 0
+            ? db.execute(sql`
+                SELECT (count(*) + 1)::int AS rank
+                FROM (
+                    SELECT e.creator_id
+                    FROM egg e
+                    WHERE e.pending_scan = false AND e.creator_id IS NOT NULL
+                    GROUP BY e.creator_id
+                    HAVING count(*) > ${created}
+                ) h
+            `)
+            : Promise.resolve(null),
+        wins > 0
+            ? db.execute(sql`
+                SELECT (count(*) + 1)::int AS rank
+                FROM (
+                    SELECT b.winner_user_id
+                    FROM battle b
+                    WHERE b.winner_user_id IS NOT NULL
+                    GROUP BY b.winner_user_id
+                    HAVING count(*) > ${wins}
+                ) h
+            `)
+            : Promise.resolve(null)
     ]);
+
+    const extractRank = (res: unknown): number | null => {
+        if (!res) return null;
+        const rows = Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? []);
+        const first = rows[0] as { rank?: number | string } | undefined;
+        return first?.rank !== undefined ? Number(first.rank) : null;
+    };
 
     return {
         exists: true,
         user: serializeUser(userRow),
         stats: {
             total_eggs: Number(totalEggsRow?.c ?? 0),
-            collected: Number(collectedRow?.c ?? 0),
+            collected: collectedCount,
             collected_secret: Number(collectedSecretRow?.c ?? 0),
-            collected_rank: colLb.self && colLb.self.count > 0 ? colLb.self.rank : null,
+            collected_rank: extractRank(colRankRow),
             created,
             created_secret: createdSecret,
             times_collected: timesCollected,
             total_vote_score: totalVoteScore,
             egg_wins: eggWins,
-            created_rank: creLb.self && creLb.self.count > 0 ? creLb.self.rank : null,
+            created_rank: extractRank(creRankRow),
             top_collected: topCollected,
             top_winner: topWinner,
             top_voted: topVoted,
@@ -252,7 +292,7 @@ export async function getUserStats(userId: bigint) {
             ties,
             votes_cast: Number(votesRow?.c ?? 0),
             egg_votes_cast: Number(eggVotesRow?.c ?? 0),
-            battler_rank: batLb.self && batLb.self.count > 0 ? batLb.self.rank : null
+            battler_rank: extractRank(batRankRow)
         }
     };
 }

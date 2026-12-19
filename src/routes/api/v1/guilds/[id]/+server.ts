@@ -9,7 +9,7 @@ import {
     parseSnowflake
 } from "$lib/server/api/http";
 import { hasGuildManagePermission } from "$lib/server/discord";
-import { normalizeChannelRatings } from "$lib/server/guild-settings";
+import { CHANNEL_RATING_KEYS, normalizeChannelRatings } from "$lib/server/guild-settings";
 import {
     deleteGuildRow,
     findGuildRow,
@@ -18,6 +18,8 @@ import {
     serializeGuild,
     updateGuildRow
 } from "$lib/server/services/guilds";
+import { fetchGuildChannels } from "$lib/server/utils";
+import { parseChannelRatingsJson } from "$lib/server/guild-settings";
 
 export async function GET(event) {
     return handleApi(async () => {
@@ -115,6 +117,83 @@ export async function PATCH(event) {
         }
         if (typeof body.eggboard_secret_enabled === "boolean") {
             patch.eggboard_secret_enabled = body.eggboard_secret_enabled;
+        }
+
+        if (actor.kind === "user") {
+            const needsChannelCheck =
+                patch.logch !== undefined ||
+                patch.eggboard_channel_id !== undefined ||
+                patch.channel_ratings !== undefined;
+
+            if (needsChannelCheck) {
+                let channels: DiscordChannel[];
+                try {
+                    channels = await fetchGuildChannels(guildId.toString());
+                } catch {
+                    throw new ApiError(502, "discord_error", "Could not verify server channels.");
+                }
+
+                const textChs = channels.filter((c) => c.type === 0 || c.type === 5);
+                const validTextIds = new Set(textChs.map((c) => c.id));
+                const nsfwIds = new Set(textChs.filter((c) => Boolean(c.nsfw)).map((c) => c.id));
+                const current = await getOrCreateGuildRow(guildId);
+                const currentChRatings = parseChannelRatingsJson(current.channelRatingsRaw);
+                const existingOverrideIds = new Set(
+                    CHANNEL_RATING_KEYS.flatMap((key) => currentChRatings[key])
+                );
+                const existingExplicitIds = new Set(currentChRatings.explicit);
+
+                if (
+                    patch.logch !== undefined &&
+                    patch.logch !== null &&
+                    !validTextIds.has(patch.logch.toString()) &&
+                    patch.logch !== current.logch
+                ) {
+                    throw new ApiError(
+                        400,
+                        "invalid_logch",
+                        "Invalid log channel for this server."
+                    );
+                }
+
+                if (
+                    patch.eggboard_channel_id !== undefined &&
+                    patch.eggboard_channel_id !== null &&
+                    !validTextIds.has(patch.eggboard_channel_id.toString()) &&
+                    patch.eggboard_channel_id !== current.eggboardChannelId
+                ) {
+                    throw new ApiError(
+                        400,
+                        "invalid_eggboard_channel",
+                        "Invalid Eggboard channel for this server."
+                    );
+                }
+
+                if (patch.channel_ratings !== undefined) {
+                    for (const key of CHANNEL_RATING_KEYS) {
+                        for (const chId of patch.channel_ratings[key]) {
+                            if (!validTextIds.has(chId) && !existingOverrideIds.has(chId)) {
+                                throw new ApiError(
+                                    400,
+                                    "invalid_channel_ratings",
+                                    "Invalid channel ID in channel_ratings."
+                                );
+                            }
+                            if (
+                                key === "explicit" &&
+                                !nsfwIds.has(chId) &&
+                                !existingExplicitIds.has(chId)
+                            ) {
+                                throw new ApiError(
+                                    400,
+                                    "explicit_requires_nsfw",
+                                    "Explicit default rating requires an NSFW channel."
+                                );
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         const updated = await updateGuildRow(guildId, patch);

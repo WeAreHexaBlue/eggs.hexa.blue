@@ -1,6 +1,7 @@
 import { requireAuth, resolveActor } from "$lib/server/api/auth";
 import { ApiError, handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
 import { acceptWebChallenge } from "$lib/server/services/challenges";
+import { buildAllowedRatings, isCrawlerUserAgent } from "$lib/web-app";
 
 export async function POST(event) {
     return handleApi(async () => {
@@ -15,11 +16,14 @@ export async function POST(event) {
             body.egg_b_id !== undefined && body.egg_b_id !== null
                 ? parsePositiveInt(body.egg_b_id, "egg_b_id")
                 : null;
+        const allowExplicit =
+            Boolean(body.is_nsfw) && !isCrawlerUserAgent(event.request.headers.get("user-agent"));
 
         const result = await acceptWebChallenge({
             code: event.params.code,
             acceptorId: actor.discordUserId,
-            eggBId
+            eggBId,
+            allowedRatings: buildAllowedRatings(allowExplicit)
         });
 
         return jsonOk(result, 201);

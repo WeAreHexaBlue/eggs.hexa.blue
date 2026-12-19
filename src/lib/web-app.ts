@@ -104,27 +104,47 @@ export function resolveExplicitPreference(
     return cookieValue === "1" || cookieValue === "true";
 }
 
+export function isSafeHttpUrl(raw: string | null | undefined): boolean {
+    if (!raw) return false;
+    try {
+        const parsed = new URL(raw);
+        return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+        return false;
+    }
+}
+
 export function setExplicitCookie(enabled: boolean): void {
     if (typeof document === "undefined") return;
     const value = enabled ? "1" : "0";
-    document.cookie = `${EXPLICIT_COOKIE_NAME}=${value}; Path=/; Max-Age=2592000; SameSite=Lax`;
+    const secure = location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${EXPLICIT_COOKIE_NAME}=${value}; Path=/; Max-Age=2592000; SameSite=Lax${secure}`;
+}
+
+function safeExternalOrNull(raw: string | null | undefined): string | null {
+    return isSafeHttpUrl(raw) ? (raw as string) : null;
 }
 
 export function classifyWebMedia(egg: WebMediaInput): ClassifiedWebMedia {
     if (egg.media_url) {
-        const probe = egg.media_filename ?? egg.media_url;
-        return {
-            kind: isVideoUrl(probe) ? "video" : "image",
-            url: egg.media_url,
-            posterUrl: null,
-            directMediaUrl: egg.media_url
-        };
+        const isSafeLocal = egg.media_url.startsWith("/api/v1/media/");
+        const safeUrl = isSafeLocal ? egg.media_url : safeExternalOrNull(egg.media_url);
+        if (safeUrl) {
+            const probe = egg.media_filename ?? safeUrl;
+            return {
+                kind: isVideoUrl(probe) ? "video" : "image",
+                url: safeUrl,
+                posterUrl: null,
+                directMediaUrl: safeUrl
+            };
+        }
     }
 
     const preview = egg.embed_preview;
     if (preview && !preview.failed) {
-        const direct = preview.direct_media_url ?? null;
-        const poster = preview.thumbnail_url ?? null;
+        const direct = safeExternalOrNull(preview.direct_media_url);
+        const poster = safeExternalOrNull(preview.thumbnail_url);
+        const pageUrl = safeExternalOrNull(egg.attach_link) ?? safeExternalOrNull(preview.url);
         if (direct && isVideoUrl(direct)) {
             return {
                 kind: "video",
@@ -133,34 +153,37 @@ export function classifyWebMedia(egg: WebMediaInput): ClassifiedWebMedia {
                 directMediaUrl: direct
             };
         }
-        return {
-            kind: "embed",
-            url: egg.attach_link ?? preview.url,
-            posterUrl: poster,
-            directMediaUrl: direct
-        };
-    }
-
-    if (egg.attach_link) {
-        if (isVideoUrl(egg.attach_link)) {
+        if (pageUrl || poster || direct) {
             return {
-                kind: "video",
-                url: egg.attach_link,
-                posterUrl: null,
-                directMediaUrl: egg.attach_link
+                kind: "embed",
+                url: pageUrl,
+                posterUrl: poster,
+                directMediaUrl: direct
             };
         }
-        if (isImageUrl(egg.attach_link)) {
+    }
+
+    const safeLink = safeExternalOrNull(egg.attach_link);
+    if (safeLink) {
+        if (isVideoUrl(safeLink)) {
+            return {
+                kind: "video",
+                url: safeLink,
+                posterUrl: null,
+                directMediaUrl: safeLink
+            };
+        }
+        if (isImageUrl(safeLink)) {
             return {
                 kind: "image",
-                url: egg.attach_link,
+                url: safeLink,
                 posterUrl: null,
-                directMediaUrl: egg.attach_link
+                directMediaUrl: safeLink
             };
         }
         return {
             kind: "link",
-            url: egg.attach_link,
+            url: safeLink,
             posterUrl: null,
             directMediaUrl: null
         };

@@ -116,6 +116,19 @@ describe("media classification and countdown formatting", () => {
         );
         assert.equal(classifyWebMedia({ attach_link: "https://example.com" }).kind, "link");
         assert.equal(classifyWebMedia({}).kind, "none");
+        assert.equal(classifyWebMedia({ attach_link: "javascript:alert(1)" }).kind, "none");
+        assert.equal(classifyWebMedia({ attach_link: "data:text/html,<script>" }).kind, "none");
+        assert.equal(
+            classifyWebMedia({
+                embed_preview: {
+                    url: "javascript:alert(1)",
+                    direct_media_url: "data:image/svg+xml,<svg/>",
+                    thumbnail_url: "javascript:alert(2)",
+                    fetched_at: "2026-01-01T00:00:00Z"
+                }
+            }).kind,
+            "none"
+        );
     });
 
     it("formats countdown labels under and over an hour", () => {

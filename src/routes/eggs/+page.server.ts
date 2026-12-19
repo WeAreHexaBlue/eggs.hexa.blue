@@ -1,12 +1,21 @@
 import type { Rating } from "$lib/server/db/bot-schema";
-import { browseEggs, listEggs, type SerializedEgg } from "$lib/server/services/eggs";
-import { listLanguagesSafe, resolveWebUserProfiles } from "$lib/server/web-profiles";
+import {
+    browseEggs,
+    listEggs,
+    redactEggForViewer,
+    type SerializedEgg
+} from "$lib/server/services/eggs";
+import {
+    listLanguagesSafe,
+    resolveWebUserProfiles,
+    type WebUserProfile
+} from "$lib/server/web-profiles";
 import { buildAllowedRatings, normalizeEggSort } from "$lib/web-app";
 
 const PAGE_SIZE = 24;
 
 export async function load({ url, parent }) {
-    const { viewerDiscordId, showExplicit } = await parent();
+    const { viewerDiscordId, viewerIsGlobalMod, showExplicit } = await parent();
     const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
 
     const tabParam = url.searchParams.get("tab") ?? "explore";
@@ -28,8 +37,7 @@ export async function load({ url, parent }) {
     const sort = normalizeEggSort(url.searchParams.get("sort"));
 
     const pageRaw = Number(url.searchParams.get("page") ?? "1");
-    const pageNum = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
-    const offset = (pageNum - 1) * PAGE_SIZE;
+    let pageNum = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
 
     const languages = await listLanguagesSafe();
 
@@ -48,32 +56,27 @@ export async function load({ url, parent }) {
             totalPages: 1,
             jumpEggId: null as number | null,
             eggs: [] as SerializedEgg[],
-            creatorProfiles: {},
+            creatorProfiles: {} as Record<string, WebUserProfile>,
             languages,
             needsSignIn: true
         };
     }
 
-    let eggs: SerializedEgg[];
-    let total: number;
-    let jumpEggId: number | null = null;
-
-    if (tab === "explore") {
-        const res = await browseEggs({
-            query: q,
-            isNsfw: showExplicit,
-            rating: rating || null,
-            lang: lang || null,
-            eggboardOnly,
-            sort,
-            limit: PAGE_SIZE,
-            offset,
-            viewerUserId
-        });
-        eggs = res.eggs;
-        total = res.total;
-        jumpEggId = res.jumpEggId;
-    } else {
+    const fetchPage = async (targetPage: number) => {
+        const offset = (targetPage - 1) * PAGE_SIZE;
+        if (tab === "explore") {
+            return browseEggs({
+                query: q,
+                isNsfw: showExplicit,
+                rating: rating || null,
+                lang: lang || null,
+                eggboardOnly,
+                sort,
+                limit: PAGE_SIZE,
+                offset,
+                viewerUserId
+            });
+        }
         const res = await listEggs({
             mode: tab,
             userId: viewerUserId,
@@ -89,23 +92,37 @@ export async function load({ url, parent }) {
             offset,
             viewerUserId
         });
-        eggs = res.eggs;
-        total = res.total;
         const idMatch = /^#?(\d+)$/.exec(q);
+        let jump: number | null = null;
         if (idMatch) {
             const parsedId = Number(idMatch[1]);
-            if (Number.isSafeInteger(parsedId) && eggs.some((e) => e.id === parsedId)) {
-                jumpEggId = parsedId;
+            if (Number.isSafeInteger(parsedId) && res.eggs.some((e) => e.id === parsedId)) {
+                jump = parsedId;
             }
         }
+        return { ...res, jumpEggId: jump };
+    };
+
+    let pageRes = await fetchPage(pageNum);
+    const totalPages = Math.max(1, Math.ceil(pageRes.total / PAGE_SIZE));
+    if (pageNum > totalPages && pageRes.total > 0) {
+        pageNum = totalPages;
+        pageRes = await fetchPage(pageNum);
     }
 
-    const creatorProfiles = await resolveWebUserProfiles(
-        eggs.map((e) => e.creator_id),
-        { viewerUserId }
+    const resolvedProfiles = await resolveWebUserProfiles(
+        pageRes.eggs.map((e) => e.creator_id),
+        { viewerUserId, isGlobalMod: viewerIsGlobalMod }
     );
 
-    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    // Key by Egg ID (never private user ID) and redact creator_id on private Eggs.
+    const creatorProfiles: Record<string, WebUserProfile> = {};
+    const eggs = pageRes.eggs.map((item) => {
+        if (item.creator_id && resolvedProfiles[item.creator_id]) {
+            creatorProfiles[String(item.id)] = resolvedProfiles[item.creator_id];
+        }
+        return redactEggForViewer(item, { viewerUserId, isGlobalMod: viewerIsGlobalMod });
+    });
 
     return {
         tab,
@@ -117,9 +134,9 @@ export async function load({ url, parent }) {
         sort,
         page: pageNum,
         pageSize: PAGE_SIZE,
-        total,
+        total: pageRes.total,
         totalPages,
-        jumpEggId,
+        jumpEggId: pageRes.jumpEggId,
         eggs,
         creatorProfiles,
         languages,

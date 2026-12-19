@@ -43,7 +43,9 @@ export async function POST(event) {
         const guildId = parseOptionalSnowflake(body.guild_id, "guild_id");
         const isNsfw = Boolean(body.is_nsfw);
         const excludeIds = Array.isArray(body.exclude_ids)
-            ? body.exclude_ids.map((v, i) => parsePositiveInt(v, `exclude_ids[${i}]`))
+            ? (actor.kind === "bot" ? body.exclude_ids : body.exclude_ids.slice(0, 50)).map(
+                  (v, i) => parsePositiveInt(v, `exclude_ids[${i}]`)
+              )
             : undefined;
         let targetVoteScore: number | null = null;
         if (body.target_vote_score !== undefined && body.target_vote_score !== null) {

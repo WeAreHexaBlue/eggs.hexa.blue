@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
     accentRegexPattern,
+    escapeLikePattern,
     expandSearchTerms,
     fuzzyWordScore,
     normalizeSearchText
@@ -40,5 +41,13 @@ describe("fuzzyWordScore", () => {
         const score = fuzzyWordScore("chocolte", normalizeSearchText("Delicious chocolate cake"));
         assert.ok(score > 0.85, `Expected high score, got ${score}`);
         assert.equal(fuzzyWordScore("cat", "dog"), 0);
+    });
+
+    it("escapes LIKE metacharacters and stays bounded on very long strings", () => {
+        assert.equal(escapeLikePattern("50%_done\\now"), "50\\%\\_done\\\\now");
+        const longQuery = Array.from({ length: 40 }, () => "chocolate").join(" ");
+        const longText = Array.from({ length: 300 }, () => "chocolte").join(" ");
+        const score = fuzzyWordScore(longQuery, longText);
+        assert.ok(score >= 0 && score <= 1);
     });
 });

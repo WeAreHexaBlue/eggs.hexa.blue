@@ -1,9 +1,10 @@
-import { and, count, eq, inArray, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 
 import { db } from "$lib/server/db";
 import {
     battle,
     battleVote,
+    duser,
     egg,
     guild,
     guildFilteredEggs,
@@ -24,6 +25,7 @@ import {
     getEggRowById,
     hydrateEggs,
     pickRandomEgg,
+    redactEggForViewer,
     type SerializedEgg
 } from "$lib/server/services/eggs";
 import { getOrCreateUser } from "$lib/server/services/users";
@@ -39,6 +41,8 @@ export interface SerializedBattle {
     egg_b_id: number | null;
     user_a_id: string | null;
     user_b_id: string | null;
+    user_a_public?: boolean;
+    user_b_public?: boolean;
     ends_at: string;
     status: BattleStatus;
     winner_id: number | null;
@@ -52,8 +56,101 @@ export interface SerializedBattle {
     votes_b: number;
     egg_a: SerializedEgg | null;
     egg_b: SerializedEgg | null;
+    egg_a_redacted?: "secret" | "pending_scan" | "explicit" | null;
+    egg_b_redacted?: "secret" | "pending_scan" | "explicit" | null;
     guild_lang?: string;
     my_vote?: number | null;
+}
+
+export async function isEggInOpenBattle(eggId: number): Promise<boolean> {
+    const [row] = await db
+        .select({ id: battle.id })
+        .from(battle)
+        .where(
+            and(eq(battle.status, "OPEN"), or(eq(battle.eggAId, eggId), eq(battle.eggBId, eggId)))
+        )
+        .limit(1);
+    return Boolean(row);
+}
+
+export function redactBattleForViewer(
+    b: SerializedBattle,
+    opts: {
+        isBot?: boolean;
+        viewerUserId?: bigint | null;
+        isGlobalMod?: boolean;
+        collectedEggIds?: Set<number>;
+        showExplicit?: boolean;
+    } = {}
+): SerializedBattle {
+    if (opts.isBot) return b;
+
+    const viewerId =
+        opts.viewerUserId !== undefined && opts.viewerUserId !== null
+            ? opts.viewerUserId.toString()
+            : null;
+    const isMod = Boolean(opts.isGlobalMod);
+    const isParticipant =
+        viewerId !== null && (viewerId === b.user_a_id || viewerId === b.user_b_id);
+
+    const redactSide = (
+        sideEgg: SerializedEgg | null
+    ): { egg: SerializedEgg | null; reason: "secret" | "pending_scan" | "explicit" | null } => {
+        if (!sideEgg) return { egg: null, reason: null };
+
+        if (sideEgg.pending_scan && !isMod) {
+            return { egg: null, reason: "pending_scan" };
+        }
+
+        if (opts.showExplicit === false && sideEgg.rating === "EXPLICIT") {
+            return { egg: null, reason: "explicit" };
+        }
+
+        if (sideEgg.secret && b.status === "FINISHED" && !isMod && !isParticipant) {
+            const isCreator = viewerId !== null && sideEgg.creator_id === viewerId;
+            const isCollector = opts.collectedEggIds?.has(sideEgg.id) ?? false;
+            if (!isCreator && !isCollector) {
+                return { egg: null, reason: "secret" };
+            }
+        }
+
+        return {
+            egg: redactEggForViewer(sideEgg, {
+                isBot: false,
+                viewerUserId: opts.viewerUserId,
+                isGlobalMod: isMod
+            }),
+            reason: null
+        };
+    };
+
+    const a = redactSide(b.egg_a);
+    const bSide = redactSide(b.egg_b);
+
+    const hideUserA =
+        !isMod && b.user_a_public === false && b.user_a_id !== null && b.user_a_id !== viewerId;
+    const hideUserB =
+        !isMod && b.user_b_public === false && b.user_b_id !== null && b.user_b_id !== viewerId;
+    const hideWinner =
+        b.winner_user_id !== null &&
+        ((b.winner_user_id === b.user_a_id && hideUserA) ||
+            (b.winner_user_id === b.user_b_id && hideUserB));
+    const hideLoser =
+        b.loser_user_id !== null &&
+        ((b.loser_user_id === b.user_a_id && hideUserA) ||
+            (b.loser_user_id === b.user_b_id && hideUserB));
+
+    return {
+        ...b,
+        egg_a: a.egg,
+        egg_b: bSide.egg,
+        egg_a_redacted: a.reason,
+        egg_b_redacted: bSide.reason,
+        user_a_id: hideUserA ? null : b.user_a_id,
+        user_b_id: hideUserB ? null : b.user_b_id,
+        winner_user_id: hideWinner ? null : b.winner_user_id,
+        loser_user_id: hideLoser ? null : b.loser_user_id
+    };
 }
 
 export async function fightPoolIds(userId: bigint): Promise<number[]> {
@@ -256,7 +353,13 @@ export async function serializeBattles(
         )
     ];
 
-    const [eggRows, voteRows] = await Promise.all([
+    const fighterUserIds = [
+        ...new Set(
+            rows.flatMap((r) => [r.userAId, r.userBId]).filter((id): id is bigint => id !== null)
+        )
+    ];
+
+    const [eggRows, voteRows, userPublicRows] = await Promise.all([
         eggIds.length > 0 ? db.select().from(egg).where(inArray(egg.id, eggIds)) : [],
         db
             .select({
@@ -265,10 +368,17 @@ export async function serializeBattles(
                 voterId: battleVote.voterId
             })
             .from(battleVote)
-            .where(inArray(battleVote.battleId, battleIds))
+            .where(inArray(battleVote.battleId, battleIds)),
+        fighterUserIds.length > 0
+            ? db
+                  .select({ id: duser.id, public: duser.public })
+                  .from(duser)
+                  .where(inArray(duser.id, fighterUserIds))
+            : []
     ]);
 
-    const hydratedEggs = await hydrateEggs(eggRows);
+    const userPublicMap = new Map(userPublicRows.map((u) => [u.id, u.public]));
+    const hydratedEggs = await hydrateEggs(eggRows, viewerUserId);
     const eggMap = new Map(hydratedEggs.map((e) => [e.id, e]));
 
     const counts = new Map<bigint, { a: number; b: number; myVote: number | null }>();
@@ -345,6 +455,8 @@ export async function serializeBattles(
             egg_b_id: row.eggBId,
             user_a_id: row.userAId !== null ? row.userAId.toString() : null,
             user_b_id: row.userBId !== null ? row.userBId.toString() : null,
+            user_a_public: row.userAId !== null ? (userPublicMap.get(row.userAId) ?? true) : true,
+            user_b_public: row.userBId !== null ? (userPublicMap.get(row.userBId) ?? true) : true,
             ends_at: row.endsAt,
             status: row.status,
             winner_id: row.winnerId,
@@ -373,55 +485,85 @@ export async function finalizeBattleRow(row: BattleRow): Promise<{
     finalized: boolean;
     battle: SerializedBattle;
 }> {
-    const { votes_a, votes_b } = await countBattleVotes(row.id);
+    const txResult = await db.transaction(async (tx) => {
+        const [locked] = await tx
+            .select()
+            .from(battle)
+            .where(eq(battle.id, row.id))
+            .for("update")
+            .limit(1);
 
-    let winnerId: number | null = null;
-    let winnerUserId: bigint | null = null;
-
-    if (votes_a > votes_b) {
-        winnerId = row.eggAId;
-        winnerUserId = row.userAId;
-    } else if (votes_b > votes_a) {
-        winnerId = row.eggBId;
-        winnerUserId = row.userBId;
-    }
-
-    if (winnerId !== null) {
-        const winnerEgg = await getEggRowById(winnerId);
-        if (!winnerEgg) {
-            winnerId = null;
+        if (!locked || locked.status !== "OPEN") {
+            return { finalized: false, row: locked ?? row };
         }
-    }
 
-    const updated = await db
-        .update(battle)
-        .set({
-            winnerId,
-            winnerUserId: winnerId !== null ? winnerUserId : null,
-            status: "FINISHED"
-        })
-        .where(and(eq(battle.id, row.id), eq(battle.status, "OPEN")))
-        .returning();
+        const voteRows = await tx
+            .select({ choice: battleVote.choice })
+            .from(battleVote)
+            .where(eq(battleVote.battleId, locked.id));
 
-    if (updated.length === 0) {
-        const [latest] = await db.select().from(battle).where(eq(battle.id, row.id)).limit(1);
-        const [serialized] = await serializeBattles([latest ?? row]);
-        return { finalized: false, battle: serialized };
-    }
+        let votesA = 0;
+        for (const r of voteRows) {
+            if (r.choice === 0) votesA++;
+        }
+        const votesB = voteRows.length - votesA;
 
-    const [serialized] = await serializeBattles([updated[0]]);
-    return { finalized: true, battle: serialized };
+        let winnerId: number | null = null;
+        let winnerUserId: bigint | null = null;
+
+        if (votesA > votesB) {
+            winnerId = locked.eggAId;
+            winnerUserId = locked.userAId;
+        } else if (votesB > votesA) {
+            winnerId = locked.eggBId;
+            winnerUserId = locked.userBId;
+        }
+
+        if (winnerId !== null) {
+            const [winnerEgg] = await tx
+                .select({ id: egg.id })
+                .from(egg)
+                .where(eq(egg.id, winnerId))
+                .limit(1);
+            if (!winnerEgg) {
+                winnerId = null;
+            }
+        }
+
+        const [updated] = await tx
+            .update(battle)
+            .set({
+                winnerId,
+                winnerUserId: winnerId !== null ? winnerUserId : null,
+                status: "FINISHED"
+            })
+            .where(eq(battle.id, locked.id))
+            .returning();
+
+        return { finalized: true, row: updated };
+    });
+
+    const [serialized] = await serializeBattles([txResult.row]);
+    return { finalized: txResult.finalized, battle: serialized };
 }
 
-export async function finalizeDueBattles(limit = 10): Promise<{
+export async function finalizeDueBattles(
+    limit = 10,
+    opts: { webOnly?: boolean } = {}
+): Promise<{
     finalized: SerializedBattle[];
     overflow: boolean;
 }> {
     const nowIso = new Date().toISOString();
+    const conds: SQL[] = [eq(battle.status, "OPEN"), lte(battle.endsAt, nowIso)];
+    if (opts.webOnly) {
+        conds.push(isNull(battle.guildId), isNull(battle.messageId));
+    }
+
     const due = await db
         .select()
         .from(battle)
-        .where(and(eq(battle.status, "OPEN"), lte(battle.endsAt, nowIso)))
+        .where(and(...conds))
         .orderBy(battle.endsAt)
         .limit(limit + 1);
 
@@ -470,7 +612,8 @@ export async function getBattleById(
     const [row] = await db.select().from(battle).where(eq(battle.id, id)).limit(1);
     if (!row) return null;
 
-    if (row.status === "OPEN" && new Date(row.endsAt).getTime() <= Date.now()) {
+    const isWebBattle = row.guildId === null && row.messageId === null;
+    if (isWebBattle && row.status === "OPEN" && new Date(row.endsAt).getTime() <= Date.now()) {
         await finalizeBattleRow(row);
         const [refreshed] = await db.select().from(battle).where(eq(battle.id, id)).limit(1);
         const [serialized] = await serializeBattles([refreshed ?? row], viewerUserId);
@@ -486,11 +629,12 @@ export async function listBattles(opts: {
     guildId?: bigint | null;
     userId?: bigint | null;
     viewerUserId?: bigint | null;
+    excludeExplicit?: boolean;
     limit?: number;
     offset?: number;
 }): Promise<SerializedBattle[]> {
-    // Ensure due battles are marked FINISHED before filtering.
-    await finalizeDueBattles(20);
+    // Only auto-finalize web battles; Discord-backed battles are finalized by the bot poller.
+    await finalizeDueBattles(20, { webOnly: true });
 
     const conditions: SQL[] = [];
     if (opts.status) conditions.push(eq(battle.status, opts.status));
@@ -499,6 +643,11 @@ export async function listBattles(opts: {
     }
     if (opts.userId) {
         conditions.push(or(eq(battle.userAId, opts.userId), eq(battle.userBId, opts.userId))!);
+    }
+    if (opts.excludeExplicit) {
+        conditions.push(
+            sql`NOT EXISTS (SELECT 1 FROM egg e WHERE (e.id = ${battle.eggAId} OR e.id = ${battle.eggBId}) AND e.rating = 'EXPLICIT')`
+        );
     }
 
     const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
@@ -635,34 +784,47 @@ export async function castBattleVote(
         throw new ApiError(400, "invalid_choice", "Vote choice must be 0 or 1.");
     }
 
-    const [row] = await db.select().from(battle).where(eq(battle.id, battleId)).limit(1);
-    if (!row) {
-        throw new ApiError(404, "not_found", "Battle does not exist.");
-    }
+    await getOrCreateUser(voterId);
 
-    if (row.status !== "OPEN") {
+    const outcome = await db.transaction(async (tx) => {
+        const [row] = await tx
+            .select()
+            .from(battle)
+            .where(eq(battle.id, battleId))
+            .for("update")
+            .limit(1);
+
+        if (!row) {
+            throw new ApiError(404, "not_found", "Battle does not exist.");
+        }
+
+        if (row.status !== "OPEN") {
+            throw new ApiError(409, "ended", "This battle has already ended.");
+        }
+
+        if (new Date(row.endsAt).getTime() <= Date.now()) {
+            return { expired: true, row };
+        }
+
+        await tx
+            .insert(battleVote)
+            .values({ battleId, voterId, choice })
+            .onConflictDoUpdate({
+                target: [battleVote.battleId, battleVote.voterId],
+                set: { choice }
+            });
+
+        return { expired: false, row };
+    });
+
+    if (outcome.expired) {
+        if (outcome.row.guildId === null && outcome.row.messageId === null) {
+            await finalizeBattleRow(outcome.row);
+        }
         throw new ApiError(409, "ended", "This battle has already ended.");
     }
 
-    if (new Date(row.endsAt).getTime() <= Date.now()) {
-        await finalizeBattleRow(row);
-        throw new ApiError(409, "ended", "This battle has already ended.");
-    }
-
-    const voter = await getOrCreateUser(voterId);
-    if (voter.banned) {
-        throw new ApiError(403, "banned", "You are banned from voting on battles.");
-    }
-
-    await db
-        .insert(battleVote)
-        .values({ battleId, voterId, choice })
-        .onConflictDoUpdate({
-            target: [battleVote.battleId, battleVote.voterId],
-            set: { choice }
-        });
-
-    const [serialized] = await serializeBattles([row], voterId);
+    const [serialized] = await serializeBattles([outcome.row], voterId);
     return serialized;
 }
 
@@ -675,6 +837,17 @@ export async function stealBattleEgg(
     removed_from_loser: boolean;
 }> {
     await getOrCreateUser(actorId);
+
+    const [initialRow] = await db.select().from(battle).where(eq(battle.id, battleId)).limit(1);
+    if (
+        initialRow &&
+        initialRow.status === "OPEN" &&
+        initialRow.guildId === null &&
+        initialRow.messageId === null &&
+        new Date(initialRow.endsAt).getTime() <= Date.now()
+    ) {
+        await finalizeBattleRow(initialRow);
+    }
 
     const txResult = await db.transaction(async (tx) => {
         const [row] = await tx

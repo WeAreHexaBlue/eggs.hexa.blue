@@ -1,7 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
+import { lookup as dnsLookupCallback } from "node:dns";
 import { existsSync } from "node:fs";
-import { mkdir, rm, unlink, writeFile } from "node:fs/promises";
+import { mkdir, rm, stat, unlink, writeFile } from "node:fs/promises";
+import http from "node:http";
+import https from "node:https";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -17,6 +20,7 @@ import {
     MediaTooBigError,
     NATIVE_AUDIO_CODECS,
     NATIVE_VIDEO_CODECS,
+    probeMediaInfoFromPath,
     runMediaCommand,
     SUPPORTED_MEDIA_EXTS,
     supportedMediaExt,
@@ -104,50 +108,9 @@ export function getContentType(
     return null;
 }
 
-function ipv4ToInt(ip: string): number {
-    const parts = ip.split(".").map(Number);
-    return ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0;
-}
+import { isPrivateOrReservedIp } from "./media-ip";
 
-export function isPrivateOrReservedIp(ip: string): boolean {
-    const kind = net.isIP(ip);
-    if (kind === 0) return true;
-
-    if (kind === 4) {
-        const n = ipv4ToInt(ip);
-        // 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8,
-        // 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24,
-        // 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24,
-        // 224.0.0.0/4 (multicast) and 240.0.0.0/4 (reserved/broadcast)
-        if (n >>> 24 === 0) return true;
-        if (n >>> 24 === 10) return true;
-        if (n >>> 22 === ((100 << 2) | 1)) return true; // 100.64.0.0/10
-        if (n >>> 24 === 127) return true;
-        if (n >>> 16 === ((169 << 8) | 254)) return true;
-        if (n >>> 20 === ((172 << 4) | 1)) return true; // 172.16.0.0/12
-        if (n >>> 8 === ((192 << 16) | 0)) return true;
-        if (n >>> 8 === ((192 << 16) | 2)) return true;
-        if (n >>> 16 === ((192 << 8) | 168)) return true;
-        if (n >>> 17 === ((198 << 7) | 9)) return true; // 198.18.0.0/15
-        if (n >>> 8 === ((198 << 16) | (51 << 8) | 100)) return true;
-        if (n >>> 8 === ((203 << 16) | (0 << 8) | 113)) return true;
-        if (n >>> 28 >= 14) return true; // 224.0.0.0+
-        return false;
-    }
-
-    const lower = ip.toLowerCase().split("%", 1)[0];
-    if (lower === "::" || lower === "::1") return true;
-
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(lower);
-    if (mapped) return isPrivateOrReservedIp(mapped[1]);
-
-    // fc00::/7 (ULA), fe80::/10 (link-local), ff00::/8 (multicast)
-    if (lower.startsWith("fc") || lower.startsWith("fd")) return true;
-    if (/^fe[89ab]/.test(lower)) return true;
-    if (lower.startsWith("ff")) return true;
-
-    return false;
-}
+export { isPrivateOrReservedIp };
 
 /** Validates an external HTTP(S) URL and blocks private/loopback SSRF targets. */
 export async function isSafeExternalUrl(rawUrl: string): Promise<boolean> {
@@ -186,6 +149,185 @@ export async function isSafeExternalUrl(rawUrl: string): Promise<boolean> {
     }
 }
 
+type PinnedLookup = (
+    hostname: string,
+    options: Record<string, unknown>,
+    callback: (
+        err: NodeJS.ErrnoException | null,
+        address: string | Array<{ address: string; family: number }>,
+        family?: number
+    ) => void
+) => void;
+
+function createSsrfSafeLookup(): PinnedLookup {
+    return (hostname, options, callback) => {
+        const cleanHost = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+        if (net.isIP(cleanHost)) {
+            if (isPrivateOrReservedIp(cleanHost)) {
+                callback(new Error("Blocked private or reserved IP address."), "");
+                return;
+            }
+            const family = net.isIP(cleanHost);
+            if (options?.all) {
+                callback(null, [{ address: cleanHost, family }]);
+            } else {
+                callback(null, cleanHost, family);
+            }
+            return;
+        }
+
+        dnsLookupCallback(cleanHost, { all: true, verbatim: true }, (err, addresses) => {
+            if (err || !addresses || addresses.length === 0) {
+                callback(err ?? new Error("DNS resolution failed."), "");
+                return;
+            }
+            if (addresses.some((record) => isPrivateOrReservedIp(record.address))) {
+                callback(new Error("Blocked private or reserved IP address."), "");
+                return;
+            }
+            if (options?.all) {
+                callback(null, addresses);
+            } else {
+                callback(null, addresses[0].address, addresses[0].family);
+            }
+        });
+    };
+}
+
+function isBlockedHostname(hostname: string): boolean {
+    const clean = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    return (
+        !clean ||
+        clean === "localhost" ||
+        clean.endsWith(".localhost") ||
+        clean.endsWith(".local") ||
+        clean.endsWith(".internal")
+    );
+}
+
+function safeNodeRequest(
+    rawUrl: string,
+    opts: {
+        method: "GET" | "HEAD";
+        headers: Record<string, string>;
+        maxBytes: number;
+        timeoutMs: number;
+    }
+): Promise<{
+    status: number;
+    location: string | null;
+    contentType: string | null;
+    bytes: Buffer;
+} | null> {
+    let parsed: URL;
+    try {
+        parsed = new URL(rawUrl);
+    } catch {
+        return Promise.resolve(null);
+    }
+
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return Promise.resolve(null);
+    }
+    const cleanHost = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    if (isBlockedHostname(cleanHost)) {
+        return Promise.resolve(null);
+    }
+    if (net.isIP(cleanHost) && isPrivateOrReservedIp(cleanHost)) {
+        return Promise.resolve(null);
+    }
+
+    const transport = parsed.protocol === "https:" ? https : http;
+    const reqOpts: https.RequestOptions = {
+        method: opts.method,
+        hostname: cleanHost,
+        port: parsed.port || undefined,
+        path: `${parsed.pathname}${parsed.search}`,
+        headers: opts.headers,
+        lookup: createSsrfSafeLookup() as unknown as https.RequestOptions["lookup"],
+        ...(parsed.protocol === "https:" && !net.isIP(cleanHost) ? { servername: cleanHost } : {})
+    };
+
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        const finishResolve = (
+            val: {
+                status: number;
+                location: string | null;
+                contentType: string | null;
+                bytes: Buffer;
+            } | null
+        ) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(val);
+        };
+        const finishReject = (err: Error) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            reject(err);
+        };
+
+        const req = transport.request(reqOpts, (res) => {
+            const status = res.statusCode ?? 0;
+            const rawLoc = res.headers.location;
+            const location = Array.isArray(rawLoc) ? (rawLoc[0] ?? null) : (rawLoc ?? null);
+            const rawCt = res.headers["content-type"];
+            const contentType = Array.isArray(rawCt) ? (rawCt[0] ?? null) : (rawCt ?? null);
+
+            if (opts.method === "HEAD" || (status >= 300 && status < 400) || status !== 200) {
+                res.resume();
+                finishResolve({ status, location, contentType, bytes: Buffer.alloc(0) });
+                return;
+            }
+
+            const lengthHeader = Number(res.headers["content-length"]);
+            if (Number.isFinite(lengthHeader) && lengthHeader > opts.maxBytes) {
+                res.destroy();
+                req.destroy();
+                finishReject(new MediaTooBigError());
+                return;
+            }
+
+            const chunks: Buffer[] = [];
+            let total = 0;
+
+            res.on("data", (chunk: Buffer) => {
+                total += chunk.byteLength;
+                if (total > opts.maxBytes) {
+                    res.destroy();
+                    req.destroy();
+                    finishReject(new MediaTooBigError());
+                    return;
+                }
+                chunks.push(chunk);
+            });
+            res.on("end", () => {
+                finishResolve({
+                    status,
+                    location,
+                    contentType,
+                    bytes: Buffer.concat(chunks, total)
+                });
+            });
+            res.on("error", () => finishResolve(null));
+        });
+
+        const timer = setTimeout(
+            () => {
+                req.destroy();
+                finishResolve(null);
+            },
+            Math.max(opts.timeoutMs, 1)
+        );
+
+        req.on("error", () => finishResolve(null));
+        req.end();
+    });
+}
+
 export async function fetchUrlBytesCapped(
     rawUrl: string,
     maxBytes: number,
@@ -196,77 +338,29 @@ export async function fetchUrlBytesCapped(
     const deadline = Date.now() + timeoutMs;
 
     for (let hop = 0; hop < 5; hop++) {
-        if (!(await isSafeExternalUrl(currentUrl))) {
-            return null;
-        }
-
         const remaining = deadline - Date.now();
         if (remaining <= 0) return null;
 
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), remaining);
+        const res = await safeNodeRequest(currentUrl, {
+            method: "GET",
+            headers,
+            maxBytes,
+            timeoutMs: remaining
+        });
+        if (!res) return null;
 
-        try {
-            const res = await fetch(currentUrl, {
-                headers,
-                redirect: "manual",
-                signal: controller.signal
-            });
-
-            if (res.status >= 300 && res.status < 400) {
-                const location = res.headers.get("location");
-                await res.body?.cancel();
-                if (!location) return null;
-                currentUrl = new URL(location, currentUrl).toString();
-                continue;
-            }
-
-            if (res.status !== 200 || !res.body) {
-                await res.body?.cancel();
-                return {
-                    status: res.status,
-                    bytes: Buffer.alloc(0),
-                    finalUrl: currentUrl,
-                    contentType: res.headers.get("content-type")
-                };
-            }
-
-            const lengthHeader = Number(res.headers.get("content-length"));
-            if (Number.isFinite(lengthHeader) && lengthHeader > maxBytes) {
-                await res.body.cancel();
-                throw new MediaTooBigError();
-            }
-
-            const chunks: Buffer[] = [];
-            let total = 0;
-            const reader = res.body.getReader();
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                if (!value) continue;
-
-                total += value.byteLength;
-                if (total > maxBytes) {
-                    await reader.cancel();
-                    throw new MediaTooBigError();
-                }
-
-                chunks.push(Buffer.from(value));
-            }
-
-            return {
-                status: 200,
-                bytes: Buffer.concat(chunks, total),
-                finalUrl: currentUrl,
-                contentType: res.headers.get("content-type")
-            };
-        } catch (error) {
-            if (error instanceof MediaTooBigError) throw error;
-            return null;
-        } finally {
-            clearTimeout(timer);
+        if (res.status >= 300 && res.status < 400) {
+            if (!res.location) return null;
+            currentUrl = new URL(res.location, currentUrl).toString();
+            continue;
         }
+
+        return {
+            status: res.status,
+            bytes: res.bytes,
+            finalUrl: currentUrl,
+            contentType: res.contentType
+        };
     }
 
     return null;
@@ -281,42 +375,32 @@ export async function resolveRedirectUrl(
     const deadline = Date.now() + timeoutMs;
 
     for (let hop = 0; hop < 5; hop++) {
-        if (!(await isSafeExternalUrl(currentUrl))) {
-            return null;
-        }
-
         const remaining = deadline - Date.now();
         if (remaining <= 0) return null;
 
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), remaining);
-
+        let res;
         try {
-            const res = await fetch(currentUrl, {
+            res = await safeNodeRequest(currentUrl, {
                 method: "HEAD",
                 headers,
-                redirect: "manual",
-                signal: controller.signal
+                maxBytes: 0,
+                timeoutMs: remaining
             });
-            await res.body?.cancel();
-
-            if (res.status >= 300 && res.status < 400) {
-                if (hop === 4) return null;
-                const location = res.headers.get("location");
-                if (!location) return null;
-                currentUrl = new URL(location, currentUrl).toString();
-                continue;
-            }
-
-            if (res.status >= 200 && res.status < 400) {
-                return currentUrl;
-            }
-            return null;
         } catch {
             return null;
-        } finally {
-            clearTimeout(timer);
         }
+        if (!res) return null;
+
+        if (res.status >= 300 && res.status < 400) {
+            if (hop === 4 || !res.location) return null;
+            currentUrl = new URL(res.location, currentUrl).toString();
+            continue;
+        }
+
+        if (res.status >= 200 && res.status < 400) {
+            return currentUrl;
+        }
+        return null;
     }
 
     return null;
@@ -347,11 +431,19 @@ export function mediaDirectory(): string {
     return dir;
 }
 
+const MAX_IMAGE_DIM = 16_384;
+const MAX_IMAGE_PIXELS = 64_000_000;
+const MAX_ANIM_FRAMES = 300;
+
 export async function processAttachment(
     attachBytes: Buffer,
     filename: string,
     mimeType?: string | null
 ): Promise<{ attachPath: string; attachHash: string } | null> {
+    if (attachBytes.byteLength > UPLOAD_LIMIT) {
+        throw new MediaTooBigError();
+    }
+
     const contentType = getContentType(filename, mimeType);
     if (!contentType) return null;
 
@@ -366,6 +458,17 @@ export async function processAttachment(
 
         try {
             await writeFile(tmpPath, attachBytes);
+
+            const info = await probeMediaInfoFromPath(tmpPath);
+            const vStream = info.streams.find((s) => s.codec_type === "video");
+            if (
+                vStream &&
+                ((vStream.width ?? 0) > MAX_IMAGE_DIM ||
+                    (vStream.height ?? 0) > MAX_IMAGE_DIM ||
+                    (vStream.width ?? 0) * (vStream.height ?? 0) > MAX_IMAGE_PIXELS)
+            ) {
+                throw new UnsupportedMediaError("Image dimensions exceed safety limits.");
+            }
 
             const hashRes = await runMediaCommand("ffmpeg", [
                 "-v",
@@ -401,6 +504,8 @@ export async function processAttachment(
                           "error",
                           "-i",
                           tmpPath,
+                          "-frames:v",
+                          String(MAX_ANIM_FRAMES),
                           "-c:v",
                           "libwebp_anim",
                           "-quality",
@@ -436,14 +541,16 @@ export async function processAttachment(
                 return null;
             }
 
+            const outStat = await stat(outPath);
+            if (outStat.size > UPLOAD_LIMIT) {
+                await rm(outPath, { force: true });
+                throw new MediaTooBigError();
+            }
+
             return { attachPath: outPath, attachHash };
         } finally {
             await unlink(tmpPath).catch(() => {});
         }
-    }
-
-    if (attachBytes.byteLength > UPLOAD_LIMIT) {
-        throw new MediaTooBigError();
     }
 
     const streams = await getStreamInfo(attachBytes);
@@ -695,6 +802,10 @@ export async function resolveMediaUrl(url: string): Promise<string | null> {
         return null;
     }
 
+    if (!(await isSafeExternalUrl(url))) {
+        return null;
+    }
+
     if (await isNativeEmbed(url)) {
         return url;
     }
@@ -722,7 +833,7 @@ export async function resolveMediaUrl(url: string): Promise<string | null> {
             );
             const found =
                 candidates.gif ?? candidates.video ?? candidates.audio ?? candidates.image;
-            if (found) return found;
+            if (found && (await isSafeExternalUrl(found))) return found;
         } catch {
             // Try next fallback User-Agent
         }

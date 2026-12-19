@@ -137,13 +137,13 @@
     {:else}
         {#if podium.length > 0}
             <section class="podium">
-                {#each podium as entry (entry.id)}
-                    {@const profile = data.isEggCategory ? null : data.profiles[entry.id]}
+                {#each podium as entry, idx (`${idx}:${entry.id}`)}
+                    {@const profile = data.isEggCategory ? null : data.profiles[`row:${idx}`]}
                     {@const preview = data.isEggCategory ? data.eggPreviews[entry.id] : null}
                     <div class={`podium-card rank-${entry.rank}`}>
                         <div
                             class="podium-main"
-                            use:autoWrapPodium={`${data.category}:${entry.id}:${entry.count}`}
+                            use:autoWrapPodium={`${data.category}:${idx}:${entry.id}:${entry.count}`}
                         >
                             <span class="medal">{medal(entry.rank)}</span>
                             <div class="podium-identity">
@@ -166,7 +166,7 @@
                                             {/if}
                                         </span>
                                     {/if}
-                                {:else if profile?.linkable}
+                                {:else if profile?.linkable && entry.id}
                                     <a
                                         href={resolve(localizedHref(`/users/${entry.id}`) as "/")}
                                         class="user-row hover:underline"
@@ -217,12 +217,8 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each entries as entry (entry.id)}
-                        {@const profile = data.isEggCategory
-                            ? entry.creator_id
-                                ? data.profiles[entry.creator_id]
-                                : null
-                            : data.profiles[entry.id]}
+                    {#each entries as entry, idx (`${idx}:${entry.id}`)}
+                        {@const profile = data.profiles[`row:${idx}`] ?? null}
                         {@const preview = data.isEggCategory ? data.eggPreviews[entry.id] : null}
                         <tr>
                             <td class="rank-cell">{medal(entry.rank)}</td>
@@ -256,14 +252,13 @@
                                                 {/if}
                                             </span>
                                         {/if}
-                                        {#if entry.creator_id}
+                                        {#if profile}
                                             <span class="text-xs text-gray-400">
-                                                {profile?.displayName ??
-                                                    m["app.common.private_user"]()}
+                                                {profile.displayName}
                                             </span>
                                         {/if}
                                     </div>
-                                {:else if profile?.linkable}
+                                {:else if profile?.linkable && entry.id}
                                     <a
                                         href={resolve(localizedHref(`/users/${entry.id}`) as "/")}
                                         class="user-row hover:underline"

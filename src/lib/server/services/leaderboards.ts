@@ -20,6 +20,17 @@ export interface LeaderboardResult {
     self: LeaderboardEntry | null;
 }
 
+function assignCompetitionRanks(entries: LeaderboardEntry[]): LeaderboardEntry[] {
+    let prevCount: number | null = null;
+    let prevRank = 0;
+    return entries.map((entry, idx) => {
+        const rank = prevCount !== null && entry.count === prevCount ? prevRank : idx + 1;
+        prevCount = entry.count;
+        prevRank = rank;
+        return { ...entry, rank };
+    });
+}
+
 export async function getLeaderboard(
     category: LeaderboardCategory,
     opts: { limit?: number; selfId?: bigint | null } = {}
@@ -40,12 +51,14 @@ export async function getLeaderboard(
             .orderBy(sql`count(${egg.id}) DESC`, duser.id)
             .limit(limit);
 
-        const entries: LeaderboardEntry[] = rows.map((row, idx) => ({
-            id: row.id.toString(),
-            count: Number(row.c),
-            rank: idx + 1,
-            public: row.public
-        }));
+        const entries: LeaderboardEntry[] = assignCompetitionRanks(
+            rows.map((row, idx) => ({
+                id: row.id.toString(),
+                count: Number(row.c),
+                rank: idx + 1,
+                public: row.public
+            }))
+        );
 
         let self: LeaderboardEntry | null = null;
         if (opts.selfId !== undefined && opts.selfId !== null) {
@@ -107,12 +120,14 @@ export async function getLeaderboard(
             .orderBy(sql`count(${egg.id}) DESC`, duser.id)
             .limit(limit);
 
-        const entries: LeaderboardEntry[] = rows.map((row, idx) => ({
-            id: row.id.toString(),
-            count: Number(row.c),
-            rank: idx + 1,
-            public: row.public
-        }));
+        const entries: LeaderboardEntry[] = assignCompetitionRanks(
+            rows.map((row, idx) => ({
+                id: row.id.toString(),
+                count: Number(row.c),
+                rank: idx + 1,
+                public: row.public
+            }))
+        );
 
         let self: LeaderboardEntry | null = null;
         if (opts.selfId !== undefined && opts.selfId !== null) {
@@ -168,13 +183,15 @@ export async function getLeaderboard(
             .orderBy(sql`count(${battle.id}) DESC`, egg.id)
             .limit(limit);
 
-        const entries: LeaderboardEntry[] = rows.map((row, idx) => ({
-            id: row.id.toString(),
-            count: Number(row.c),
-            rank: idx + 1,
-            creator_id: row.creatorId !== null ? row.creatorId.toString() : null,
-            creator_public: row.creatorPublic ?? true
-        }));
+        const entries: LeaderboardEntry[] = assignCompetitionRanks(
+            rows.map((row, idx) => ({
+                id: row.id.toString(),
+                count: Number(row.c),
+                rank: idx + 1,
+                creator_id: row.creatorId !== null ? row.creatorId.toString() : null,
+                creator_public: row.creatorPublic ?? true
+            }))
+        );
 
         return { category, entries, self: null };
     }
@@ -193,13 +210,15 @@ export async function getLeaderboard(
             .orderBy(sql`${egg.voteScore} DESC`, egg.id)
             .limit(limit);
 
-        const entries: LeaderboardEntry[] = rows.map((row, idx) => ({
-            id: row.id.toString(),
-            count: Number(row.score),
-            rank: idx + 1,
-            creator_id: row.creatorId !== null ? row.creatorId.toString() : null,
-            creator_public: row.creatorPublic ?? true
-        }));
+        const entries: LeaderboardEntry[] = assignCompetitionRanks(
+            rows.map((row, idx) => ({
+                id: row.id.toString(),
+                count: Number(row.score),
+                rank: idx + 1,
+                creator_id: row.creatorId !== null ? row.creatorId.toString() : null,
+                creator_public: row.creatorPublic ?? true
+            }))
+        );
 
         return { category, entries, self: null };
     }
@@ -217,12 +236,14 @@ export async function getLeaderboard(
         .orderBy(sql`count(${battle.id}) DESC`, duser.id)
         .limit(limit);
 
-    const entries: LeaderboardEntry[] = rows.map((row, idx) => ({
-        id: row.id.toString(),
-        count: Number(row.c),
-        rank: idx + 1,
-        public: row.public
-    }));
+    const entries: LeaderboardEntry[] = assignCompetitionRanks(
+        rows.map((row, idx) => ({
+            id: row.id.toString(),
+            count: Number(row.c),
+            rank: idx + 1,
+            public: row.public
+        }))
+    );
 
     let self: LeaderboardEntry | null = null;
     if (opts.selfId !== undefined && opts.selfId !== null) {

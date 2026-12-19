@@ -207,6 +207,7 @@ export async function getGuild(
 }
 
 let botGuildCache: { ids: Set<string>; at: number } | null = null;
+let botGuildInFlight: Promise<Set<string>> | null = null;
 
 /** IDs of every guild the bot is currently in. Cached briefly to avoid hitting Discord on every request. */
 export async function getBotGuildIds(): Promise<Set<string>> {
@@ -214,39 +215,49 @@ export async function getBotGuildIds(): Promise<Set<string>> {
         return botGuildCache.ids;
     }
 
-    const ids = new Set<string>();
-    let after: string | undefined;
-    let complete = false;
+    if (botGuildInFlight) {
+        return botGuildInFlight;
+    }
 
-    for (let page = 0; page < 100; page++) {
-        const url = new URL(`${DISCORD_API}/users/@me/guilds`);
-        url.searchParams.set("limit", "200");
-        if (after) url.searchParams.set("after", after);
+    botGuildInFlight = (async () => {
+        const ids = new Set<string>();
+        let after: string | undefined;
+        let complete = false;
 
-        const res = await fetch(url, { headers: botHeaders() });
+        for (let page = 0; page < 100; page++) {
+            const url = new URL(`${DISCORD_API}/users/@me/guilds`);
+            url.searchParams.set("limit", "200");
+            if (after) url.searchParams.set("after", after);
 
-        if (!res.ok) break;
+            const res = await fetch(url, { headers: botHeaders() });
 
-        const data = (await res.json()) as unknown;
-        if (!Array.isArray(data)) break;
+            if (!res.ok) break;
 
-        for (const guild of data as { id: string }[]) ids.add(guild.id);
+            const data = (await res.json()) as unknown;
+            if (!Array.isArray(data)) break;
 
-        if (data.length < 200) {
-            complete = true;
-            break;
+            for (const guild of data as { id: string }[]) ids.add(guild.id);
+
+            if (data.length < 200) {
+                complete = true;
+                break;
+            }
+
+            after = (data[data.length - 1] as { id: string }).id;
         }
 
-        after = (data[data.length - 1] as { id: string }).id;
-    }
+        if (complete) {
+            botGuildCache = { ids, at: Date.now() };
+        } else if (botGuildCache) {
+            return botGuildCache.ids;
+        }
 
-    if (complete) {
-        botGuildCache = { ids, at: Date.now() };
-    } else if (botGuildCache) {
-        return botGuildCache.ids;
-    }
+        return ids;
+    })().finally(() => {
+        botGuildInFlight = null;
+    });
 
-    return ids;
+    return botGuildInFlight;
 }
 
 export async function fetchBotGuild(guildId: string): Promise<DiscordGuild | null> {
@@ -299,7 +310,7 @@ export async function createGuildInvite(channelId: string): Promise<string | nul
     return null;
 }
 
-export function botOAuthUrl(guildId?: string, redirectTo = localizedHref("/dashboard")): string {
+export function botOAuthUrl(guildId?: string, redirectTo = "/dashboard"): string {
     const url = new URL("https://discord.com/oauth2/authorize");
 
     url.searchParams.set("client_id", env.DISCORD_CLIENT_ID ?? "");

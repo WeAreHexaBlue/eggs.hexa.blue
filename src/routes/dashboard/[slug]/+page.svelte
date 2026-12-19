@@ -46,6 +46,16 @@
     let formState = $state(initForm());
     let submitting = $state(false);
     let overrideOrder = $state(initialOverrideOrder());
+    let lastGuildId = "";
+
+    $effect(() => {
+        const guildId = data.guild.id;
+        if (lastGuildId && guildId !== lastGuildId) {
+            formState = initForm();
+            overrideOrder = overrideOrderFrom(data.settings.channelRatings);
+        }
+        lastGuildId = guildId;
+    });
 
     const textChannels = $derived(
         data.channels.filter((channel) => channel.type === 0 || channel.type === 5)
@@ -406,7 +416,7 @@
             </div>
 
             <div class="settings-list">
-                {#if textChannels.length === 0}
+                {#if textChannels.length === 0 && channelRatingOverrides.length === 0}
                     <p class="hint">{m["dashboard.slug.channels.noChannels"]()}</p>
                 {:else if channelRatingOverrides.length === 0}
                     <p class="hint">{m["dashboard.slug.channels.none"]()}</p>
@@ -450,7 +460,18 @@
                                         )}
                                 >
                                     {#each CHANNEL_RATINGS as rating (rating)}
-                                        <option value={rating}>{channelRatingLabel(rating)}</option>
+                                        {@const selectedChannel = data.channels.find(
+                                            (channel) => channel.id === override.id
+                                        )}
+                                        <option
+                                            value={rating}
+                                            disabled={rating === "explicit" &&
+                                                override.rating !== "explicit" &&
+                                                selectedChannel !== undefined &&
+                                                !selectedChannel.nsfw}
+                                        >
+                                            {channelRatingLabel(rating)}
+                                        </option>
                                     {/each}
                                 </select>
 

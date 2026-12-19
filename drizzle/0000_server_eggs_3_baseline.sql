@@ -192,10 +192,16 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 --> statement-breakpoint
 DO $$ BEGIN
+	IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'egg_creator_id_fkey') THEN
+		ALTER TABLE "egg" DROP CONSTRAINT "egg_creator_id_fkey";
+	END IF;
 	ALTER TABLE "egg" ADD CONSTRAINT "egg_creator_id_fkey" FOREIGN KEY ("creator_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 --> statement-breakpoint
 DO $$ BEGIN
+	IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'egg_origin_id_fkey') THEN
+		ALTER TABLE "egg" DROP CONSTRAINT "egg_origin_id_fkey";
+	END IF;
 	ALTER TABLE "egg" ADD CONSTRAINT "egg_origin_id_fkey" FOREIGN KEY ("origin_id") REFERENCES "public"."guild"("id") ON DELETE set null ON UPDATE no action;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 --> statement-breakpoint

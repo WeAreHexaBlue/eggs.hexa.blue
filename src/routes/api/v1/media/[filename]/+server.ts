@@ -2,16 +2,71 @@ import { createReadStream, existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 
+import { resolveActor } from "$lib/server/api/auth";
 import { ApiError, handleApi } from "$lib/server/api/http";
+import { hasGuildManagePermission, isGlobalMod } from "$lib/server/discord";
 import { ensurePlayableAudioFile, mimeForFilename, resolveSafeMediaFile } from "$lib/server/media";
-import { getEggRowById } from "$lib/server/services/eggs";
+import { audioWrapperSourceFilename, parseEggAudioLinkId } from "$lib/server/media-files";
+import { isEggInOpenBattle } from "$lib/server/services/battles";
+import {
+    findEggByMediaFilename,
+    getEggRowById,
+    hasUserCollectedEgg,
+    type EggRow
+} from "$lib/server/services/eggs";
 
-export async function GET({ params, request }) {
+export async function GET(event) {
+    const { params, request } = event;
     return handleApi(async () => {
+        const actor = await resolveActor(event);
+        const isBot = actor.kind === "bot";
+        const isMod =
+            actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
+
+        const audioEggId = parseEggAudioLinkId(params.filename);
+        let owningEgg: EggRow | null = null;
+        if (audioEggId !== null) {
+            owningEgg = await getEggRowById(audioEggId);
+            if (!owningEgg) {
+                throw new ApiError(404, "not_found", "Media file not found.");
+            }
+        } else {
+            const baseFilename = audioWrapperSourceFilename(params.filename) ?? params.filename;
+            owningEgg = await findEggByMediaFilename(baseFilename);
+        }
+
+        if (owningEgg && !isBot && !isMod) {
+            if (owningEgg.pendingScan) {
+                throw new ApiError(404, "not_found", "Media file not found.");
+            }
+            if (owningEgg.secret) {
+                let allowed = false;
+                if (actor.kind === "user") {
+                    const isCreator = owningEgg.creatorId === actor.discordUserId;
+                    const isCollector =
+                        !isCreator &&
+                        (await hasUserCollectedEgg(actor.discordUserId, owningEgg.id));
+                    const isOriginMod =
+                        !isCreator &&
+                        !isCollector &&
+                        owningEgg.originId !== null &&
+                        (await hasGuildManagePermission(actor.discordUserId, owningEgg.originId));
+                    allowed = isCreator || isCollector || isOriginMod;
+                }
+                if (!allowed) {
+                    allowed = await isEggInOpenBattle(owningEgg.id);
+                }
+                if (!allowed) {
+                    throw new ApiError(404, "not_found", "Media file not found.");
+                }
+            }
+        }
+
         let filePath = resolveSafeMediaFile(params.filename);
         if (!filePath || !existsSync(filePath)) {
             filePath = await ensurePlayableAudioFile(params.filename, async (eggId) => {
-                const row = await getEggRowById(eggId);
+                const row =
+                    owningEgg && owningEgg.id === eggId ? owningEgg : await getEggRowById(eggId);
                 return row?.attachLink ?? null;
             });
         }
@@ -27,6 +82,10 @@ export async function GET({ params, request }) {
 
         const size = info.size;
         const contentType = mimeForFilename(params.filename);
+        const cacheControl =
+            owningEgg?.secret || owningEgg?.pendingScan
+                ? "private, no-store"
+                : "public, max-age=31536000, immutable";
         const range = request.headers.get("range");
 
         if (range) {
@@ -39,7 +98,7 @@ export async function GET({ params, request }) {
             }
 
             let start = match[1] ? Number(match[1]) : 0;
-            let end = match[2] ? Number(match[2]) : size - 1;
+            let end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
 
             if (!match[1] && match[2]) {
                 const suffix = Number(match[2]);
@@ -47,7 +106,7 @@ export async function GET({ params, request }) {
                 end = size - 1;
             }
 
-            if (start < 0 || end >= size || start > end) {
+            if (start < 0 || start >= size || end < start) {
                 return new Response(null, {
                     status: 416,
                     headers: { "Content-Range": `bytes */${size}` }
@@ -65,7 +124,8 @@ export async function GET({ params, request }) {
                     "Content-Length": String(end - start + 1),
                     "Content-Range": `bytes ${start}-${end}/${size}`,
                     "Accept-Ranges": "bytes",
-                    "Cache-Control": "public, max-age=31536000, immutable"
+                    "Cache-Control": cacheControl,
+                    "X-Content-Type-Options": "nosniff"
                 }
             });
         }
@@ -77,7 +137,8 @@ export async function GET({ params, request }) {
                 "Content-Type": contentType,
                 "Content-Length": String(size),
                 "Accept-Ranges": "bytes",
-                "Cache-Control": "public, max-age=31536000, immutable"
+                "Cache-Control": cacheControl,
+                "X-Content-Type-Options": "nosniff"
             }
         });
     });

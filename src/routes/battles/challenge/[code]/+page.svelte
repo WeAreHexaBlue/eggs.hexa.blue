@@ -2,8 +2,9 @@
     import { goto, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
+    import { readApiError } from "$lib/api-error";
     import { authClient } from "$lib/auth-client";
-    import { localizedHref } from "$lib/i18n";
+    import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import { stripEggMarkdown } from "$lib/egg-markdown";
     import { formatCountdown } from "$lib/web-app";
@@ -14,9 +15,11 @@
     let { data } = $props();
 
     const ch = $derived(data.challenge);
-    const isChallenger = $derived(data.viewerDiscordId === ch.challenger_id);
-    const hideMeta = $derived(Boolean(ch.egg_a?.secret || ch.egg_a?.rating === "EXPLICIT"));
-    const blockedByExplicit = $derived(ch.egg_a?.rating === "EXPLICIT" && !data.showExplicit);
+    const isChallenger = $derived(data.isChallenger);
+    const hideMeta = $derived(
+        Boolean(data.blockedByExplicit || ch.egg_a?.secret || ch.egg_a?.rating === "EXPLICIT")
+    );
+    const blockedByExplicit = $derived(data.blockedByExplicit);
 
     let explicitModalOpen = $state(false);
     let selectedEggB = $state("");
@@ -38,11 +41,15 @@
     const expiryCountdown = $derived(formatCountdown(ch.expires_at, nowMs));
 
     async function copyInviteUrl() {
-        await navigator.clipboard.writeText(page.url.href);
-        copied = true;
-        setTimeout(() => {
-            copied = false;
-        }, 2000);
+        try {
+            await navigator.clipboard.writeText(page.url.href);
+            copied = true;
+            setTimeout(() => {
+                copied = false;
+            }, 2000);
+        } catch {
+            errorMsg = "Could not copy invite link.";
+        }
     }
 
     async function cancelChallenge() {
@@ -52,11 +59,13 @@
         try {
             const res = await fetch(`/api/v1/battles/challenges/${ch.code}`, { method: "DELETE" });
             if (!res.ok) {
-                const body = (await res.json()) as { message?: string };
-                errorMsg = body.message ?? "Could not cancel challenge.";
+                const err = await readApiError(res, "Could not cancel challenge.");
+                errorMsg = err.message;
                 return;
             }
             await invalidateAll();
+        } catch {
+            errorMsg = "Could not cancel challenge.";
         } finally {
             cancelling = false;
         }
@@ -72,15 +81,23 @@
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    egg_b_id: selectedEggB ? Number(selectedEggB) : null
+                    egg_b_id: selectedEggB ? Number(selectedEggB) : null,
+                    is_nsfw: data.showExplicit
                 })
             });
-            const body = (await res.json()) as { battle?: { id: string }; message?: string };
-            if (!res.ok || !body.battle) {
-                errorMsg = body.message ?? "Could not accept challenge.";
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not accept challenge.");
+                errorMsg = err.message;
+                return;
+            }
+            const body = (await res.json()) as { battle?: { id: string } };
+            if (!body.battle) {
+                errorMsg = "Could not accept challenge.";
                 return;
             }
             await goto(resolve(localizedHref(`/battles/${body.battle.id}`) as "/"));
+        } catch {
+            errorMsg = "Could not accept challenge.";
         } finally {
             accepting = false;
         }
@@ -105,7 +122,7 @@
     title={m["battles.challenge.title"]()}
     description={hideMeta
         ? "1v1 Egg Battle Challenge on Server Eggs."
-        : `${data.profiles[ch.challenger_id]?.displayName ?? "Challenger"} invites you to a ${ch.duration_minutes}m Egg Battle!`}
+        : `${data.profiles["challenger"]?.displayName ?? "Challenger"} invites you to a ${ch.duration_minutes}m Egg Battle!`}
 />
 
 <ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
@@ -133,7 +150,7 @@
                     <p class="sub">
                         {m["battles.challenge.invited_by"]()}:
                         <strong>
-                            {data.profiles[ch.challenger_id]?.displayName ??
+                            {data.profiles["challenger"]?.displayName ??
                                 m["app.common.private_user"]()}
                         </strong>
                         · {ch.duration_minutes}m
@@ -153,7 +170,7 @@
             {#if ch.egg_a}
                 <EggCard
                     egg={ch.egg_a}
-                    creatorProfile={ch.egg_a.creator_id ? data.profiles[ch.egg_a.creator_id] : null}
+                    creatorProfile={data.profiles["creator_a"] ?? null}
                     canVote={Boolean(data.viewerDiscordId)}
                     compact={false}
                 />
@@ -208,13 +225,15 @@
                 <form class="accept-form" onsubmit={acceptChallenge}>
                     <label class="field-label">
                         <span>{m["battles.challenge.choose_egg"]()}</span>
-                        <select bind:value={selectedEggB} class="field-input">
+                        <select bind:value={selectedEggB} class="field-input w-full min-w-0">
                             <option value="">{m["battles.create_challenge.random_egg"]()}</option>
                             {#each data.poolEggs as item (item.id)}
                                 <option value={String(item.id)}>
                                     #{item.id} — {(item.text
                                         ? stripEggMarkdown(item.text).slice(0, 60)
-                                        : "") || "Media Egg"} ({item.rating})
+                                        : "") || m["app.common.media_egg"]()} ({ratingLabel(
+                                        item.rating
+                                    )})
                                 </option>
                             {/each}
                         </select>

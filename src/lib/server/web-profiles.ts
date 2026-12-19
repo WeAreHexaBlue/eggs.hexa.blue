@@ -20,7 +20,7 @@ export async function listLanguagesSafe(): Promise<BotLanguage[]> {
 }
 
 export interface WebUserProfile {
-    id: string;
+    id: string | null;
     displayName: string;
     username: string | null;
     avatarUrl: string | null;
@@ -50,7 +50,11 @@ export function discordGuildIconUrl(id: string | bigint, icon?: string | null): 
 
 export async function resolveWebUserProfiles(
     userIds: Array<bigint | string | null | undefined>,
-    opts: { viewerUserId?: bigint | null; publicMap?: Map<string, boolean> } = {}
+    opts: {
+        viewerUserId?: bigint | null;
+        isGlobalMod?: boolean;
+        publicMap?: Map<string, boolean>;
+    } = {}
 ): Promise<Record<string, WebUserProfile>> {
     const uniqueIds = [
         ...new Set(
@@ -89,7 +93,7 @@ export async function resolveWebUserProfiles(
             const info = await fetchDiscordUser(id);
             const isPublic = publicLookup.get(id) ?? true;
             const isSelf = viewerId !== null && viewerId === id;
-            const reveal = isPublic || isSelf;
+            const reveal = isPublic || isSelf || Boolean(opts.isGlobalMod);
 
             const fallbackName = `Collector #${id.slice(-4)}`;
             const displayName = reveal
@@ -99,7 +103,7 @@ export async function resolveWebUserProfiles(
             return [
                 id,
                 {
-                    id,
+                    id: reveal ? id : null,
                     displayName,
                     username: reveal ? (info?.username ?? null) : null,
                     avatarUrl: reveal ? discordUserAvatarUrl(id, info?.avatar) : null,

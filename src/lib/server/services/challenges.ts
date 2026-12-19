@@ -20,6 +20,7 @@ import {
     ensureEggEmbedPreview,
     getEggRowById,
     hydrateEggs,
+    redactEggForViewer,
     type SerializedEgg
 } from "$lib/server/services/eggs";
 import { getOrCreateUser } from "$lib/server/services/users";
@@ -77,6 +78,7 @@ async function serializeChallengeRows(
         const eggA = eggMap.get(row.eggAId) ?? null;
         const canView =
             eggA !== null &&
+            !eggA.pending_scan &&
             canViewChallengeEggA({
                 eggASecret: eggA.secret,
                 viewerUserId,
@@ -110,6 +112,7 @@ async function pickNonSecretUserFighterEgg(opts: {
     eggId?: number | null;
     excludeIds?: number[];
     targetVoteScore?: number | null;
+    allowedRatings?: Rating[];
 }): Promise<SerializedEgg> {
     const pool = await fightPoolIds(opts.userId);
     if (pool.length === 0) {
@@ -147,11 +150,15 @@ async function pickNonSecretUserFighterEgg(opts: {
         throw new ApiError(404, "empty_pool", "You don't have any other non-secret Eggs to fight.");
     }
 
-    const where = and(
+    const conditions = [
         inArray(egg.id, candidateIds),
         eq(egg.secret, false),
         eq(egg.pendingScan, false)
-    );
+    ];
+    if (opts.allowedRatings && opts.allowedRatings.length > 0) {
+        conditions.push(inArray(egg.rating, opts.allowedRatings));
+    }
+    const where = and(...conditions);
 
     let pickedRow: typeof egg.$inferSelect | undefined;
     if (opts.targetVoteScore !== undefined && opts.targetVoteScore !== null) {
@@ -207,16 +214,15 @@ export async function createWebChallenge(opts: {
     challengerId: bigint;
     eggAId?: number | null;
     durationMinutes?: unknown;
+    allowedRatings?: Rating[];
 }): Promise<SerializedChallenge> {
-    const userRow = await getOrCreateUser(opts.challengerId);
-    if (userRow.banned) {
-        throw new ApiError(403, "banned", "You are banned from creating challenges.");
-    }
+    await getOrCreateUser(opts.challengerId);
 
     const durationMinutes = normalizeBattleDuration(opts.durationMinutes);
     const eggA = await pickNonSecretUserFighterEgg({
         userId: opts.challengerId,
-        eggId: opts.eggAId
+        eggId: opts.eggAId,
+        allowedRatings: opts.allowedRatings
     });
 
     const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS).toISOString();
@@ -337,15 +343,13 @@ export async function acceptWebChallenge(opts: {
     code: string;
     acceptorId: bigint;
     eggBId?: number | null;
+    allowedRatings?: Rating[];
 }): Promise<{ challenge: SerializedChallenge; battle: SerializedBattle }> {
     if (!isValidChallengeCode(opts.code)) {
         throw new ApiError(404, "not_found", "Challenge invite not found.");
     }
 
-    const acceptorRow = await getOrCreateUser(opts.acceptorId);
-    if (acceptorRow.banned) {
-        throw new ApiError(403, "banned", "You are banned from accepting challenges.");
-    }
+    await getOrCreateUser(opts.acceptorId);
 
     await expireStaleChallenges();
 
@@ -389,7 +393,8 @@ export async function acceptWebChallenge(opts: {
         userId: opts.acceptorId,
         eggId: opts.eggBId,
         excludeIds: [eggARow.id],
-        targetVoteScore: eggARow.voteScore
+        targetVoteScore: eggARow.voteScore,
+        allowedRatings: opts.allowedRatings
     });
 
     const check = validateChallengeAcceptance({
@@ -463,4 +468,14 @@ export async function acceptWebChallenge(opts: {
     ]);
 
     return { challenge: serializedChallenge, battle: serializedBattle };
+}
+
+export function redactChallengeEggForViewer(
+    ch: SerializedChallenge,
+    opts: { viewerUserId?: bigint | null; isGlobalMod?: boolean } = {}
+): SerializedChallenge {
+    return {
+        ...ch,
+        egg_a: ch.egg_a ? redactEggForViewer(ch.egg_a, opts) : null
+    };
 }

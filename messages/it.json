@@ -207,10 +207,10 @@
         "enable_btn": "Mostra Contenuti 18+ (Off)",
         "disable_btn": "Contenuti 18+ Abilitati",
         "gate_title": "Contenuto Esplicito 18+ Nascosto",
-        "gate_desc": "Questo contenuto è classificato ESPLICITO. Abilita la modalità 18+ nel browser per vederlo.",
+        "gate_desc": "Questo contenuto è classificato Esplicito. Abilita la modalità 18+ nel browser per vederlo.",
         "reveal_media": "Clicca per mostrare",
-        "questionable_warning": "⚠️ Contenuto DUBBIO",
-        "explicit_warning": "🌶️ Contenuto ESPLICITO (18+)"
+        "questionable_warning": "⚠️ Contenuto Dubbio",
+        "explicit_warning": "🌶️ Contenuto Esplicito (18+)"
     },
     "app": {
         "common": {
@@ -231,13 +231,26 @@
             "votes": "Punteggio voti",
             "collections": "Collezioni",
             "battles_record": "Vittorie in battaglia",
+            "stats": "Statistiche",
             "creator": "Creatore",
             "origin": "Server d'origine",
             "language": "Lingua",
             "rating": "Classificazione",
             "unknown_user": "Utente Sconosciuto",
             "private_user": "Utente Privato",
-            "anonymous_egg": "Uovo di Sistema"
+            "anonymous_egg": "Uovo di Sistema",
+            "media_egg": "Uovo multimediale",
+            "web": "Web",
+            "my_profile": "Il mio Profilo",
+            "auto_default": "Automatico / Predefinito",
+            "open_menu": "Apri menu",
+            "close_menu": "Chiudi menu",
+            "spoiler": "Spoiler",
+            "reveal_spoiler": "Mostra spoiler",
+            "secret_hidden": "Uovo Segreto (nascosto al termine della battaglia)",
+            "deleted_egg": "Uovo eliminato",
+            "pending_scan": "In attesa di verifica di sicurezza",
+            "remove_attachment": "Rimuovi allegato attuale"
         }
     },
     "eggs": {

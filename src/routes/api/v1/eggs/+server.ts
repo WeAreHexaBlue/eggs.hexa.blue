@@ -9,12 +9,16 @@ import {
     parseRating,
     parseSnowflake
 } from "$lib/server/api/http";
-import { browseEggs, createEgg, listEggs } from "$lib/server/services/eggs";
-import { normalizeEggSort } from "$lib/web-app";
+import { isGlobalMod } from "$lib/server/discord";
+import { browseEggs, createEgg, listEggs, redactEggForViewer } from "$lib/server/services/eggs";
+import { findUser } from "$lib/server/services/users";
+import { isCrawlerUserAgent, normalizeEggSort } from "$lib/web-app";
 
 export async function GET(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
+        const isBot = actor.kind === "bot";
+        const isMod = actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
         const params = event.url.searchParams;
 
         const modeParam = params.get("mode") ?? "all";
@@ -24,7 +28,9 @@ export async function GET(event) {
 
         const userId = parseOptionalSnowflake(params.get("user_id"), "user_id");
         const guildId = parseOptionalSnowflake(params.get("guild_id"), "guild_id");
-        const isNsfw = params.get("is_nsfw") === "true";
+        const isNsfw =
+            params.get("is_nsfw") === "true" &&
+            !(!isBot && isCrawlerUserAgent(event.request.headers.get("user-agent")));
         const checkRaw = params.get("check_id");
         const checkId = checkRaw ? parsePositiveInt(checkRaw, "check_id") : null;
         const ratingRaw = params.get("rating");
@@ -39,11 +45,26 @@ export async function GET(event) {
         const limit = limitRaw ? Math.min(Math.max(Number(limitRaw) || 50, 1), 1000) : 500;
         const offset = offsetRaw ? Math.max(Number(offsetRaw) || 0, 0) : 0;
 
-        const isSelfOrBot =
-            actor.kind === "bot" ||
-            (actor.kind === "user" && userId !== null && actor.discordUserId === userId);
+        const isSelf = actor.kind === "user" && userId !== null && actor.discordUserId === userId;
+        const canSeeUserPrivate = isBot || isMod || isSelf;
+        const includeSecret = modeParam === "all" ? isBot || isMod : canSeeUserPrivate;
 
-        if ((modeParam === "created" || modeParam === "collected") && secretOnly && !isSelfOrBot) {
+        if (
+            (modeParam === "created" || modeParam === "collected") &&
+            userId !== null &&
+            !canSeeUserPrivate
+        ) {
+            const targetUser = await findUser(userId);
+            if (targetUser && !targetUser.public) {
+                throw new ApiError(403, "forbidden", "This user's profile is private.");
+            }
+        }
+
+        if (
+            (modeParam === "created" || modeParam === "collected") &&
+            secretOnly &&
+            !canSeeUserPrivate
+        ) {
             throw new ApiError(403, "forbidden", "Cannot view another user's secret Eggs.");
         }
 
@@ -52,6 +73,7 @@ export async function GET(event) {
         if (modeParam === "all" && q) {
             const result = await browseEggs({
                 query: q,
+                guildId,
                 isNsfw,
                 rating,
                 lang,
@@ -61,7 +83,12 @@ export async function GET(event) {
                 offset,
                 viewerUserId
             });
-            return jsonOk(result);
+            return jsonOk({
+                ...result,
+                eggs: result.eggs.map((item) =>
+                    redactEggForViewer(item, { isBot, viewerUserId, isGlobalMod: isMod })
+                )
+            });
         }
 
         const result = await listEggs({
@@ -73,7 +100,7 @@ export async function GET(event) {
             query: q || null,
             rating,
             secretOnly,
-            includeSecret: isSelfOrBot,
+            includeSecret,
             lang,
             eggboardOnly,
             sort,
@@ -82,7 +109,12 @@ export async function GET(event) {
             viewerUserId
         });
 
-        return jsonOk(result);
+        return jsonOk({
+            ...result,
+            eggs: result.eggs.map((item) =>
+                redactEggForViewer(item, { isBot, viewerUserId, isGlobalMod: isMod })
+            )
+        });
     });
 }
 

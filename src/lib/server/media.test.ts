@@ -21,6 +21,7 @@ import {
     readMediaFile,
     resolveExistingMediaPath
 } from "./media-files";
+import { isPrivateOrReservedIp } from "./media-ip";
 
 describe("media file resolution", () => {
     it("reads existing paths directly and falls back to MEDIA_PATH for legacy paths", async () => {
@@ -196,5 +197,34 @@ describe("audio to mp4 wrapping via ffmpeg", () => {
         } finally {
             await rm(root, { recursive: true, force: true });
         }
+    });
+});
+
+describe("SSRF IP validation", () => {
+    it("blocks private, loopback, link-local, hex IPv4-mapped, NAT64, Teredo, 6to4, ULA, and multicast IPs", () => {
+        const blocked = [
+            "127.0.0.1",
+            "10.0.0.1",
+            "169.254.169.254",
+            "::ffff:7f00:1",
+            "::ffff:a9fe:a9fe",
+            "0:0:0:0:0:ffff:7f00:1",
+            "::ffff:0a00:0001",
+            "64:ff9b::1",
+            "100::1",
+            "2001:0000::1",
+            "2001:db8::1",
+            "2002:7f00:1::1",
+            "fc00::1",
+            "fd12::1",
+            "fe80::1",
+            "ff02::1"
+        ];
+        for (const ip of blocked) {
+            assert.equal(isPrivateOrReservedIp(ip), true, `Expected ${ip} to be blocked`);
+        }
+
+        assert.equal(isPrivateOrReservedIp("2606:4700:4700::1111"), false);
+        assert.equal(isPrivateOrReservedIp("1.1.1.1"), false);
     });
 });

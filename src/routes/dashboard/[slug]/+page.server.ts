@@ -103,7 +103,8 @@ export async function load({ locals, request, params }) {
             name: channel.name,
             type: channel.type,
             position: channel.position,
-            parentId: channel.parent_id
+            parentId: channel.parent_id,
+            nsfw: Boolean(channel.nsfw)
         }))
         .sort((a, b) => a.position - b.position);
 
@@ -177,12 +178,15 @@ export const actions = {
             return fail(502, { error: "save_failed" });
         }
 
-        const validTextChannelIds = new Set(textChannels(channels).map((c) => c.id));
+        const textChs = textChannels(channels);
+        const validTextChannelIds = new Set(textChs.map((c) => c.id));
+        const nsfwChannelIds = new Set(textChs.filter((c) => Boolean(c.nsfw)).map((c) => c.id));
         const current = await getOrCreateGuildRow(BigInt(params.slug));
         const currentChannelRatings = parseChannelRatingsJson(current.channelRatingsRaw);
         const existingOverrideIds = new Set(
             CHANNEL_RATING_KEYS.flatMap((key) => currentChannelRatings[key])
         );
+        const existingExplicitIds = new Set(currentChannelRatings.explicit);
 
         const logchValue = String(data.get("logch") ?? "");
 
@@ -201,6 +205,13 @@ export const actions = {
         for (const key of CHANNEL_RATING_KEYS) {
             for (const chId of channelRatings[key]) {
                 if (!validTextChannelIds.has(chId) && !existingOverrideIds.has(chId)) {
+                    return fail(400, { error: "invalid_channel_ratings" });
+                }
+                if (
+                    key === "explicit" &&
+                    !nsfwChannelIds.has(chId) &&
+                    !existingExplicitIds.has(chId)
+                ) {
                     return fail(400, { error: "invalid_channel_ratings" });
                 }
             }

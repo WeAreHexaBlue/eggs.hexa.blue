@@ -1,7 +1,13 @@
 import { error } from "@sveltejs/kit";
 
-import { hasGuildManagePermission, isGlobalMod } from "$lib/server/discord";
-import { getHydratedEggById, hasUserCollectedEgg } from "$lib/server/services/eggs";
+import { hasGuildManagePermission } from "$lib/server/discord";
+import {
+    ensureEggEmbedPreview,
+    getEggRowById,
+    hasUserCollectedEgg,
+    hydrateEggs,
+    redactEggForViewer
+} from "$lib/server/services/eggs";
 import {
     listLanguagesSafe,
     resolveWebGuildSummaries,
@@ -20,11 +26,12 @@ export async function load({ params, parent }) {
         error(404, "Egg not found");
     }
 
-    const { viewerDiscordId } = await parent();
+    const { viewerDiscordId, viewerIsGlobalMod, showExplicit } = await parent();
     const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
 
-    const egg = await getHydratedEggById(eggId, { viewerUserId });
-    if (!egg) {
+    // Authorize BEFORE fetching embed previews to avoid unauthenticated outbound HTTP calls.
+    const rawEgg = await getEggRowById(eggId);
+    if (!rawEgg) {
         error(404, "Egg not found");
     }
 
@@ -32,38 +39,87 @@ export async function load({ params, parent }) {
     let isCollector = false;
 
     if (viewerUserId !== null) {
-        const isCreator = egg.creator_id === viewerUserId.toString();
-        const [originMod, globalMod, collected] = await Promise.all([
-            egg.origin_id ? hasGuildManagePermission(viewerUserId, BigInt(egg.origin_id)) : false,
-            isGlobalMod(viewerUserId),
+        const isCreator = rawEgg.creatorId === viewerUserId;
+        const [originMod, collected] = await Promise.all([
+            rawEgg.originId ? hasGuildManagePermission(viewerUserId, rawEgg.originId) : false,
             hasUserCollectedEgg(viewerUserId, eggId)
         ]);
-        canManage = isCreator || originMod || globalMod;
+        canManage = isCreator || originMod || viewerIsGlobalMod;
         isCollector = collected;
     }
 
     if (
-        (egg.pending_scan || egg.secret) &&
+        (rawEgg.pendingScan || rawEgg.secret) &&
         !canManage &&
-        !(egg.secret && !egg.pending_scan && isCollector)
+        !(rawEgg.secret && !rawEgg.pendingScan && isCollector)
     ) {
         error(404, "Egg not found");
     }
 
+    // Do NOT send full EXPLICIT Egg payload in SSR HTML when 18+ mode is off.
+    if (rawEgg.rating === "EXPLICIT" && !showExplicit) {
+        return {
+            egg: {
+                id: rawEgg.id,
+                text: null,
+                attach_path: null,
+                media_filename: null,
+                media_url: null,
+                attach_hash: null,
+                attach_link: null,
+                media_credit: null,
+                embed_preview: null,
+                lang: rawEgg.lang,
+                rating: rawEgg.rating,
+                secret: rawEgg.secret,
+                eggboard: rawEgg.eggboard,
+                pending_scan: rawEgg.pendingScan,
+                creator_id: null,
+                creator_public: false,
+                origin_id: null,
+                origin_description: null,
+                origin_invite: null,
+                collections_count: 0,
+                vote_score: 0,
+                battle_wins_count: 0,
+                battle_losses_count: 0,
+                battle_ties_count: 0,
+                created_at: rawEgg.createdAt,
+                edited_at: rawEgg.editedAt
+            },
+            blockedByExplicit: true,
+            creatorProfile: null as WebUserProfile | null,
+            originGuild: null as WebGuildSummary | null,
+            canManage: false,
+            languages: []
+        };
+    }
+
+    const enriched = await ensureEggEmbedPreview(rawEgg);
+    const [hydratedEgg] = await hydrateEggs([enriched], viewerUserId);
+
     const [creatorProfiles, originGuilds, languages] = await Promise.all([
-        egg.creator_id
-            ? resolveWebUserProfiles([egg.creator_id], { viewerUserId })
+        hydratedEgg.creator_id
+            ? resolveWebUserProfiles([hydratedEgg.creator_id], {
+                  viewerUserId,
+                  isGlobalMod: viewerIsGlobalMod
+              })
             : Promise.resolve<Record<string, WebUserProfile>>({}),
-        egg.origin_id
-            ? resolveWebGuildSummaries([egg.origin_id])
+        hydratedEgg.origin_id
+            ? resolveWebGuildSummaries([hydratedEgg.origin_id])
             : Promise.resolve<Record<string, WebGuildSummary>>({}),
         canManage ? listLanguagesSafe() : Promise.resolve([])
     ]);
 
+    const creatorProfile = hydratedEgg.creator_id
+        ? (creatorProfiles[hydratedEgg.creator_id] ?? null)
+        : null;
+
     return {
-        egg,
-        creatorProfile: egg.creator_id ? (creatorProfiles[egg.creator_id] ?? null) : null,
-        originGuild: egg.origin_id ? (originGuilds[egg.origin_id] ?? null) : null,
+        egg: redactEggForViewer(hydratedEgg, { viewerUserId, isGlobalMod: viewerIsGlobalMod }),
+        blockedByExplicit: false,
+        creatorProfile,
+        originGuild: hydratedEgg.origin_id ? (originGuilds[hydratedEgg.origin_id] ?? null) : null,
         canManage,
         languages
     };

@@ -42,7 +42,6 @@ const ESCAPABLE_CHARS = new Set([
     "-"
 ]);
 const WORD_CHAR_RE = /[A-Za-z0-9_]/;
-const BARE_URL_RE = /^https?:\/\/[^\s<>\n]+/;
 const EMOJI_RE = /^<(a)?:([A-Za-z0-9_]{1,32}):(\d{15,22})>/;
 const TIMESTAMP_RE = /^<t:(-?\d{1,13})(?::([tTdDfFR]))?>/;
 
@@ -310,7 +309,12 @@ function trimBareUrl(raw: string): string {
     return url;
 }
 
-function parseInlineSegment(src: string, depth: number, state: ParseState): EggMarkdownInline[] {
+function parseInlineSegment(
+    src: string,
+    depth: number,
+    state: ParseState,
+    inLink = false
+): EggMarkdownInline[] {
     if (!src) return [];
     if (depth >= MAX_INLINE_DEPTH) {
         return [{ type: "text", value: src }];
@@ -357,13 +361,13 @@ function parseInlineSegment(src: string, depth: number, state: ParseState): EggM
             continue;
         }
 
-        if (ch === "[") {
+        if (ch === "[" && !inLink) {
             const link = parseMaskedLink(src, i);
             if (link) {
                 out.push({
                     type: "link",
                     url: link.url,
-                    children: parseInlineSegment(link.label, depth + 1, state)
+                    children: parseInlineSegment(link.label, depth + 1, state, true)
                 });
                 i = link.endIdx;
                 continue;
@@ -398,27 +402,30 @@ function parseInlineSegment(src: string, depth: number, state: ParseState): EggM
                 continue;
             }
 
-            const angleUrlMatch = /^<(https?:\/\/[^\s<>]+)>/.exec(slice);
-            if (angleUrlMatch) {
-                const safeUrl = isSafeHttpUrl(angleUrlMatch[1]);
-                if (safeUrl) {
-                    out.push({
-                        type: "link",
-                        url: safeUrl,
-                        children: [{ type: "text", value: safeUrl }]
-                    });
-                    i += angleUrlMatch[0].length;
-                    continue;
+            if (!inLink) {
+                const angleUrlMatch = /^<(https?:\/\/[^\s<>]+)>/i.exec(slice);
+                if (angleUrlMatch) {
+                    const safeUrl = isSafeHttpUrl(angleUrlMatch[1]);
+                    if (safeUrl) {
+                        out.push({
+                            type: "link",
+                            url: safeUrl,
+                            children: [{ type: "text", value: safeUrl }]
+                        });
+                        i += angleUrlMatch[0].length;
+                        continue;
+                    }
                 }
             }
         }
 
         if (
+            !inLink &&
             (ch === "h" || ch === "H") &&
             (i === 0 || /[\s([{"']/.test(src[i - 1])) &&
-            (src.startsWith("https://", i) || src.startsWith("http://", i))
+            /^https?:\/\//i.test(src.slice(i, i + 8))
         ) {
-            const match = BARE_URL_RE.exec(src.slice(i));
+            const match = /^https?:\/\/[^\s<>\n]+/i.exec(src.slice(i));
             if (match) {
                 const candidate = trimBareUrl(match[0]);
                 const safeUrl = isSafeHttpUrl(candidate);
@@ -445,7 +452,8 @@ function parseInlineSegment(src: string, depth: number, state: ParseState): EggM
                             children: parseInlineSegment(
                                 src.slice(i + 3, closeIdx),
                                 depth + 1,
-                                state
+                                state,
+                                inLink
                             )
                         }
                     ]
@@ -460,7 +468,12 @@ function parseInlineSegment(src: string, depth: number, state: ParseState): EggM
             if (closeIdx > i + 2) {
                 out.push({
                     type: "bold",
-                    children: parseInlineSegment(src.slice(i + 2, closeIdx), depth + 1, state)
+                    children: parseInlineSegment(
+                        src.slice(i + 2, closeIdx),
+                        depth + 1,
+                        state,
+                        inLink
+                    )
                 });
                 i = closeIdx + 2;
                 continue;
@@ -472,7 +485,12 @@ function parseInlineSegment(src: string, depth: number, state: ParseState): EggM
             if (closeIdx > i + 2) {
                 out.push({
                     type: "underline",
-                    children: parseInlineSegment(src.slice(i + 2, closeIdx), depth + 1, state)
+                    children: parseInlineSegment(
+                        src.slice(i + 2, closeIdx),
+                        depth + 1,
+                        state,
+                        inLink
+                    )
                 });
                 i = closeIdx + 2;
                 continue;
@@ -484,7 +502,12 @@ function parseInlineSegment(src: string, depth: number, state: ParseState): EggM
             if (closeIdx > i + 2) {
                 out.push({
                     type: "strike",
-                    children: parseInlineSegment(src.slice(i + 2, closeIdx), depth + 1, state)
+                    children: parseInlineSegment(
+                        src.slice(i + 2, closeIdx),
+                        depth + 1,
+                        state,
+                        inLink
+                    )
                 });
                 i = closeIdx + 2;
                 continue;
@@ -498,7 +521,12 @@ function parseInlineSegment(src: string, depth: number, state: ParseState): EggM
                 out.push({
                     type: "spoiler",
                     id: spoilerId,
-                    children: parseInlineSegment(src.slice(i + 2, closeIdx), depth + 1, state)
+                    children: parseInlineSegment(
+                        src.slice(i + 2, closeIdx),
+                        depth + 1,
+                        state,
+                        inLink
+                    )
                 });
                 i = closeIdx + 2;
                 continue;
@@ -510,7 +538,12 @@ function parseInlineSegment(src: string, depth: number, state: ParseState): EggM
             if (closeIdx > i + 1) {
                 out.push({
                     type: "italic",
-                    children: parseInlineSegment(src.slice(i + 1, closeIdx), depth + 1, state)
+                    children: parseInlineSegment(
+                        src.slice(i + 1, closeIdx),
+                        depth + 1,
+                        state,
+                        inLink
+                    )
                 });
                 i = closeIdx + 1;
                 continue;

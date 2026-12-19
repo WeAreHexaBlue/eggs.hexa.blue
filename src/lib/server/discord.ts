@@ -21,6 +21,16 @@ const MANAGE_GUILD = 1n << 5n;
 const CV2_FLAGS = 1 << 15;
 const CV2_TEXT_LIMIT = 4000;
 const CACHE_TTL = 60_000;
+const MAX_CACHE_ENTRIES = 5_000;
+
+function cacheSet<T>(map: Map<string, { value: T; at: number }>, key: string, value: T): void {
+    if (map.has(key)) map.delete(key);
+    if (map.size >= MAX_CACHE_ENTRIES) {
+        const oldestKey = map.keys().next().value;
+        if (oldestKey !== undefined) map.delete(oldestKey);
+    }
+    map.set(key, { value, at: Date.now() });
+}
 
 export interface DiscordUserInfo {
     id: string;
@@ -102,8 +112,13 @@ export async function fetchDiscordUser(userId: bigint | string): Promise<Discord
 
     try {
         const res = await fetch(`${DISCORD_API}/users/${id}`, { headers: botHeaders() });
-        const value = res.ok ? ((await res.json()) as DiscordUserInfo) : null;
-        userCache.set(id, { value, at: Date.now() });
+        if (res.status === 404) {
+            cacheSet(userCache, id, null);
+            return null;
+        }
+        if (!res.ok) return null;
+        const value = (await res.json()) as DiscordUserInfo;
+        cacheSet(userCache, id, value);
         return value;
     } catch {
         return null;
@@ -121,8 +136,13 @@ export async function fetchDiscordGuild(
 
     try {
         const res = await fetch(`${DISCORD_API}/guilds/${id}`, { headers: botHeaders() });
-        const value = res.ok ? ((await res.json()) as DiscordGuildInfo) : null;
-        guildCache.set(id, { value, at: Date.now() });
+        if (res.status === 404 || res.status === 403) {
+            cacheSet(guildCache, id, null);
+            return null;
+        }
+        if (!res.ok) return null;
+        const value = (await res.json()) as DiscordGuildInfo;
+        cacheSet(guildCache, id, value);
         return value;
     } catch {
         return null;
@@ -144,13 +164,14 @@ export async function fetchGuildMemberRoles(
             `${DISCORD_API}/guilds/${guildId.toString()}/members/${userId.toString()}`,
             { headers: botHeaders() }
         );
-        if (!res.ok) {
-            memberRolesCache.set(key, { value: null, at: Date.now() });
+        if (res.status === 404) {
+            cacheSet(memberRolesCache, key, null);
             return null;
         }
+        if (!res.ok) return null;
         const member = (await res.json()) as { roles?: string[] };
         const value = Array.isArray(member.roles) ? member.roles : [];
-        memberRolesCache.set(key, { value, at: Date.now() });
+        cacheSet(memberRolesCache, key, value);
         return value;
     } catch {
         return null;
@@ -222,7 +243,7 @@ export async function logDevError(message: string): Promise<void> {
         await fetch(`${DISCORD_API}/channels/${channelId}/messages`, {
             method: "POST",
             headers: botHeaders({ "content-type": "application/json" }),
-            body: JSON.stringify({ content })
+            body: JSON.stringify({ content, allowed_mentions: { parse: [] } })
         });
     } catch {
         // Best-effort logging
@@ -260,9 +281,11 @@ export async function sendUserDm(
 
 function fitDescription(text: string | null, fixed: string[]): string | null {
     if (!text) return null;
-    const used = fixed.reduce((acc, item) => acc + item.length, 0) + fixed.length;
+    const used = fixed.reduce((acc, item) => acc + item.length, 0) + fixed.length + 2;
     const budget = Math.max(CV2_TEXT_LIMIT - used, 0);
-    return text.length <= budget ? text : `${text.slice(0, budget)}…`;
+    if (text.length <= budget) return text;
+    if (budget <= 0) return "";
+    return `${text.slice(0, budget - 1)}…`;
 }
 
 function getNestedString(obj: unknown, pathParts: string[], fallback: string): string {
@@ -509,10 +532,12 @@ export async function postGuildModLog(
     guildInfo: { logch: bigint | null; lang: string },
     egg: LogEggPayload,
     actorId: bigint | null,
-    isEdit: boolean
+    isEdit: boolean,
+    opts: { allowManageButtons?: boolean } = {}
 ): Promise<void> {
     if (!guildInfo.logch || !env.DISCORD_TOKEN) return;
 
+    const allowManageButtons = opts.allowManageButtons !== false;
     const { container, file, lines } = await buildEggContainerPayload(egg, guildInfo.lang, false);
 
     const actor = actorId ? await fetchDiscordUser(actorId) : null;
@@ -537,41 +562,56 @@ export async function postGuildModLog(
         { actor: actorName, username, action, egg_id: egg.id }
     );
 
+    const actionButtons: Record<string, unknown>[] = allowManageButtons
+        ? [
+              {
+                  type: 2,
+                  style: 1,
+                  label: getNestedString(lines, ["log", "change_rating"], "Change Rating"),
+                  custom_id: `seggs:modlog:rating:${egg.id}`
+              },
+              {
+                  type: 2,
+                  style: 1,
+                  label: getNestedString(lines, ["log", "change_lang"], "Change Language"),
+                  custom_id: `seggs:modlog:lang:${egg.id}`
+              },
+              {
+                  type: 2,
+                  style: 4,
+                  label: getNestedString(lines, ["log", "delete"], "Delete"),
+                  custom_id: `seggs:modlog:delete:${egg.id}`
+              },
+              {
+                  type: 2,
+                  style: 4,
+                  label: getNestedString(lines, ["log", "report"], "Report"),
+                  custom_id: `seggs:modlog:report:${egg.id}`
+              }
+          ]
+        : [
+              {
+                  type: 2,
+                  style: 4,
+                  label: getNestedString(lines, ["log", "report"], "Report"),
+                  custom_id: `seggs:modlog:report:${egg.id}`
+              }
+          ];
+
     const components: Record<string, unknown>[] = [
         { type: 10, content: intro },
         container,
         {
             type: 1,
-            components: [
-                {
-                    type: 2,
-                    style: 1,
-                    label: getNestedString(lines, ["log", "change_rating"], "Change Rating"),
-                    custom_id: `seggs:modlog:rating:${egg.id}`
-                },
-                {
-                    type: 2,
-                    style: 1,
-                    label: getNestedString(lines, ["log", "change_lang"], "Change Language"),
-                    custom_id: `seggs:modlog:lang:${egg.id}`
-                },
-                {
-                    type: 2,
-                    style: 4,
-                    label: getNestedString(lines, ["log", "delete"], "Delete"),
-                    custom_id: `seggs:modlog:delete:${egg.id}`
-                },
-                {
-                    type: 2,
-                    style: 4,
-                    label: getNestedString(lines, ["log", "report"], "Report"),
-                    custom_id: `seggs:modlog:report:${egg.id}`
-                }
-            ]
+            components: actionButtons
         }
     ];
 
-    await postChannelMessage(guildInfo.logch.toString(), { flags: CV2_FLAGS, components }, file);
+    await postChannelMessage(
+        guildInfo.logch.toString(),
+        { flags: CV2_FLAGS, components, allowed_mentions: { parse: [] } },
+        file
+    );
 }
 
 export async function postReportLog(
@@ -583,11 +623,12 @@ export async function postReportLog(
     if (!channelId || !env.DISCORD_TOKEN) return null;
 
     const reporter = await fetchDiscordUser(reporterId);
-    const reporterName = reporter?.username ?? reporterId.toString();
+    const reporterName = escapeDiscordMarkdown(reporter?.username ?? reporterId.toString());
+    const safeReason = escapeDiscordMarkdown(report.reason ?? "");
 
     const { container, file } = await buildEggContainerPayload(egg, "en", true);
 
-    const intro = `New report from **${reporterName}** (${reporterId.toString()}).\n**Reason**: ${report.reason ?? ""}`;
+    const intro = `New report from **${reporterName}** (${reporterId.toString()}).\n**Reason**: ${safeReason}`;
     const components: Record<string, unknown>[] = [
         { type: 10, content: intro },
         container,
@@ -628,7 +669,11 @@ export async function postReportLog(
         }
     ];
 
-    const msg = await postChannelMessage(channelId, { flags: CV2_FLAGS, components }, file);
+    const msg = await postChannelMessage(
+        channelId,
+        { flags: CV2_FLAGS, components, allowed_mentions: { parse: [] } },
+        file
+    );
     if (!msg?.id || !/^\d+$/.test(msg.id)) return null;
     return BigInt(msg.id);
 }
@@ -696,7 +741,7 @@ export async function postEggboardMessage(opts: {
 
     const msg = await postChannelMessage(
         opts.boardChannelId.toString(),
-        { flags: CV2_FLAGS, components },
+        { flags: CV2_FLAGS, components, allowed_mentions: { parse: [] } },
         file
     );
     if (!msg?.id || !/^\d+$/.test(msg.id)) return null;

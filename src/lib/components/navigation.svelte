@@ -93,11 +93,17 @@
             aria-current={page.route.id?.startsWith("/dashboard") ? "page" : undefined}
             >{m["nav.dash"]()}</a
         >
-        <a href="https://discord.gg/G9vfEZGZnT" target="_blank" onclick={closeMenu}
-            >{m["nav.support"]()}</a
+        <a
+            href="https://discord.gg/G9vfEZGZnT"
+            target="_blank"
+            rel="noopener noreferrer"
+            onclick={closeMenu}>{m["nav.support"]()}</a
         >
-        <a href="https://github.com/WeAreHexaBlue/ServerEggs" target="_blank" onclick={closeMenu}
-            >{m["nav.source"]()}</a
+        <a
+            href="https://github.com/WeAreHexaBlue/ServerEggs"
+            target="_blank"
+            rel="noopener noreferrer"
+            onclick={closeMenu}>{m["nav.source"]()}</a
         >
     </span>
 {/snippet}
@@ -122,19 +128,31 @@
         </button>
 
         <div popover id="acc-actions">
-            <a href={resolve(localizedHref("/profile") as "/")} class="acc-link"
+            <a
+                href={resolve(localizedHref("/profile") as "/")}
+                class="acc-link"
+                onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
                 >{m["nav.actions.profile"]()}</a
             >
-            <a href={resolve(localizedHref("/eggs?tab=collected") as "/")} class="acc-link"
+            <a
+                href={resolve(localizedHref("/eggs?tab=collected") as "/")}
+                class="acc-link"
+                onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
                 >{m["nav.actions.collection"]()}</a
             >
-            <a href={resolve(localizedHref("/eggs?tab=created") as "/")} class="acc-link"
+            <a
+                href={resolve(localizedHref("/eggs?tab=created") as "/")}
+                class="acc-link"
+                onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
                 >{m["nav.actions.my_eggs"]()}</a
             >
             <hr class="w-full border-white/15" />
             <button
                 class="cursor-pointer text-left text-red-400 hover:text-red-500"
-                onclick={logout}>{m["nav.actions.signout"]()}</button
+                onclick={() => {
+                    document.getElementById("acc-actions")?.hidePopover?.();
+                    logout();
+                }}>{m["nav.actions.signout"]()}</button
             >
         </div>
     {:else}
@@ -190,7 +208,7 @@
             <!-- Hamburger icon (or X) -->
             <button
                 class="hamburger"
-                aria-label={menuOpen ? "Close menu" : "Open menu"}
+                aria-label={menuOpen ? m["app.common.close_menu"]() : m["app.common.open_menu"]()}
                 aria-expanded={menuOpen}
                 aria-controls="mobile-menu"
                 onclick={toggleMenu}
@@ -305,6 +323,14 @@
 
         &:popover-open {
             @apply flex flex-col items-start gap-2.5;
+        }
+    }
+
+    @supports not (position-anchor: --acc-actions) {
+        #acc-actions {
+            position: fixed;
+            inset: 5rem 1.5rem auto auto;
+            margin: 0;
         }
     }
 
