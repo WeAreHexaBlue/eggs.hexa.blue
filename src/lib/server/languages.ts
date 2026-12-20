@@ -37,7 +37,8 @@ export const BRAND = {
         weblate: "https://hosted.weblate.org/projects/seggs",
         support: "https://discord.gg/G9vfEZGZnT",
         dm: `https://discord.com/users/${DISCORD_APP_ID}`,
-        store: `https://discord.com/discovery/applications/${DISCORD_APP_ID}/store`
+        store: `https://discord.com/discovery/applications/${DISCORD_APP_ID}/store`,
+        website: "https://eggs.hexa.blue"
     }
 } as const;
 

@@ -291,7 +291,7 @@
                 </div>
 
                 <div class="action-buttons">
-                    {#if !egg.secret && data.viewerDiscordId}
+                    {#if data.viewerDiscordId}
                         <a
                             href={resolve(localizedHref(`/battles?egg_a=${egg.id}`) as "/")}
                             class="btn-primary"

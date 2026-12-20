@@ -482,8 +482,22 @@ async function buildEggContainerPayload(
         }
     }
 
+    const headerComponent: Record<string, unknown> = opts.includeLinks
+        ? {
+              type: 9,
+              components: [{ type: 10, content: header }],
+              accessory: {
+                  type: 2,
+                  style: 5,
+                  emoji: { name: "🌐" },
+                  url: `${BRAND.links.website}/eggs/${egg.id}`
+              }
+          }
+        : { type: 10, content: desc ? `${header}\n\n${desc}` : header };
+
     const components: Record<string, unknown>[] = [
-        { type: 10, content: desc ? `${header}\n\n${desc}` : header },
+        headerComponent,
+        ...(opts.includeLinks && desc ? [{ type: 10, content: desc }] : []),
         { type: 10, content: fields[0] },
         ...(linkButtons.length > 0 ? [{ type: 1, components: linkButtons }] : []),
         { type: 10, id: EGG_STATS_COMPONENT_ID, content: fields[1] },
@@ -735,6 +749,12 @@ export async function postEggboardMessage(opts: {
                     style: 2,
                     emoji: { name: "⬇️" },
                     custom_id: `seggs:egg:vote:${opts.egg.id}:down`
+                },
+                {
+                    type: 2,
+                    style: 2,
+                    emoji: { name: "⚔️" },
+                    custom_id: `seggs:egg:battle:${opts.egg.id}`
                 },
                 {
                     type: 2,

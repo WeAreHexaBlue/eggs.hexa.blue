@@ -381,6 +381,10 @@
             "steal_btn": "Steal Opponent's Egg",
             "steal_done": "Claimed! Opponent's Egg was added to your collection.",
             "stolen_badge": "Egg Stolen",
+            "new_battle": "New Battle",
+            "rematch_same": "Rematch Same Eggs",
+            "rematch_challenge": "Rematch Challenge",
+            "rematch_desc": "Create a fresh challenge invite link to send back to your opponent.",
             "fighter_a": "Contender A",
             "fighter_b": "Contender B"
         },
