@@ -1,10 +1,15 @@
 import { requireAuth, resolveActor } from "$lib/server/api/auth";
 import { ApiError, handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
 import { createWebChallenge, listUserWebChallenges } from "$lib/server/services/challenges";
+import { isUserSupporter } from "$lib/server/supporter";
 import { buildAllowedRatings, isCrawlerUserAgent } from "$lib/web-app";
-import { createCooldownTracker } from "$lib/server/web-ratelimit";
+import {
+    createCooldownTracker,
+    WEB_CHALLENGE_COOLDOWN_MS,
+    webChallengeCooldownMs
+} from "$lib/server/web-ratelimit";
 
-const webChallengeLimiter = createCooldownTracker(5_000);
+const webChallengeLimiter = createCooldownTracker(WEB_CHALLENGE_COOLDOWN_MS);
 
 export async function GET(event) {
     return handleApi(async () => {
@@ -26,7 +31,14 @@ export async function POST(event) {
             throw new ApiError(403, "forbidden", "Web user session required for challenges.");
         }
 
-        const rl = webChallengeLimiter.checkAndConsume(actor.discordUserId.toString());
+        const isSupporter = await isUserSupporter(actor.discordUserId, {
+            allowSingleFallback: true
+        });
+        const rl = webChallengeLimiter.checkAndConsume(
+            actor.discordUserId.toString(),
+            Date.now(),
+            webChallengeCooldownMs(isSupporter)
+        );
         if (!rl.allowed) {
             throw new ApiError(429, "cooldown", "Please wait before creating another challenge.", {
                 retry_after_ms: rl.retryAfterMs

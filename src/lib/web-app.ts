@@ -1,5 +1,9 @@
 import type { EggEmbedPreview, Rating } from "./server/db/bot-schema";
 
+export const DISCORD_APP_ID = "886686500845138041";
+export const DISCORD_STORE_URL = `https://discord.com/discovery/applications/${DISCORD_APP_ID}/store`;
+export const KOFI_URL = "https://ko-fi.com/hexablue";
+
 export const EXPLICIT_COOKIE_NAME = "seggs_explicit";
 
 export const EGG_SORT_OPTIONS = ["newest", "oldest", "top_voted", "most_collected"] as const;
@@ -220,4 +224,12 @@ export function formatCountdown(
     const label = hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 
     return { ended: false, totalSeconds, label };
+}
+
+export function isBattleEffectivelyOpen(
+    status: string,
+    endsAtIso: string,
+    nowMs = Date.now()
+): boolean {
+    return status === "OPEN" && !formatCountdown(endsAtIso, nowMs).ended;
 }

@@ -7,6 +7,7 @@
     import { eggAccentHex, eggBadges, type EggBadge } from "$lib/web-app";
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import EggMedia from "$lib/components/egg-media.svelte";
+    import SupporterBadge from "$lib/components/supporter-badge.svelte";
 
     interface Props {
         egg: SerializedEgg;
@@ -19,6 +20,13 @@
 
     let voteOverride = $state<{ id: number; score: number; myVote: -1 | 0 | 1 } | null>(null);
     let voting = $state(false);
+
+    $effect(() => {
+        void egg;
+        if (!voting) {
+            voteOverride = null;
+        }
+    });
 
     const voteScore = $derived(voteOverride?.id === egg.id ? voteOverride.score : egg.vote_score);
     const myVote = $derived(voteOverride?.id === egg.id ? voteOverride.myVote : (egg.my_vote ?? 0));
@@ -97,6 +105,9 @@
                         />
                     {/if}
                     <span class="truncate">{creatorProfile.displayName}</span>
+                    {#if creatorProfile.isSupporter}
+                        <SupporterBadge />
+                    {/if}
                 </a>
             {:else if egg.creator_id || creatorProfile}
                 <span class="creator-anon">

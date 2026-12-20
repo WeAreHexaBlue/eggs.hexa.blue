@@ -2,6 +2,8 @@ import { error } from "@sveltejs/kit";
 
 import { MAX_PG_BIGINT } from "$lib/server/api/http";
 import { getBattleById, redactBattleForViewer } from "$lib/server/services/battles";
+import { listUserChallengePoolEggs } from "$lib/server/services/challenges";
+import type { SerializedEgg } from "$lib/server/services/eggs";
 import { getUserCollectedIds } from "$lib/server/services/users";
 import {
     resolveWebGuildSummaries,
@@ -9,6 +11,7 @@ import {
     type WebGuildSummary,
     type WebUserProfile
 } from "$lib/server/web-profiles";
+import { buildAllowedRatings } from "$lib/web-app";
 
 export async function load({ params, parent }) {
     if (!/^\d{1,19}$/.test(params.id)) {
@@ -62,6 +65,17 @@ export async function load({ params, parent }) {
         Boolean(viewerDiscordId) &&
         rawBattle.winner_user_id !== null &&
         viewerDiscordId === rawBattle.winner_user_id;
+    const isChallenge = Boolean(rawBattle.user_a_id && rawBattle.user_b_id);
+    const isParticipant = Boolean(
+        viewerDiscordId &&
+        (viewerDiscordId === rawBattle.user_a_id || viewerDiscordId === rawBattle.user_b_id)
+    );
+    const rematchPoolEggs: SerializedEgg[] =
+        battle.status === "FINISHED" && isChallenge && isParticipant && viewerUserId
+            ? await listUserChallengePoolEggs(viewerUserId, {
+                  allowedRatings: buildAllowedRatings(showExplicit)
+              })
+            : [];
 
     // Key profiles synthetically so private Discord user IDs are never exposed.
     const profiles: Record<string, WebUserProfile> = {};
@@ -85,7 +99,9 @@ export async function load({ params, parent }) {
         battle,
         blockedByExplicit,
         isWinner,
-        isChallenge: Boolean(rawBattle.user_a_id && rawBattle.user_b_id),
+        isChallenge,
+        isParticipant,
+        rematchPoolEggs,
         profiles,
         originGuild: rawBattle.guild_id ? (guilds[rawBattle.guild_id] ?? null) : null
     };

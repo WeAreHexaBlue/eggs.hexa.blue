@@ -672,6 +672,9 @@ export async function createBattle(opts: {
     userAId?: bigint | null;
     userBId?: bigint | null;
     isChallenge?: boolean;
+    allowSecret?: boolean;
+    allowSecretA?: boolean;
+    allowSecretB?: boolean;
     durationMinutes?: number;
 }): Promise<SerializedBattle> {
     if (
@@ -694,7 +697,7 @@ export async function createBattle(opts: {
             eggId: opts.eggAId,
             guildId: opts.guildId,
             isNsfw: opts.isNsfw,
-            allowSecret: Boolean(opts.isChallenge)
+            allowSecret: Boolean(opts.isChallenge || opts.allowSecretA || opts.allowSecret)
         });
     }
     if (opts.eggBId !== undefined && opts.eggBId !== null) {
@@ -702,7 +705,7 @@ export async function createBattle(opts: {
             eggId: opts.eggBId,
             guildId: opts.guildId,
             isNsfw: opts.isNsfw,
-            allowSecret: Boolean(opts.isChallenge)
+            allowSecret: Boolean(opts.isChallenge || opts.allowSecretB || opts.allowSecret)
         });
     }
 

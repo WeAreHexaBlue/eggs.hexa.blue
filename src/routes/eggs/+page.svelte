@@ -1,10 +1,13 @@
 <script lang="ts">
-    import { goto, invalidateAll } from "$app/navigation";
+    import { onMount } from "svelte";
+    import { afterNavigate, goto, invalidate, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import { SvelteURLSearchParams } from "svelte/reactivity";
+    import type { Snapshot } from "./$types";
     import { readApiError } from "$lib/api-error";
     import { authClient } from "$lib/auth-client";
+    import { hasPlayingVideo, startAutoRefresh, type AutoRefreshHandle } from "$lib/auto-refresh";
     import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { SerializedEgg } from "$lib/server/services/eggs";
@@ -78,6 +81,54 @@
             }
         };
     });
+
+    let refresher: AutoRefreshHandle | null = null;
+
+    onMount(() => {
+        refresher = startAutoRefresh({
+            intervalMs: 30_000,
+            minVisibilityGapMs: 15_000,
+            shouldPause: () =>
+                explicitModalOpen ||
+                rolling ||
+                inFlightNav > 0 ||
+                debounceTimer !== null ||
+                data.needsSignIn ||
+                searchQuery.trim() !== data.q ||
+                hasPlayingVideo(),
+            refresh: () => invalidate("app:eggs")
+        });
+        return () => {
+            refresher?.stop();
+            refresher = null;
+        };
+    });
+
+    afterNavigate(() => {
+        refresher?.reset();
+    });
+
+    interface EggsPageSnapshot {
+        rolledEgg: SerializedEgg | null;
+        rolledCreatorProfile: WebUserProfile | null;
+        rolledCollected: boolean;
+        rollRating: string;
+    }
+
+    export const snapshot: Snapshot<EggsPageSnapshot> = {
+        capture: () => ({
+            rolledEgg: $state.snapshot(rolledEgg),
+            rolledCreatorProfile: $state.snapshot(rolledCreatorProfile),
+            rolledCollected,
+            rollRating
+        }),
+        restore: (value) => {
+            rolledEgg = value.rolledEgg;
+            rolledCreatorProfile = value.rolledCreatorProfile;
+            rolledCollected = value.rolledCollected;
+            rollRating = value.rollRating;
+        }
+    };
 
     const hasActiveFilters = $derived(
         Boolean(
@@ -285,8 +336,17 @@
 
     <section class="random-panel">
         <div class="random-copy">
-            <h2>🎲 {m["eggs.random.title"]()}</h2>
-            <p>{m["eggs.random.desc"]()}</p>
+            <div class="random-title-row">
+                <h2>🎲 {m["eggs.random.title"]()}</h2>
+                {#if data.viewerIsSupporter}
+                    <span class="pill-supporter">💎 {m["eggs.random.supporter_boost"]()}</span>
+                {/if}
+            </div>
+            <p>
+                {data.viewerIsSupporter
+                    ? m["eggs.random.desc_supporter"]()
+                    : m["eggs.random.desc"]()}
+            </p>
         </div>
         <div class="random-controls">
             <select
@@ -536,6 +596,14 @@
         h2 {
             @apply text-xl font-extrabold text-white;
         }
+    }
+
+    .random-title-row {
+        @apply flex flex-wrap items-center justify-center gap-2.5 sm:justify-start;
+    }
+
+    .pill-supporter {
+        @apply rounded-full border border-sky-400/45 bg-sky-400/15 px-3 py-1 text-xs font-bold text-sky-200;
     }
 
     .random-copy p {

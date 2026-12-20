@@ -1,5 +1,6 @@
 import { resolveActor } from "$lib/server/api/auth";
 import { isGlobalMod } from "$lib/server/discord";
+import { isUserSupporter } from "$lib/server/supporter";
 import { EXPLICIT_COOKIE_NAME, resolveExplicitPreference } from "$lib/web-app";
 
 export async function load({ cookies, request, locals }) {
@@ -8,12 +9,18 @@ export async function load({ cookies, request, locals }) {
         cookies.get(EXPLICIT_COOKIE_NAME),
         request.headers.get("user-agent")
     );
-    const viewerIsGlobalMod =
-        actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
+    const [viewerIsGlobalMod, viewerIsSupporter] =
+        actor.kind === "user"
+            ? await Promise.all([
+                  isGlobalMod(actor.discordUserId),
+                  isUserSupporter(actor.discordUserId, { allowSingleFallback: true })
+              ])
+            : [false, false];
 
     return {
         viewerDiscordId: actor.kind === "user" ? actor.discordUserId.toString() : null,
         viewerIsGlobalMod,
+        viewerIsSupporter,
         showExplicit
     };
 }

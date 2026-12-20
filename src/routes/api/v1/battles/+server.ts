@@ -9,13 +9,23 @@ import {
 } from "$lib/server/api/http";
 import type { BattleStatus } from "$lib/server/db/bot-schema";
 import { isGlobalMod } from "$lib/server/discord";
-import { createBattle, listBattles, redactBattleForViewer } from "$lib/server/services/battles";
+import {
+    createBattle,
+    fightPoolIds,
+    listBattles,
+    redactBattleForViewer
+} from "$lib/server/services/battles";
+import { isUserSupporter } from "$lib/server/supporter";
 import { getUserCollectedIds } from "$lib/server/services/users";
 import { normalizeBattleDuration } from "$lib/server/web-challenges";
 import { isCrawlerUserAgent } from "$lib/web-app";
-import { createCooldownTracker } from "$lib/server/web-ratelimit";
+import {
+    createCooldownTracker,
+    WEB_BATTLE_COOLDOWN_MS,
+    webBattleCooldownMs
+} from "$lib/server/web-ratelimit";
 
-const webBattleLimiter = createCooldownTracker(5_000);
+const webBattleLimiter = createCooldownTracker(WEB_BATTLE_COOLDOWN_MS);
 
 export async function GET(event) {
     return handleApi(async () => {
@@ -94,12 +104,27 @@ export async function POST(event) {
             typeof body.duration_minutes === "number" ? body.duration_minutes : undefined;
 
         if (actor.kind === "user") {
-            const rl = webBattleLimiter.checkAndConsume(actor.discordUserId.toString());
+            const [isSupporter, isMod] = await Promise.all([
+                isUserSupporter(actor.discordUserId, { allowSingleFallback: true }),
+                isGlobalMod(actor.discordUserId)
+            ]);
+            const rl = webBattleLimiter.checkAndConsume(
+                actor.discordUserId.toString(),
+                Date.now(),
+                webBattleCooldownMs(isSupporter)
+            );
             if (!rl.allowed) {
                 throw new ApiError(429, "cooldown", "Please wait before starting another battle.", {
                     retry_after_ms: rl.retryAfterMs
                 });
             }
+
+            const pool =
+                !isMod && (eggAId !== null || eggBId !== null)
+                    ? new Set(await fightPoolIds(actor.discordUserId))
+                    : null;
+            const allowSecretA = isMod || (eggAId !== null && Boolean(pool?.has(eggAId)));
+            const allowSecretB = isMod || (eggBId !== null && Boolean(pool?.has(eggBId)));
 
             const isNsfw =
                 Boolean(body.is_nsfw) &&
@@ -112,9 +137,10 @@ export async function POST(event) {
                 userAId: null,
                 userBId: null,
                 isChallenge: false,
+                allowSecretA,
+                allowSecretB,
                 durationMinutes: normalizeBattleDuration(durationMinutes ?? body.duration_minutes)
             });
-            const isMod = await isGlobalMod(actor.discordUserId);
             return jsonOk(
                 {
                     battle: redactBattleForViewer(battle, {
@@ -132,6 +158,7 @@ export async function POST(event) {
         const userBId = parseOptionalSnowflake(body.user_b_id, "user_b_id");
         const isNsfw = Boolean(body.is_nsfw);
         const isChallenge = Boolean(body.is_challenge);
+        const allowSecret = Boolean(body.allow_secret);
 
         const battle = await createBattle({
             guildId,
@@ -141,6 +168,7 @@ export async function POST(event) {
             userAId,
             userBId,
             isChallenge,
+            allowSecret,
             durationMinutes
         });
 

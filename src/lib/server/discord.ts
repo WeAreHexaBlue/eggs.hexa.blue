@@ -12,6 +12,7 @@ import {
 } from "$lib/server/eggboard";
 import { buildEmbedPreviewDisplay } from "./embed-preview-parse";
 import { getContentType, readPlayableMediaForEgg } from "$lib/server/media";
+import { isUserSupporter } from "$lib/server/supporter";
 
 export { buildDiscordMessageFormData };
 
@@ -83,7 +84,12 @@ function botHeaders(extra: Record<string, string> = {}): Record<string, string> 
 
 function formatUserDisplay(
     user: DiscordUserInfo | null,
-    opts: { includeUsername?: boolean; includeId?: boolean; fallbackId?: string }
+    opts: {
+        includeUsername?: boolean;
+        includeId?: boolean;
+        fallbackId?: string;
+        isSupporter?: boolean;
+    }
 ): string {
     if (!user) {
         return `Unknown User ${opts.fallbackId ?? ""}`.trim();
@@ -100,7 +106,8 @@ function formatUserDisplay(
         parts.push(user.id);
     }
 
-    return parts.length > 0 ? `${base} (${parts.join(", ")})` : base;
+    const formatted = parts.length > 0 ? `${base} (${parts.join(", ")})` : base;
+    return opts.isSupporter ? `${formatted} 💎` : formatted;
 }
 
 export async function fetchDiscordUser(userId: bigint | string): Promise<DiscordUserInfo | null> {
@@ -321,14 +328,20 @@ async function buildEggContainerPayload(
     const header = `${BRAND.emojis.header} **${author}**\n# ${eggTitleMarker(egg, titleBase)}`;
     const footerText = `-# ${BRAND.emojis.footer}  ${footer}`;
 
-    const creator = egg.creatorId ? await fetchDiscordUser(egg.creatorId) : null;
-    const origin = egg.originId ? await fetchDiscordGuild(egg.originId) : null;
+    const [creator, origin, creatorSupporter] = await Promise.all([
+        egg.creatorId ? fetchDiscordUser(egg.creatorId) : Promise.resolve(null),
+        egg.originId ? fetchDiscordGuild(egg.originId) : Promise.resolve(null),
+        egg.creatorId && (egg.creatorPublic || includeCreatorId)
+            ? isUserSupporter(egg.creatorId)
+            : Promise.resolve(false)
+    ]);
 
     const creatorValue = creator
         ? formatUserDisplay(creator, {
               includeUsername: egg.creatorPublic || includeCreatorId,
               includeId: includeCreatorId,
-              fallbackId: egg.creatorId?.toString() ?? ""
+              fallbackId: egg.creatorId?.toString() ?? "",
+              isSupporter: creatorSupporter
           })
         : formatTemplate(
               getNestedString(lines, ["eggs", "send", "unknown_creator"], "Unknown User {user_id}"),
@@ -469,8 +482,22 @@ async function buildEggContainerPayload(
         }
     }
 
+    const headerComponent: Record<string, unknown> = opts.includeLinks
+        ? {
+              type: 9,
+              components: [{ type: 10, content: header }],
+              accessory: {
+                  type: 2,
+                  style: 5,
+                  emoji: { name: "🌐" },
+                  url: `${BRAND.links.website}/eggs/${egg.id}`
+              }
+          }
+        : { type: 10, content: desc ? `${header}\n\n${desc}` : header };
+
     const components: Record<string, unknown>[] = [
-        { type: 10, content: desc ? `${header}\n\n${desc}` : header },
+        headerComponent,
+        ...(opts.includeLinks && desc ? [{ type: 10, content: desc }] : []),
         { type: 10, content: fields[0] },
         ...(linkButtons.length > 0 ? [{ type: 1, components: linkButtons }] : []),
         { type: 10, id: EGG_STATS_COMPONENT_ID, content: fields[1] },
@@ -722,6 +749,12 @@ export async function postEggboardMessage(opts: {
                     style: 2,
                     emoji: { name: "⬇️" },
                     custom_id: `seggs:egg:vote:${opts.egg.id}:down`
+                },
+                {
+                    type: 2,
+                    style: 2,
+                    emoji: { name: "⚔️" },
+                    custom_id: `seggs:egg:battle:${opts.egg.id}`
                 },
                 {
                     type: 2,

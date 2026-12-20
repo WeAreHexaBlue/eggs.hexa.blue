@@ -14,7 +14,8 @@ import { buildAllowedRatings, normalizeEggSort } from "$lib/web-app";
 
 const PAGE_SIZE = 24;
 
-export async function load({ url, parent }) {
+export async function load({ url, parent, depends }) {
+    depends("app:eggs");
     const { viewerDiscordId, viewerIsGlobalMod, showExplicit } = await parent();
     const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
 

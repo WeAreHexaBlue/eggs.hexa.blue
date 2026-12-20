@@ -12,12 +12,14 @@
         "battles": "Battles",
         "leaderboards": "Leaderboards",
         "dash": "Dashboard",
+        "supporter": "Supporter",
         "support": "Support",
         "source": "Source",
         "actions": {
             "profile": "My Profile",
             "collection": "My Collection",
             "my_eggs": "My Eggs",
+            "supporter": "💎 Supporter",
             "signin": "Sign in with Discord",
             "signin_short": "Sign in",
             "signout": "Log out",
@@ -56,7 +58,8 @@
             },
             "premium": {
                 "title": "Supporter-only perks!",
-                "desc": "If you decide to <b>support Server Eggs's open source mission</b> for just <i>2 USD/mo</i> (the minimum price that Discord allows), you can have some <b>extra perks</b>, such as <b>receiving a new Egg to your collection every day</b>, <b>higher chances to find secret Eggs</b>, and <b>nicer rate-limits</b>!"
+                "desc": "If you decide to <b>support Server Eggs's open source mission</b> for just <i>2 USD/mo</i> (the minimum price that Discord allows), you unlock <b>extra perks</b> across Discord and the web: a <b>💎 Supporter badge</b>, a <b>Daily Egg</b> in your DMs, <b>25% Secret Egg odds</b>, <b>relaxed rate-limits</b>, and <b>no donation reminders</b>!",
+                "cta": "View Supporter perks"
             }
         },
         "embed": {
@@ -264,6 +267,8 @@
         "random": {
             "title": "Get Random Egg",
             "desc": "Roll a random Egg directly on the web! Signed-in users automatically collect what they find (with a 2% chance for Secret Eggs).",
+            "desc_supporter": "Roll a random Egg directly on the web! Your Supporter perk is active: 25% Secret Egg chance and faster cooldowns.",
+            "supporter_boost": "Supporter Boost · 25% Secret chance · 2.5s cooldown",
             "roll_btn": "Roll Random Egg",
             "roll_cooldown": "Wait {seconds}s…",
             "new_collected": "✨ Added to your collection!",
@@ -376,6 +381,11 @@
             "steal_btn": "Steal Opponent's Egg",
             "steal_done": "Claimed! Opponent's Egg was added to your collection.",
             "stolen_badge": "Egg Stolen",
+            "new_battle": "New Battle",
+            "rematch_same": "Rematch Same Eggs",
+            "rematch_challenge": "Rematch Challenge",
+            "rematch_desc": "Create a fresh challenge invite link to send back to your opponent.",
+            "finalizing": "Battle ended — tallying final results…",
             "fighter_a": "Contender A",
             "fighter_b": "Contender B"
         },
@@ -416,6 +426,14 @@
         "view_public": "Public Profile",
         "view_collection": "Open Collection",
         "view_created": "Open Created Eggs",
+        "supporter": {
+            "active_title": "Supporter Active",
+            "active_desc": "Thank you for supporting Server Eggs! Your 💎 badge, Daily Eggs, 25% Secret odds, faster cooldowns, and quiet DMs are enabled.",
+            "inactive_title": "Support Server Eggs",
+            "inactive_desc": "Help keep Server Eggs running for $2 USD/mo and unlock a 💎 badge, Daily Eggs, 25% Secret odds, and faster cooldowns.",
+            "view_perks": "View perks",
+            "learn_more": "Learn more"
+        },
         "settings": {
             "title": "Account Preferences",
             "public": "Public Profile & Creator Credit",
@@ -456,5 +474,45 @@
         "created_eggs": "Public Created Eggs",
         "no_public_eggs": "No public Eggs created yet.",
         "discord_profile": "Discord Profile"
+    },
+    "supporter": {
+        "page_title": "Supporter - Server Eggs",
+        "title": "Server Eggs Supporter",
+        "subtitle": "Keep Server Eggs running and support open-source development for $2 USD/mo — the minimum subscription price Discord allows.",
+        "price_pill": "2 USD / month on Discord",
+        "badge_label": "Supporter",
+        "badge_title": "Server Eggs Supporter",
+        "active_banner_title": "Thank you — your Supporter subscription is active!",
+        "active_banner_desc": "All of your perks are live on both Discord and the web, including your 💎 Supporter badge, 25% Secret Egg odds, faster cooldowns, Daily Egg DMs, and no donation reminders.",
+        "go_roll": "Roll Random Egg",
+        "manage_profile": "My Profile",
+        "subscribe_cta": "Subscribe on Discord Store",
+        "kofi_cta": "Leave a tip on Ko-fi",
+        "signin_hint": "Already subscribed?",
+        "perks_title": "What's included",
+        "perks": {
+            "badge": {
+                "title": "Supporter Badge Everywhere",
+                "desc": "Show off a 💎 Supporter badge on your profile, /stats, leaderboards, Eggs, and challenges across Discord and the web (respects private profiles)."
+            },
+            "daily": {
+                "title": "Daily Egg DM",
+                "desc": "Receive a fresh Egg directly in your Discord DMs every day — prioritizing Eggs you haven't collected yet (Explicit Eggs stay opt-in)."
+            },
+            "secret": {
+                "title": "25% Secret Egg Chance",
+                "desc": "Boosted odds of finding rare Secret Eggs whenever you roll randomly — up from 2% on both Discord and the web."
+            },
+            "limits": {
+                "title": "Relaxed Rate-Limits",
+                "desc": "Double Discord command limits plus halved web cooldowns (2.5s rolls, battles, and challenges; 7.5s reports)."
+            },
+            "quiet": {
+                "title": "Zero Donation Reminders",
+                "desc": "Supporters never receive donation reminder DMs after creating Eggs."
+            }
+        },
+        "fair_play_title": "Strictly fair & open source",
+        "fair_play_desc": "Server Eggs is free, open-source software under GPL-3.0. Supporter perks never influence battle votes or outcomes, and all billing and payment details are handled directly by Discord."
     }
 }

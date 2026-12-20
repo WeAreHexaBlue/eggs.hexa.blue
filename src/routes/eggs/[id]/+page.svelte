@@ -1,8 +1,15 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import { goto, invalidateAll } from "$app/navigation";
+    import { afterNavigate, goto, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
+    import type { Snapshot } from "./$types";
     import { readApiError } from "$lib/api-error";
+    import {
+        isPlainPrimaryClick,
+        resolveReferrerTarget,
+        resolveReturnTarget,
+        type BackNavSnapshot
+    } from "$lib/back-nav";
     import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { Rating } from "$lib/server/db/bot-schema";
@@ -18,6 +25,7 @@
     import EggMedia from "$lib/components/egg-media.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import SupporterBadge from "$lib/components/supporter-badge.svelte";
 
     let { data } = $props();
 
@@ -39,6 +47,48 @@
     onMount(() => {
         mounted = true;
     });
+
+    let returnTarget = $state<string | null>(null);
+    let canHistoryBack = $state(false);
+    const backHref = $derived(returnTarget ?? localizedHref("/eggs"));
+
+    export const snapshot: Snapshot<BackNavSnapshot> = {
+        capture: () => ({ href: returnTarget, canHistoryBack }),
+        restore: (value) => {
+            returnTarget = value.href;
+            canHistoryBack = value.canHistoryBack;
+        }
+    };
+
+    afterNavigate((nav) => {
+        const target = resolveReturnTarget({
+            type: nav.type,
+            fromUrl: nav.from?.url ?? null,
+            toUrl: nav.to?.url ?? null
+        });
+        if (target) {
+            returnTarget = target;
+            canHistoryBack = true;
+        } else if (
+            nav.type === "enter" &&
+            returnTarget === null &&
+            nav.to?.url &&
+            typeof document !== "undefined"
+        ) {
+            const refTarget = resolveReferrerTarget(document.referrer, nav.to.url);
+            if (refTarget) {
+                returnTarget = refTarget;
+                canHistoryBack = false;
+            }
+        }
+    });
+
+    function handleBackClick(e: MouseEvent) {
+        if (canHistoryBack && isPlainPrimaryClick(e)) {
+            e.preventDefault();
+            window.history.back();
+        }
+    }
 
     // Voting state
     let voteOverride = $state<{ id: number; score: number; myVote: -1 | 0 | 1 } | null>(null);
@@ -192,7 +242,7 @@
         try {
             const res = await fetch(`/api/v1/eggs/${egg.id}`, { method: "DELETE" });
             if (res.ok) {
-                await goto(resolve(localizedHref("/eggs") as "/"));
+                await goto(resolve(backHref as "/"), { replaceState: true });
             } else {
                 const err = await readApiError(res, "Could not delete Egg.");
                 manageError = err.message;
@@ -229,7 +279,7 @@
 
 <main class="shell">
     <div class="crumbs">
-        <a href={resolve(localizedHref("/eggs") as "/")} class="back-link">
+        <a href={resolve(backHref as "/")} class="back-link" onclick={handleBackClick}>
             ← {m["back"]()}
         </a>
     </div>
@@ -290,7 +340,7 @@
                 </div>
 
                 <div class="action-buttons">
-                    {#if !egg.secret && data.viewerDiscordId}
+                    {#if data.viewerDiscordId}
                         <a
                             href={resolve(localizedHref(`/battles?egg_a=${egg.id}`) as "/")}
                             class="btn-primary"
@@ -427,6 +477,9 @@
                                 />
                             {/if}
                             <span>{data.creatorProfile.displayName}</span>
+                            {#if data.creatorProfile.isSupporter}
+                                <SupporterBadge />
+                            {/if}
                         </a>
                     {:else}
                         <p class="muted">

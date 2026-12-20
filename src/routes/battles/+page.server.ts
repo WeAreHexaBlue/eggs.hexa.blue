@@ -15,7 +15,8 @@ import {
 } from "$lib/server/web-profiles";
 import { buildAllowedRatings } from "$lib/web-app";
 
-export async function load({ url, parent }) {
+export async function load({ url, parent, depends }) {
+    depends("app:battles");
     const { viewerDiscordId, viewerIsGlobalMod, showExplicit } = await parent();
     const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
 

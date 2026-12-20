@@ -7,6 +7,7 @@ import {
     eggAccentHex,
     eggBadges,
     formatCountdown,
+    isBattleEffectivelyOpen,
     isCrawlerUserAgent,
     normalizeEggSort,
     resolveExplicitPreference,
@@ -148,5 +149,23 @@ describe("media classification and countdown formatting", () => {
             totalSeconds: 3665,
             label: "1:01:05"
         });
+    });
+
+    it("determines whether a battle is effectively open", () => {
+        const base = Date.UTC(2026, 5, 1, 12, 0, 0);
+        assert.equal(
+            isBattleEffectivelyOpen("OPEN", new Date(base + 1000).toISOString(), base),
+            true
+        );
+        assert.equal(isBattleEffectivelyOpen("OPEN", new Date(base).toISOString(), base), false);
+        assert.equal(
+            isBattleEffectivelyOpen("OPEN", new Date(base - 1000).toISOString(), base),
+            false
+        );
+        assert.equal(isBattleEffectivelyOpen("OPEN", "invalid-date", base), false);
+        assert.equal(
+            isBattleEffectivelyOpen("FINISHED", new Date(base + 5000).toISOString(), base),
+            false
+        );
     });
 });

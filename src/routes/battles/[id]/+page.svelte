@@ -1,15 +1,25 @@
 <script lang="ts">
-    import { invalidateAll } from "$app/navigation";
+    import { afterNavigate, goto, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
+    import type { Snapshot } from "./$types";
     import { readApiError } from "$lib/api-error";
     import { authClient } from "$lib/auth-client";
-    import { localizedHref } from "$lib/i18n";
+    import {
+        isPlainPrimaryClick,
+        resolveReferrerTarget,
+        resolveReturnTarget,
+        type BackNavSnapshot
+    } from "$lib/back-nav";
+    import { stripEggMarkdown } from "$lib/egg-markdown";
+    import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
-    import { formatCountdown } from "$lib/web-app";
+    import type { SerializedChallenge } from "$lib/server/services/challenges";
+    import { formatCountdown, isBattleEffectivelyOpen } from "$lib/web-app";
     import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import SupporterBadge from "$lib/components/supporter-badge.svelte";
 
     let { data } = $props();
 
@@ -37,31 +47,69 @@
 
     let explicitModalOpen = $state(false);
     let nowMs = $state(Date.now());
-    let reloadedOnExpiry = $state(false);
     let voting = $state(false);
     let stealing = $state(false);
+    let startingNew = $state(false);
+    let rematchingSame = $state(false);
+    let rematchOpen = $state(false);
+    let rematchEggA = $state("");
+    let rematchDuration = $state(10);
+    let creatingRematch = $state(false);
+    let createdRematch = $state<SerializedChallenge | null>(null);
+    let copiedRematch = $state(false);
     let actionError = $state<string | null>(null);
 
     $effect(() => {
         void battle.id;
+        rematchOpen = false;
+        createdRematch = null;
+        copiedRematch = false;
         actionError = null;
     });
 
+    const isEffectivelyOpen = $derived(
+        isBattleEffectivelyOpen(battle.status, battle.ends_at, nowMs)
+    );
+    const isWebBattle = $derived(!battle.guild_id && !battle.message_id);
+
     $effect(() => {
+        void battle.id;
         if (battle.status !== "OPEN") {
-            reloadedOnExpiry = false;
             return;
         }
-        nowMs = Date.now();
-        const timer = setInterval(() => {
-            nowMs = Date.now();
-            const endMs = new Date(battle.ends_at).getTime();
-            if (Number.isFinite(endMs) && nowMs > endMs + 400 && !reloadedOnExpiry) {
-                reloadedOnExpiry = true;
-                void invalidateAll();
+        const endMs = new Date(battle.ends_at).getTime();
+        const retryDelayMs = isWebBattle ? 2000 : 5000;
+        const maxRetries = isWebBattle ? 8 : 16;
+        let cancelled = false;
+        let inFlight = false;
+        let retryCount = 0;
+        let lastReloadAt = 0;
+
+        function tick() {
+            const now = Date.now();
+            nowMs = now;
+            if (
+                Number.isFinite(endMs) &&
+                now > endMs + 400 &&
+                !inFlight &&
+                retryCount < maxRetries &&
+                (lastReloadAt === 0 || now - lastReloadAt >= retryDelayMs)
+            ) {
+                inFlight = true;
+                lastReloadAt = now;
+                retryCount += 1;
+                void invalidateAll().finally(() => {
+                    if (!cancelled) inFlight = false;
+                });
             }
-        }, 1000);
-        return () => clearInterval(timer);
+        }
+
+        tick();
+        const timer = setInterval(tick, 1000);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+        };
     });
 
     const countdown = $derived(formatCountdown(battle.ends_at, nowMs));
@@ -69,7 +117,7 @@
     const pctA = $derived(totalVotes > 0 ? Math.round((battle.votes_a / totalVotes) * 100) : 50);
 
     async function vote(choice: 0 | 1) {
-        if (!data.viewerDiscordId || voting || battle.status !== "OPEN") return;
+        if (!data.viewerDiscordId || voting || !isEffectivelyOpen) return;
         voting = true;
         actionError = null;
         try {
@@ -81,6 +129,10 @@
             if (!res.ok) {
                 const err = await readApiError(res, "Could not cast vote.");
                 actionError = err.message;
+                if (res.status === 409) {
+                    nowMs = Date.now();
+                    void invalidateAll();
+                }
                 return;
             }
             await invalidateAll();
@@ -110,6 +162,93 @@
         }
     }
 
+    function challengeUrl(code: string): string {
+        return new URL(resolve(localizedHref(`/battles/challenge/${code}`) as "/"), page.url.origin)
+            .href;
+    }
+
+    async function copyRematchUrl(code: string) {
+        try {
+            await navigator.clipboard.writeText(challengeUrl(code));
+            copiedRematch = true;
+            setTimeout(() => {
+                copiedRematch = false;
+            }, 2000);
+        } catch {
+            actionError = "Could not copy invite link.";
+        }
+    }
+
+    async function startFollowupBattle(sameEggs: boolean) {
+        if (startingNew || rematchingSame) return;
+        if (sameEggs) rematchingSame = true;
+        else startingNew = true;
+        actionError = null;
+        try {
+            const payload: Record<string, unknown> = {
+                is_nsfw: data.showExplicit && hasExplicitEgg
+            };
+            if (sameEggs) {
+                payload.egg_a_id = battle.egg_a_id;
+                payload.egg_b_id = battle.egg_b_id;
+            }
+            const res = await fetch("/api/v1/battles", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not start battle.");
+                actionError = err.message;
+                return;
+            }
+            const body = (await res.json()) as { battle?: { id: string } };
+            if (!body.battle) {
+                actionError = "Could not start battle.";
+                return;
+            }
+            await goto(resolve(localizedHref(`/battles/${body.battle.id}`) as "/"));
+        } catch {
+            actionError = "Could not start battle.";
+        } finally {
+            startingNew = false;
+            rematchingSame = false;
+        }
+    }
+
+    async function createRematchChallenge(e: Event) {
+        e.preventDefault();
+        if (creatingRematch) return;
+        creatingRematch = true;
+        actionError = null;
+        try {
+            const res = await fetch("/api/v1/battles/challenges", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    egg_a_id: rematchEggA ? Number(rematchEggA) : null,
+                    duration_minutes: Number(rematchDuration) || 10,
+                    is_nsfw: data.showExplicit
+                })
+            });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not create challenge invite.");
+                actionError = err.message;
+                return;
+            }
+            const body = (await res.json()) as { challenge?: SerializedChallenge };
+            if (!body.challenge) {
+                actionError = "Could not create challenge invite.";
+                return;
+            }
+            createdRematch = body.challenge;
+        } catch {
+            actionError = "Could not create challenge invite.";
+        } finally {
+            creatingRematch = false;
+        }
+    }
+
     function redactedLabel(reason: string | null | undefined): string {
         if (reason === "secret") return `⭐ ${m["app.common.secret_hidden"]()}`;
         if (reason === "pending_scan") return `⏳ ${m["app.common.pending_scan"]()}`;
@@ -122,6 +261,48 @@
             provider: "discord",
             callbackURL: `${page.url.pathname}${page.url.search}`
         });
+    }
+
+    let returnTarget = $state<string | null>(null);
+    let canHistoryBack = $state(false);
+    const backHref = $derived(returnTarget ?? localizedHref("/battles"));
+
+    export const snapshot: Snapshot<BackNavSnapshot> = {
+        capture: () => ({ href: returnTarget, canHistoryBack }),
+        restore: (value) => {
+            returnTarget = value.href;
+            canHistoryBack = value.canHistoryBack;
+        }
+    };
+
+    afterNavigate((nav) => {
+        const target = resolveReturnTarget({
+            type: nav.type,
+            fromUrl: nav.from?.url ?? null,
+            toUrl: nav.to?.url ?? null
+        });
+        if (target) {
+            returnTarget = target;
+            canHistoryBack = true;
+        } else if (
+            nav.type === "enter" &&
+            returnTarget === null &&
+            nav.to?.url &&
+            typeof document !== "undefined"
+        ) {
+            const refTarget = resolveReferrerTarget(document.referrer, nav.to.url);
+            if (refTarget) {
+                returnTarget = refTarget;
+                canHistoryBack = false;
+            }
+        }
+    });
+
+    function handleBackClick(e: MouseEvent) {
+        if (canHistoryBack && isPlainPrimaryClick(e)) {
+            e.preventDefault();
+            window.history.back();
+        }
     }
 </script>
 
@@ -143,7 +324,7 @@
 
 <main class="shell">
     <div class="crumbs">
-        <a href={resolve(localizedHref("/battles") as "/")} class="back-link">
+        <a href={resolve(backHref as "/")} class="back-link" onclick={handleBackClick}>
             ← {m["back"]()}
         </a>
     </div>
@@ -160,8 +341,8 @@
         <section class="arena-head">
             <div class="badges">
                 <h1>⚔️ Battle #{battle.id}</h1>
-                <span class="status-pill" class:open={battle.status === "OPEN"}>
-                    {battle.status === "OPEN"
+                <span class="status-pill" class:open={isEffectivelyOpen}>
+                    {isEffectivelyOpen
                         ? m["battles.status.open"]()
                         : m["battles.status.finished"]()}
                 </span>
@@ -176,7 +357,7 @@
             </div>
 
             <div class="timer-box">
-                {#if battle.status === "OPEN" && !countdown.ended}
+                {#if isEffectivelyOpen}
                     <span>{m["battles.countdown.ends_in"]()}</span>
                     <strong>{countdown.label}</strong>
                 {:else}
@@ -194,26 +375,146 @@
                         })}</strong
                     >
                     {#if data.profiles["winner"]}
-                        <span class="muted">
+                        <span class="muted inline-flex items-center gap-1">
                             — {m["battles.detail.winner_user"]()}:
                             {data.profiles["winner"].displayName}
+                            {#if data.profiles["winner"].isSupporter}
+                                <SupporterBadge />
+                            {/if}
                         </span>
                     {/if}
                 {:else}
                     <strong>🤝 {m["battles.detail.winner_tie"]()}</strong>
                 {/if}
 
-                {#if battle.stolen_at}
-                    <span class="stolen-pill">
-                        🏴 {data.isWinner
-                            ? m["battles.detail.steal_done"]()
-                            : m["battles.detail.stolen_badge"]()}
-                    </span>
-                {:else if battle.stealable_egg_id !== null && !battle.winner_already_collected && data.isWinner}
-                    <button type="button" class="btn-steal" disabled={stealing} onclick={stealEgg}>
-                        🏴 {m["battles.detail.steal_btn"]()}
-                    </button>
-                {/if}
+                <div class="winner-actions">
+                    {#if battle.stolen_at}
+                        <span class="stolen-pill">
+                            🏴 {data.isWinner
+                                ? m["battles.detail.steal_done"]()
+                                : m["battles.detail.stolen_badge"]()}
+                        </span>
+                    {:else if battle.stealable_egg_id !== null && !battle.winner_already_collected && data.isWinner}
+                        <button
+                            type="button"
+                            class="btn-steal"
+                            disabled={stealing}
+                            onclick={stealEgg}
+                        >
+                            🏴 {m["battles.detail.steal_btn"]()}
+                        </button>
+                    {/if}
+                    {#if data.viewerDiscordId && isChallenge && data.isParticipant}
+                        <button
+                            type="button"
+                            class="btn-primary"
+                            onclick={() => (rematchOpen = !rematchOpen)}
+                        >
+                            🔁 {m["battles.detail.rematch_challenge"]()}
+                        </button>
+                    {:else if data.viewerDiscordId && !isChallenge}
+                        <button
+                            type="button"
+                            class="btn-primary"
+                            disabled={startingNew || rematchingSame}
+                            onclick={() => startFollowupBattle(false)}
+                        >
+                            🎲 {m["battles.detail.new_battle"]()}
+                        </button>
+                        {#if !fighterAMissing && !fighterBMissing && battle.egg_a_id && battle.egg_b_id && !hasSecretEgg}
+                            <button
+                                type="button"
+                                class="btn-muted"
+                                disabled={startingNew || rematchingSame}
+                                onclick={() => startFollowupBattle(true)}
+                            >
+                                🔁 {m["battles.detail.rematch_same"]()}
+                            </button>
+                        {/if}
+                    {/if}
+                </div>
+            </section>
+
+            {#if rematchOpen && isChallenge && data.isParticipant}
+                <form class="rematch-card" onsubmit={createRematchChallenge}>
+                    <p class="text-sm text-gray-300">{m["battles.detail.rematch_desc"]()}</p>
+                    <div class="rematch-grid">
+                        <label class="field-label sm:col-span-2">
+                            <span>{m["battles.create_challenge.pick_egg"]()}</span>
+                            <select bind:value={rematchEggA} class="field-input w-full min-w-0">
+                                <option value="">
+                                    {m["battles.create_challenge.random_egg"]()}
+                                </option>
+                                {#each data.rematchPoolEggs as item (item.id)}
+                                    <option value={String(item.id)}>
+                                        #{item.id} — {(item.text
+                                            ? stripEggMarkdown(item.text).slice(0, 60)
+                                            : "") || m["app.common.media_egg"]()} ({ratingLabel(
+                                            item.rating
+                                        )})
+                                    </option>
+                                {/each}
+                            </select>
+                        </label>
+                        <label class="field-label">
+                            <span>{m["battles.start_public.duration"]()}</span>
+                            <input
+                                type="number"
+                                min="1"
+                                max="1440"
+                                bind:value={rematchDuration}
+                                class="field-input"
+                            />
+                        </label>
+                    </div>
+                    {#if createdRematch}
+                        <div class="invite-ready">
+                            <span class="font-bold text-emerald-300">
+                                {m["battles.create_challenge.ready"]()}
+                            </span>
+                            <code class="invite-url">{challengeUrl(createdRematch.code)}</code>
+                            <div class="flex flex-wrap justify-center gap-2 sm:justify-start">
+                                <button
+                                    type="button"
+                                    class="btn-muted"
+                                    onclick={() => copyRematchUrl(createdRematch!.code)}
+                                >
+                                    {copiedRematch
+                                        ? m["app.common.copied"]()
+                                        : m["app.common.copy_link"]()}
+                                </button>
+                                <a
+                                    href={resolve(
+                                        localizedHref(
+                                            `/battles/challenge/${createdRematch.code}`
+                                        ) as "/"
+                                    )}
+                                    class="btn-primary"
+                                >
+                                    {m["battles.create_challenge.open_invite"]()} →
+                                </a>
+                            </div>
+                        </div>
+                    {/if}
+                    <div class="flex flex-wrap justify-center gap-2 sm:justify-end">
+                        <button
+                            type="button"
+                            class="btn-muted"
+                            onclick={() => (rematchOpen = false)}
+                        >
+                            {m["app.common.cancel"]()}
+                        </button>
+                        <button type="submit" class="btn-primary" disabled={creatingRematch}>
+                            {creatingRematch
+                                ? m["app.common.loading"]()
+                                : m["battles.create_challenge.submit"]()}
+                        </button>
+                    </div>
+                </form>
+            {/if}
+        {:else if !isEffectivelyOpen}
+            <section class="finalizing-banner" role="status" aria-live="polite">
+                <span>⏳ {m["battles.detail.finalizing"]()}</span>
             </section>
         {/if}
 
@@ -238,6 +539,9 @@
                     {#if data.profiles["user_a"]}
                         <span class="challenger">
                             {data.profiles["user_a"].displayName}
+                            {#if data.profiles["user_a"].isSupporter}
+                                <SupporterBadge />
+                            {/if}
                         </span>
                     {/if}
                 </div>
@@ -251,7 +555,7 @@
                 {:else}
                     <div class="redacted-box">{redactedLabel(battle.egg_a_redacted)}</div>
                 {/if}
-                {#if battle.status === "OPEN" && !fighterAMissing && !fighterBMissing}
+                {#if isEffectivelyOpen && !fighterAMissing && !fighterBMissing}
                     {#if data.viewerDiscordId}
                         <button
                             type="button"
@@ -277,6 +581,9 @@
                     {#if data.profiles["user_b"]}
                         <span class="challenger">
                             {data.profiles["user_b"].displayName}
+                            {#if data.profiles["user_b"].isSupporter}
+                                <SupporterBadge />
+                            {/if}
                         </span>
                     {/if}
                 </div>
@@ -290,7 +597,7 @@
                 {:else}
                     <div class="redacted-box">{redactedLabel(battle.egg_b_redacted)}</div>
                 {/if}
-                {#if battle.status === "OPEN" && !fighterAMissing && !fighterBMissing}
+                {#if isEffectivelyOpen && !fighterAMissing && !fighterBMissing}
                     {#if data.viewerDiscordId}
                         <button
                             type="button"
@@ -371,6 +678,10 @@
         @apply flex flex-col items-center justify-center gap-3 rounded-2xl border border-yellow-400/40 bg-yellow-500/15 p-4 text-center text-white sm:flex-row sm:flex-wrap sm:justify-between sm:text-left;
     }
 
+    .finalizing-banner {
+        @apply flex items-center justify-center rounded-2xl border border-white/15 bg-mist-800/80 px-4 py-3 text-sm font-semibold text-gray-200 sm:justify-start;
+    }
+
     .muted {
         @apply text-sm text-gray-200;
     }
@@ -381,6 +692,38 @@
 
     .btn-steal {
         @apply cursor-pointer rounded-xl bg-purple-600 px-4 py-2 text-sm font-bold text-white hover:bg-purple-500 disabled:opacity-60;
+    }
+
+    .winner-actions {
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
+    }
+
+    .btn-primary {
+        @apply cursor-pointer rounded-xl bg-blurple px-4 py-2 text-sm font-bold text-white hover:bg-blurple-dark disabled:opacity-60;
+    }
+
+    .rematch-card {
+        @apply grid gap-3 rounded-2xl border border-white/15 bg-mist-800/95 p-5 shadow-xl;
+    }
+
+    .rematch-grid {
+        @apply grid gap-3 sm:grid-cols-3;
+    }
+
+    .field-label {
+        @apply grid gap-1 text-left text-xs font-semibold text-gray-300;
+    }
+
+    .field-input {
+        @apply rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-sm text-white focus:border-blurple-light focus:outline-none;
+    }
+
+    .invite-ready {
+        @apply grid justify-items-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-3 text-sm sm:justify-items-stretch;
+    }
+
+    .invite-url {
+        @apply max-w-full overflow-x-auto rounded-lg bg-black/45 px-2.5 py-1.5 text-xs text-gray-200;
     }
 
     .score-bar {
@@ -416,7 +759,7 @@
     }
 
     .challenger {
-        @apply rounded-full bg-blurple/25 px-3 py-0.5 text-xs font-bold text-blurple-light;
+        @apply inline-flex items-center gap-1 rounded-full bg-blurple/25 px-3 py-0.5 text-xs font-bold text-blurple-light;
     }
 
     .vote-choice {
