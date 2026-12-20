@@ -34,6 +34,12 @@ export interface SerializedUser {
     daily_freeze_week: string | null;
     daily_freezes_used: number;
     daily_last_dm_date: string | null;
+    notify_web: boolean;
+    notify_dm: boolean;
+    notify_collections: boolean;
+    notify_votes: boolean;
+    notify_eggboard_secret: boolean;
+    notify_battle_wins: boolean;
 }
 
 export function serializeUser(row: UserRow): SerializedUser {
@@ -52,7 +58,13 @@ export function serializeUser(row: UserRow): SerializedUser {
         daily_reroll_date: row.dailyRerollDate,
         daily_freeze_week: row.dailyFreezeWeek,
         daily_freezes_used: row.dailyFreezesUsed,
-        daily_last_dm_date: row.dailyLastDmDate
+        daily_last_dm_date: row.dailyLastDmDate,
+        notify_web: row.notifyWeb,
+        notify_dm: row.notifyDm,
+        notify_collections: row.notifyCollections,
+        notify_votes: row.notifyVotes,
+        notify_eggboard_secret: row.notifyEggboardSecret,
+        notify_battle_wins: row.notifyBattleWins
     };
 }
 
@@ -88,6 +100,12 @@ export interface UserPatchInput {
     public?: boolean;
     allow_explicit_dms?: boolean;
     last_daily_at?: string | null;
+    notify_web?: boolean;
+    notify_dm?: boolean;
+    notify_collections?: boolean;
+    notify_votes?: boolean;
+    notify_eggboard_secret?: boolean;
+    notify_battle_wins?: boolean;
 }
 
 export async function updateUser(id: bigint, patch: UserPatchInput): Promise<UserRow> {
@@ -115,7 +133,13 @@ export async function updateUser(id: bigint, patch: UserPatchInput): Promise<Use
             public: patch.public ?? current.public,
             allowExplicitDms: patch.allow_explicit_dms ?? current.allowExplicitDms,
             lastDailyAt:
-                patch.last_daily_at !== undefined ? patch.last_daily_at : current.lastDailyAt
+                patch.last_daily_at !== undefined ? patch.last_daily_at : current.lastDailyAt,
+            notifyWeb: patch.notify_web ?? current.notifyWeb,
+            notifyDm: patch.notify_dm ?? current.notifyDm,
+            notifyCollections: patch.notify_collections ?? current.notifyCollections,
+            notifyVotes: patch.notify_votes ?? current.notifyVotes,
+            notifyEggboardSecret: patch.notify_eggboard_secret ?? current.notifyEggboardSecret,
+            notifyBattleWins: patch.notify_battle_wins ?? current.notifyBattleWins
         })
         .where(eq(duser.id, id));
 

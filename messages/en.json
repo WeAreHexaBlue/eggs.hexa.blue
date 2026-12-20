@@ -17,6 +17,7 @@
         "source": "Source",
         "actions": {
             "profile": "My Profile",
+            "unread_notifications": "{count} unread notifications",
             "collection": "My Collection",
             "my_eggs": "My Eggs",
             "supporter": "💎 Supporter",
@@ -474,6 +475,15 @@
             "view_perks": "View perks",
             "learn_more": "Learn more"
         },
+        "notifications": {
+            "title": "Notifications",
+            "empty": "No creator milestone notifications yet.",
+            "mark_all_read": "Mark all read",
+            "collection": "🎉 Egg #{id} reached {count} collectors!",
+            "vote": "▲ Egg #{id} reached +{count} vote score!",
+            "eggboard_secret": "💎 Egg #{id} was promoted to Secret on the Eggboard!",
+            "battle_win": "⚔️ Egg #{id} reached {count} battle win(s)!"
+        },
         "settings": {
             "title": "Account Preferences",
             "public": "Public Profile & Creator Credit",
@@ -482,7 +492,20 @@
             "allow_explicit_dms_desc": "Allow Discord supporter daily Eggs to include EXPLICIT-rated Eggs in DMs.",
             "lang": "Bot Language",
             "explicit_web": "Show 18+ Explicit Content on Web",
-            "explicit_web_desc": "Browser cookie preference for viewing EXPLICIT-rated Eggs and battles here."
+            "explicit_web_desc": "Browser cookie preference for viewing EXPLICIT-rated Eggs and battles here.",
+            "notifications_heading": "Creator Milestone Notifications",
+            "notify_web": "Web Inbox",
+            "notify_web_desc": "Show Egg milestone alerts in your profile inbox and account badge.",
+            "notify_dm": "Discord DMs",
+            "notify_dm_desc": "Send Egg milestone alerts to your Discord DMs (falls back to web inbox if DMs are closed).",
+            "notify_collections": "Collection Milestones (10 / 50 / 100 / 500)",
+            "notify_collections_desc": "Notify when your created Eggs hit collector milestones.",
+            "notify_votes": "Vote Milestones (+10 / +25 / +50 / +100)",
+            "notify_votes_desc": "Notify when your created Eggs reach positive vote score milestones.",
+            "notify_eggboard_secret": "Eggboard 2× Secret Promotion",
+            "notify_eggboard_secret_desc": "Notify when one of your Eggs is promoted to Secret on an Eggboard.",
+            "notify_battle_wins": "Battle Win Milestones (1 / 5 / 10 / 25)",
+            "notify_battle_wins_desc": "Notify when your created Eggs hit battle win milestones."
         }
     },
     "stats": {

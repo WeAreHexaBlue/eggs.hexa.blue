@@ -43,6 +43,7 @@ import {
 } from "$lib/server/egg-voting";
 import { fetchEmbedPreview, isEmbedPreviewFresh } from "$lib/server/embed-preview";
 import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
+import { checkCollectionMilestone, checkVoteMilestone } from "$lib/server/services/notifications";
 import { getBotLanguages, langBase } from "$lib/server/languages";
 import {
     downloadUrlToBuffer,
@@ -470,6 +471,9 @@ export async function pickRandomEgg(
             .onConflictDoNothing()
             .returning({ eggId: userCollectedEggs.eggId });
         collected = inserted.length > 0;
+        if (collected) {
+            void checkCollectionMilestone(picked.id);
+        }
     }
 
     const enriched = await ensureEggEmbedPreview(picked);
@@ -1705,6 +1709,9 @@ export async function voteEgg(
     });
 
     const [hydrated] = await hydrateEggs([txResult.updatedRow], voterId);
+    if (txResult.action !== "removed" && txResult.voteScore > 0) {
+        void checkVoteMilestone(eggId, txResult.voteScore);
+    }
     return {
         egg: hydrated,
         vote_score: txResult.voteScore,

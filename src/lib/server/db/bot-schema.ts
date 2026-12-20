@@ -27,6 +27,8 @@ import {
 export type Rating = "SAFE" | "QUESTIONABLE" | "EXPLICIT";
 export type BattleStatus = "OPEN" | "FINISHED";
 export type ChallengeStatus = "OPEN" | "ACCEPTED" | "CANCELLED" | "EXPIRED";
+export type NotificationKind =
+    "collection_milestone" | "vote_milestone" | "eggboard_secret" | "battle_win_milestone";
 
 export interface GuildRatings {
     normal: Rating[];
@@ -268,7 +270,13 @@ export const duser = pgTable(
         dailyRerollDate: varchar("daily_reroll_date", { length: 10 }),
         dailyFreezeWeek: varchar("daily_freeze_week", { length: 10 }),
         dailyFreezesUsed: integer("daily_freezes_used").default(0).notNull(),
-        dailyLastDmDate: varchar("daily_last_dm_date", { length: 10 })
+        dailyLastDmDate: varchar("daily_last_dm_date", { length: 10 }),
+        notifyWeb: boolean("notify_web").default(true).notNull(),
+        notifyDm: boolean("notify_dm").default(false).notNull(),
+        notifyCollections: boolean("notify_collections").default(true).notNull(),
+        notifyVotes: boolean("notify_votes").default(true).notNull(),
+        notifyEggboardSecret: boolean("notify_eggboard_secret").default(true).notNull(),
+        notifyBattleWins: boolean("notify_battle_wins").default(true).notNull()
     },
     (table): PgTableExtraConfigValue[] => [
         index("idx_user_id_f555bd").using("btree", table.id.asc().nullsLast().op("int8_ops")),
@@ -492,6 +500,53 @@ export const userShowcaseEggs = pgTable(
             foreignColumns: [egg.id],
             name: "user_showcase_eggs_egg_id_fkey"
         }).onDelete("cascade")
+    ]
+);
+
+export const notification = pgTable(
+    "notification",
+    {
+        id: bigserial({ mode: "bigint" }).primaryKey().notNull(),
+        userId: bigint("user_id", { mode: "bigint" }).notNull(),
+        eggId: integer("egg_id"),
+        kind: varchar({ length: 32 }).$type<NotificationKind>().notNull(),
+        threshold: integer().default(0).notNull(),
+        readAt: timestamp("read_at", { withTimezone: true, mode: "string" }),
+        dmSentAt: timestamp("dm_sent_at", { withTimezone: true, mode: "string" }),
+        dmFailed: boolean("dm_failed").default(false).notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull()
+    },
+    (table) => [
+        uniqueIndex("uidx_notification_dedupe").using(
+            "btree",
+            table.userId.asc().nullsLast().op("int8_ops"),
+            table.eggId.asc().nullsLast().op("int4_ops"),
+            table.kind.asc().nullsLast().op("text_ops"),
+            table.threshold.asc().nullsLast().op("int4_ops")
+        ),
+        index("idx_notification_user_created").using(
+            "btree",
+            table.userId.asc().nullsLast().op("int8_ops"),
+            table.createdAt.desc().nullsLast().op("timestamptz_ops")
+        ),
+        index("idx_notification_dm_pending").using(
+            "btree",
+            table.dmSentAt.asc().nullsLast().op("timestamptz_ops"),
+            table.dmFailed.asc().nullsLast().op("bool_ops"),
+            table.createdAt.asc().nullsLast().op("timestamptz_ops")
+        ),
+        foreignKey({
+            columns: [table.userId],
+            foreignColumns: [duser.id],
+            name: "notification_user_id_fkey"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.eggId],
+            foreignColumns: [egg.id],
+            name: "notification_egg_id_fkey"
+        }).onDelete("set null")
     ]
 );
 

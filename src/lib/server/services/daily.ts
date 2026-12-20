@@ -29,6 +29,7 @@ import {
     type SerializedEgg
 } from "$lib/server/services/eggs";
 import { channelRatingsFor } from "$lib/server/services/guilds";
+import { checkCollectionMilestone } from "$lib/server/services/notifications";
 import { allowedDailyRatings, getOrCreateUser, type UserRow } from "$lib/server/services/users";
 import { resolveWebUserProfiles, type WebUserProfile } from "$lib/server/web-profiles";
 import { buildAllowedRatings } from "$lib/web-app";
@@ -405,6 +406,10 @@ export async function claimDailyEgg(
             : null
         : txResult.pickedEgg;
 
+    if (!txResult.alreadyClaimed && txResult.collected && txResult.pickedEgg) {
+        void checkCollectionMilestone(txResult.pickedEgg.id);
+    }
+
     const hydrated = await hydrateDailyEggForViewer(targetEggRow, {
         viewerUserId: userId,
         isBot: opts.isBot,
@@ -544,6 +549,10 @@ export async function rerollDailyEgg(
         viewerIsGlobalMod: opts.viewerIsGlobalMod,
         redactExplicit: false
     });
+
+    if (txResult.newWasNew) {
+        void checkCollectionMilestone(txResult.picked.id);
+    }
 
     if (!hydrated.egg) {
         throw new ApiError(500, "reroll_hydrate_failed", "Failed to load rerolled Daily Egg.");

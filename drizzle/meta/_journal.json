@@ -71,6 +71,13 @@
       "when": 1797808451117,
       "tag": "0009_feat_favorites_showcase",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797808856782,
+      "tag": "0010_feat_creator_notifications",
+      "breakpoints": true
     }
   ]
 }
