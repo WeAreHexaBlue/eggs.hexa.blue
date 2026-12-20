@@ -12,13 +12,15 @@ import {
 } from "$lib/server/api/http";
 import { isGlobalMod } from "$lib/server/discord";
 import { pickRandomEgg, redactEggForViewer, type SerializedEgg } from "$lib/server/services/eggs";
+import { isUserSupporter } from "$lib/server/supporter";
 import { getOrCreateUser } from "$lib/server/services/users";
 import { resolveWebUserProfiles, type WebUserProfile } from "$lib/server/web-profiles";
 import {
     createCooldownTracker,
     WEB_ANON_RANDOM_COOLDOWN_MS,
     WEB_RANDOM_COOLDOWN_MS,
-    WEB_RANDOM_SECRET_CHANCE
+    webRandomCooldownMs,
+    webRandomSecretChance
 } from "$lib/server/web-ratelimit";
 
 const userRandomLimiter = createCooldownTracker(WEB_RANDOM_COOLDOWN_MS);
@@ -50,14 +52,23 @@ export async function GET(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
         const isBot = actor.kind === "bot";
-        const isMod = actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
+        const [isMod, isSupporter] =
+            actor.kind === "user"
+                ? await Promise.all([
+                      isGlobalMod(actor.discordUserId),
+                      isUserSupporter(actor.discordUserId, { allowSingleFallback: true })
+                  ])
+                : [false, false];
         const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
 
         if (!isBot) {
             const limiter = actor.kind === "user" ? userRandomLimiter : anonRandomLimiter;
             const key =
                 actor.kind === "user" ? actor.discordUserId.toString() : safeClientIp(event);
-            const rl = limiter.checkAndConsume(key);
+            const rl =
+                actor.kind === "user"
+                    ? limiter.checkAndConsume(key, Date.now(), webRandomCooldownMs(isSupporter))
+                    : limiter.checkAndConsume(key);
             if (!rl.allowed) {
                 throw new ApiError(
                     429,
@@ -108,7 +119,13 @@ export async function POST(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
         const isBot = actor.kind === "bot";
-        const isMod = actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
+        const [isMod, isSupporter] =
+            actor.kind === "user"
+                ? await Promise.all([
+                      isGlobalMod(actor.discordUserId),
+                      isUserSupporter(actor.discordUserId, { allowSingleFallback: true })
+                  ])
+                : [false, false];
         const body = await parseJsonBody<Record<string, unknown>>(event.request);
 
         const isNsfw =
@@ -172,7 +189,12 @@ export async function POST(event) {
                 }
             }
 
-            const rl = userRandomLimiter.checkAndConsume(actor.discordUserId.toString());
+            const cooldownMs = webRandomCooldownMs(isSupporter);
+            const rl = userRandomLimiter.checkAndConsume(
+                actor.discordUserId.toString(),
+                Date.now(),
+                cooldownMs
+            );
             if (!rl.allowed) {
                 throw new ApiError(
                     429,
@@ -187,7 +209,7 @@ export async function POST(event) {
                 isNsfw,
                 rating,
                 excludeIds: excludeIds?.slice(0, 50),
-                secretChance: collectForUserId ? WEB_RANDOM_SECRET_CHANCE : 0,
+                secretChance: collectForUserId ? webRandomSecretChance(isSupporter) : 0,
                 collectForUserId,
                 viewerUserId: actor.discordUserId
             });
@@ -210,7 +232,8 @@ export async function POST(event) {
                     isGlobalMod: isMod
                 }),
                 creator_profile: creatorProfile,
-                cooldown_ms: WEB_RANDOM_COOLDOWN_MS
+                cooldown_ms: cooldownMs,
+                supporter_boost: isSupporter
             });
         }
 

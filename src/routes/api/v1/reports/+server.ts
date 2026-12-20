@@ -1,9 +1,14 @@
 import { requireAuth, resolveActor, resolveActingUserId } from "$lib/server/api/auth";
 import { ApiError, handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
 import { createReport } from "$lib/server/services/reports";
-import { createCooldownTracker } from "$lib/server/web-ratelimit";
+import { isUserSupporter } from "$lib/server/supporter";
+import {
+    createCooldownTracker,
+    WEB_REPORT_COOLDOWN_MS,
+    webReportCooldownMs
+} from "$lib/server/web-ratelimit";
 
-const webReportLimiter = createCooldownTracker(15_000);
+const webReportLimiter = createCooldownTracker(WEB_REPORT_COOLDOWN_MS);
 
 export async function POST(event) {
     return handleApi(async () => {
@@ -11,7 +16,14 @@ export async function POST(event) {
         requireAuth(actor);
 
         if (actor.kind === "user") {
-            const rl = webReportLimiter.checkAndConsume(actor.discordUserId.toString());
+            const isSupporter = await isUserSupporter(actor.discordUserId, {
+                allowSingleFallback: true
+            });
+            const rl = webReportLimiter.checkAndConsume(
+                actor.discordUserId.toString(),
+                Date.now(),
+                webReportCooldownMs(isSupporter)
+            );
             if (!rl.allowed) {
                 throw new ApiError(
                     429,

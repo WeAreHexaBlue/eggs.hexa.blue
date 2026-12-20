@@ -285,8 +285,17 @@
 
     <section class="random-panel">
         <div class="random-copy">
-            <h2>🎲 {m["eggs.random.title"]()}</h2>
-            <p>{m["eggs.random.desc"]()}</p>
+            <div class="random-title-row">
+                <h2>🎲 {m["eggs.random.title"]()}</h2>
+                {#if data.viewerIsSupporter}
+                    <span class="pill-supporter">⭐ {m["eggs.random.supporter_boost"]()}</span>
+                {/if}
+            </div>
+            <p>
+                {data.viewerIsSupporter
+                    ? m["eggs.random.desc_supporter"]()
+                    : m["eggs.random.desc"]()}
+            </p>
         </div>
         <div class="random-controls">
             <select
@@ -536,6 +545,14 @@
         h2 {
             @apply text-xl font-extrabold text-white;
         }
+    }
+
+    .random-title-row {
+        @apply flex flex-wrap items-center justify-center gap-2.5 sm:justify-start;
+    }
+
+    .pill-supporter {
+        @apply rounded-full border border-yellow-400/40 bg-yellow-400/15 px-3 py-1 text-xs font-bold text-yellow-200;
     }
 
     .random-copy p {

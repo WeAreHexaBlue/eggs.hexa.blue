@@ -264,6 +264,8 @@
         "random": {
             "title": "Get Random Egg",
             "desc": "Roll a random Egg directly on the web! Signed-in users automatically collect what they find (with a 2% chance for Secret Eggs).",
+            "desc_supporter": "Roll a random Egg directly on the web! Your Supporter perk is active: 25% Secret Egg chance and faster cooldowns.",
+            "supporter_boost": "Supporter Boost · 25% Secret chance · 2.5s cooldown",
             "roll_btn": "Roll Random Egg",
             "roll_cooldown": "Wait {seconds}s…",
             "new_collected": "✨ Added to your collection!",
