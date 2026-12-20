@@ -215,7 +215,7 @@
     </section>
 
     {#if data.stats}
-        <UserStatsView stats={data.stats} showSecretLinks={true} />
+        <UserStatsView stats={data.stats} showSecretLinks={true} showLockedAchievements={true} />
     {/if}
 
     <section class="grid gap-4">

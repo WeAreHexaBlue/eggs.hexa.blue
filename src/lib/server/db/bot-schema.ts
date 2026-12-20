@@ -29,6 +29,23 @@ export type BattleStatus = "OPEN" | "FINISHED";
 export type ChallengeStatus = "OPEN" | "ACCEPTED" | "CANCELLED" | "EXPIRED";
 export type NotificationKind =
     "collection_milestone" | "vote_milestone" | "eggboard_secret" | "battle_win_milestone";
+export type AchievementMetric =
+    | "created"
+    | "created_secret"
+    | "collected"
+    | "collected_pct"
+    | "collected_secret"
+    | "collected_langs"
+    | "times_collected"
+    | "total_vote_score"
+    | "egg_wins"
+    | "eggboard_secret_created"
+    | "wins"
+    | "steals_count"
+    | "votes_cast"
+    | "egg_votes_cast"
+    | "daily_best_streak"
+    | "daily_streak";
 
 export interface GuildRatings {
     normal: Rating[];
@@ -313,6 +330,32 @@ export const presence = pgTable("presence", {
         .notNull(),
     code: text()
 });
+
+export const achievement = pgTable(
+    "achievement",
+    {
+        id: bigserial({ mode: "bigint" }).primaryKey().notNull(),
+        key: varchar({ length: 64 }).notNull(),
+        name: varchar({ length: 100 }).notNull(),
+        emoji: varchar({ length: 32 }).notNull(),
+        description: text(),
+        metric: varchar({ length: 32 }).$type<AchievementMetric>().notNull(),
+        threshold: integer().notNull(),
+        sortOrder: integer("sort_order").default(0).notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull()
+    },
+    (table) => [
+        unique("achievement_key_key").on(table.key),
+        index("idx_achievement_sort_id").using(
+            "btree",
+            table.sortOrder.asc().nullsLast().op("int4_ops"),
+            table.id.asc().nullsLast().op("int8_ops")
+        ),
+        check("chk_achievement_threshold_pos", sql`${table.threshold} >= 1`)
+    ]
+);
 
 export const guild = pgTable(
     "guild",

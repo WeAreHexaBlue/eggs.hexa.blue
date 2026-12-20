@@ -78,6 +78,13 @@
       "when": 1797808856782,
       "tag": "0010_feat_creator_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797809715280,
+      "tag": "0011_feat_achievements",
+      "breakpoints": true
     }
   ]
 }

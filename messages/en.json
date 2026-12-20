@@ -530,7 +530,25 @@
         "battle_votes_cast": "Battle votes cast",
         "egg_votes_cast": "Egg votes cast",
         "battler_rank": "Battler rank",
-        "unranked": "Unranked"
+        "unranked": "Unranked",
+        "achievements": {
+            "title": "Achievements",
+            "items": {
+                "first_egg": "First Egg",
+                "prolific_creator": "Creator (10+ Eggs)",
+                "collector_10": "10% Collector",
+                "collector_25": "25% Collector",
+                "collector_50": "50% Collector",
+                "collector_100": "100% Collector",
+                "secret_hunter": "Secret Hunter (10+)",
+                "heist_master": "Heist Master (5+ Steals)",
+                "eggboard_legend": "Eggboard Legend",
+                "polyglot": "Polyglot (5+ Langs)",
+                "champion": "Battler (10+ Wins)",
+                "streak_7": "7-Day Streak",
+                "streak_30": "30-Day Streak"
+            }
+        }
     },
     "users": {
         "title": "{name} - Server Eggs",

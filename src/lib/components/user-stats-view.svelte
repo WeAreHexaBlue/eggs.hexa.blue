@@ -2,6 +2,7 @@
     import { resolve } from "$app/paths";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
+    import type { ComputedAchievement } from "$lib/server/achievements";
 
     export interface UserStatsData {
         total_eggs: number;
@@ -10,6 +11,7 @@
         collected_rank: number | null;
         daily_streak?: number;
         daily_best_streak?: number;
+        achievements?: ComputedAchievement[];
         created: number;
         created_secret: number;
         times_collected: number;
@@ -30,10 +32,16 @@
     interface Props {
         stats: UserStatsData;
         showSecretLinks?: boolean;
+        showLockedAchievements?: boolean;
         secretEggIds?: number[];
     }
 
-    let { stats, showSecretLinks = false, secretEggIds = [] }: Props = $props();
+    let {
+        stats,
+        showSecretLinks = false,
+        showLockedAchievements = false,
+        secretEggIds = []
+    }: Props = $props();
 
     const secretSet = $derived(new Set(secretEggIds));
     const collectionPct = $derived(
@@ -41,6 +49,30 @@
             ? Math.min(100, Math.round((stats.collected / stats.total_eggs) * 100))
             : 0
     );
+    const unlockedAchievements = $derived((stats.achievements ?? []).filter((a) => a.unlocked));
+    const displayedAchievements = $derived(
+        showLockedAchievements ? (stats.achievements ?? []) : unlockedAchievements
+    );
+
+    const BUILTIN_ACHIEVEMENT_LABELS: Partial<Record<string, () => string>> = {
+        first_egg: () => m["stats.achievements.items.first_egg"](),
+        prolific_creator: () => m["stats.achievements.items.prolific_creator"](),
+        collector_10: () => m["stats.achievements.items.collector_10"](),
+        collector_25: () => m["stats.achievements.items.collector_25"](),
+        collector_50: () => m["stats.achievements.items.collector_50"](),
+        collector_100: () => m["stats.achievements.items.collector_100"](),
+        secret_hunter: () => m["stats.achievements.items.secret_hunter"](),
+        heist_master: () => m["stats.achievements.items.heist_master"](),
+        eggboard_legend: () => m["stats.achievements.items.eggboard_legend"](),
+        polyglot: () => m["stats.achievements.items.polyglot"](),
+        champion: () => m["stats.achievements.items.champion"](),
+        streak_7: () => m["stats.achievements.items.streak_7"](),
+        streak_30: () => m["stats.achievements.items.streak_30"]()
+    };
+
+    function achievementLabel(badge: ComputedAchievement): string {
+        return BUILTIN_ACHIEVEMENT_LABELS[badge.key]?.() ?? badge.name;
+    }
 
     function canLinkEgg(id: number): boolean {
         return showSecretLinks || !secretSet.has(id);
@@ -186,11 +218,65 @@
     </section>
 </div>
 
+{#if displayedAchievements.length > 0}
+    <section class="achievements-card">
+        <h3>
+            🏆 {m["stats.achievements.title"]()}
+            <span class="muted">
+                ({unlockedAchievements.length} / {stats.achievements?.length ?? 0})
+            </span>
+        </h3>
+        <div class="badges-grid">
+            {#each displayedAchievements as badge (badge.id)}
+                <div
+                    class="ach-pill"
+                    class:locked={!badge.unlocked}
+                    title={badge.description ?? undefined}
+                >
+                    <span class="ach-emoji" aria-hidden="true">{badge.emoji}</span>
+                    <span class="ach-label">{achievementLabel(badge)}</span>
+                    {#if !badge.unlocked}
+                        <span class="ach-progress"
+                            >{badge.progress}/{badge.target}{badge.metric === "collected_pct"
+                                ? "%"
+                                : ""}</span
+                        >
+                    {/if}
+                </div>
+            {/each}
+        </div>
+    </section>
+{/if}
+
 <style lang="postcss">
     @reference "../../base.css";
 
     .stats-grid {
         @apply grid grid-cols-1 gap-4 lg:grid-cols-3;
+    }
+
+    .achievements-card {
+        @apply grid gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 shadow-lg;
+
+        h3 {
+            @apply text-base font-extrabold text-white;
+        }
+    }
+
+    .badges-grid {
+        @apply flex flex-wrap justify-center gap-2 sm:justify-start;
+    }
+
+    .ach-pill {
+        @apply inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-100;
+
+        &.locked {
+            @apply border-white/10 bg-black/30 text-gray-400;
+        }
+    }
+
+    .ach-progress {
+        @apply rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-gray-300;
     }
 
     .stat-card {

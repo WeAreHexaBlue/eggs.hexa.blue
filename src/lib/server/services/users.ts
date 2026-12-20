@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 
 import { db } from "$lib/server/db";
 import {
@@ -12,8 +12,10 @@ import {
     type Rating
 } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
+import { evaluateAchievements } from "$lib/server/achievements";
 import { computeDailyStatus, utcDateKey } from "$lib/server/daily";
 import { getBotLanguages } from "$lib/server/languages";
+import { getCachedAchievements } from "$lib/server/services/dev";
 import { isUserSupporter } from "$lib/server/supporter";
 
 export type UserRow = typeof duser.$inferSelect;
@@ -262,10 +264,31 @@ export async function getUserStats(userId: bigint) {
     }
     const losses = finishedBattles.length - wins - ties;
 
-    const [[votesRow], [eggVotesRow]] = await Promise.all([
-        db.select({ c: count() }).from(battleVote).where(eq(battleVote.voterId, userId)),
-        db.select({ c: count() }).from(eggVote).where(eq(eggVote.voterId, userId))
-    ]);
+    const [[votesRow], [eggVotesRow], [stealsRow], [eggboardSecretRow], [langsRow]] =
+        await Promise.all([
+            db.select({ c: count() }).from(battleVote).where(eq(battleVote.voterId, userId)),
+            db.select({ c: count() }).from(eggVote).where(eq(eggVote.voterId, userId)),
+            db
+                .select({ c: count() })
+                .from(battle)
+                .where(and(eq(battle.winnerUserId, userId), isNotNull(battle.stolenEggId))),
+            db
+                .select({ c: count() })
+                .from(egg)
+                .where(
+                    and(
+                        eq(egg.creatorId, userId),
+                        eq(egg.eggboard, true),
+                        eq(egg.secret, true),
+                        eq(egg.pendingScan, false)
+                    )
+                ),
+            db
+                .select({ c: sql<number>`count(distinct ${egg.lang})::int` })
+                .from(userCollectedEggs)
+                .innerJoin(egg, eq(userCollectedEggs.eggId, egg.id))
+                .where(and(eq(userCollectedEggs.userId, userId), eq(egg.pendingScan, false)))
+        ]);
 
     const collectedCount = Number(collectedRow?.c ?? 0);
     const [colRankRow, creRankRow, batRankRow] = await Promise.all([
@@ -314,19 +337,51 @@ export async function getUserStats(userId: bigint) {
         return first?.rank !== undefined ? Number(first.rank) : null;
     };
 
-    const isSupporter = await isUserSupporter(userId);
+    const [isSupporter, achievementDefs] = await Promise.all([
+        isUserSupporter(userId),
+        getCachedAchievements()
+    ]);
     const dailyStatus = computeDailyStatus(userRow, isSupporter);
+    const totalEggs = Number(totalEggsRow?.c ?? 0);
+    const collectedSecret = Number(collectedSecretRow?.c ?? 0);
+    const stealsCount = Number(stealsRow?.c ?? 0);
+    const eggboardSecretCreated = Number(eggboardSecretRow?.c ?? 0);
+    const collectedLangs = Number(langsRow?.c ?? 0);
+    const votesCast = Number(votesRow?.c ?? 0);
+    const eggVotesCast = Number(eggVotesRow?.c ?? 0);
+    const achievements = evaluateAchievements(achievementDefs, {
+        total_eggs: totalEggs,
+        collected: collectedCount,
+        collected_secret: collectedSecret,
+        collected_langs: collectedLangs,
+        created,
+        created_secret: createdSecret,
+        times_collected: timesCollected,
+        total_vote_score: totalVoteScore,
+        egg_wins: eggWins,
+        eggboard_secret_created: eggboardSecretCreated,
+        wins,
+        steals_count: stealsCount,
+        votes_cast: votesCast,
+        egg_votes_cast: eggVotesCast,
+        daily_streak: dailyStatus.streak,
+        daily_best_streak: dailyStatus.best_streak
+    });
 
     return {
         exists: true,
         user: serializeUser(userRow),
         stats: {
-            total_eggs: Number(totalEggsRow?.c ?? 0),
+            total_eggs: totalEggs,
             collected: collectedCount,
-            collected_secret: Number(collectedSecretRow?.c ?? 0),
+            collected_secret: collectedSecret,
             collected_rank: extractRank(colRankRow),
             daily_streak: dailyStatus.streak,
             daily_best_streak: dailyStatus.best_streak,
+            steals_count: stealsCount,
+            eggboard_secret_created: eggboardSecretCreated,
+            collected_langs: collectedLangs,
+            achievements,
             created,
             created_secret: createdSecret,
             times_collected: timesCollected,
