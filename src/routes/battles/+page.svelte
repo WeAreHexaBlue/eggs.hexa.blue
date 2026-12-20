@@ -1,9 +1,11 @@
 <script lang="ts">
-    import { goto, invalidateAll } from "$app/navigation";
+    import { onMount } from "svelte";
+    import { afterNavigate, goto, invalidate, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import { readApiError } from "$lib/api-error";
     import { authClient } from "$lib/auth-client";
+    import { hasPlayingVideo, startAutoRefresh, type AutoRefreshHandle } from "$lib/auto-refresh";
     import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { SerializedChallenge } from "$lib/server/services/challenges";
@@ -47,6 +49,33 @@
     let challengeError = $state<string | null>(null);
     let createdChallenge = $state<SerializedChallenge | null>(null);
     let copiedCode = $state<string | null>(null);
+
+    let refresher: AutoRefreshHandle | null = null;
+
+    onMount(() => {
+        refresher = startAutoRefresh({
+            intervalMs: 20_000,
+            minVisibilityGapMs: 10_000,
+            shouldPause: () =>
+                explicitModalOpen ||
+                publicOpen ||
+                challengeOpen ||
+                startingPublic ||
+                creatingChallenge ||
+                Boolean(cancellingCode) ||
+                (data.tab === "challenges" && !data.viewerDiscordId) ||
+                hasPlayingVideo(),
+            refresh: () => invalidate("app:battles")
+        });
+        return () => {
+            refresher?.stop();
+            refresher = null;
+        };
+    });
+
+    afterNavigate(() => {
+        refresher?.reset();
+    });
 
     function challengeUrl(code: string): string {
         return new URL(resolve(localizedHref(`/battles/challenge/${code}`) as "/"), page.url.origin)

@@ -21,6 +21,13 @@
     let voteOverride = $state<{ id: number; score: number; myVote: -1 | 0 | 1 } | null>(null);
     let voting = $state(false);
 
+    $effect(() => {
+        void egg;
+        if (!voting) {
+            voteOverride = null;
+        }
+    });
+
     const voteScore = $derived(voteOverride?.id === egg.id ? voteOverride.score : egg.vote_score);
     const myVote = $derived(voteOverride?.id === egg.id ? voteOverride.myVote : (egg.my_vote ?? 0));
     const accent = $derived(eggAccentHex(egg));

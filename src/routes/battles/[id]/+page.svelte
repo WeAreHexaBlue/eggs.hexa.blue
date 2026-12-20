@@ -1,9 +1,16 @@
 <script lang="ts">
-    import { goto, invalidateAll } from "$app/navigation";
+    import { afterNavigate, goto, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
+    import type { Snapshot } from "./$types";
     import { readApiError } from "$lib/api-error";
     import { authClient } from "$lib/auth-client";
+    import {
+        isPlainPrimaryClick,
+        resolveReferrerTarget,
+        resolveReturnTarget,
+        type BackNavSnapshot
+    } from "$lib/back-nav";
     import { stripEggMarkdown } from "$lib/egg-markdown";
     import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
@@ -255,6 +262,48 @@
             callbackURL: `${page.url.pathname}${page.url.search}`
         });
     }
+
+    let returnTarget = $state<string | null>(null);
+    let canHistoryBack = $state(false);
+    const backHref = $derived(returnTarget ?? localizedHref("/battles"));
+
+    export const snapshot: Snapshot<BackNavSnapshot> = {
+        capture: () => ({ href: returnTarget, canHistoryBack }),
+        restore: (value) => {
+            returnTarget = value.href;
+            canHistoryBack = value.canHistoryBack;
+        }
+    };
+
+    afterNavigate((nav) => {
+        const target = resolveReturnTarget({
+            type: nav.type,
+            fromUrl: nav.from?.url ?? null,
+            toUrl: nav.to?.url ?? null
+        });
+        if (target) {
+            returnTarget = target;
+            canHistoryBack = true;
+        } else if (
+            nav.type === "enter" &&
+            returnTarget === null &&
+            nav.to?.url &&
+            typeof document !== "undefined"
+        ) {
+            const refTarget = resolveReferrerTarget(document.referrer, nav.to.url);
+            if (refTarget) {
+                returnTarget = refTarget;
+                canHistoryBack = false;
+            }
+        }
+    });
+
+    function handleBackClick(e: MouseEvent) {
+        if (canHistoryBack && isPlainPrimaryClick(e)) {
+            e.preventDefault();
+            window.history.back();
+        }
+    }
 </script>
 
 <svelte:head>
@@ -275,7 +324,7 @@
 
 <main class="shell">
     <div class="crumbs">
-        <a href={resolve(localizedHref("/battles") as "/")} class="back-link">
+        <a href={resolve(backHref as "/")} class="back-link" onclick={handleBackClick}>
             ← {m["back"]()}
         </a>
     </div>

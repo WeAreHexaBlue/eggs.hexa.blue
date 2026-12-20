@@ -1,10 +1,13 @@
 <script lang="ts">
-    import { goto, invalidateAll } from "$app/navigation";
+    import { onMount } from "svelte";
+    import { afterNavigate, goto, invalidate, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import { SvelteURLSearchParams } from "svelte/reactivity";
+    import type { Snapshot } from "./$types";
     import { readApiError } from "$lib/api-error";
     import { authClient } from "$lib/auth-client";
+    import { hasPlayingVideo, startAutoRefresh, type AutoRefreshHandle } from "$lib/auto-refresh";
     import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { SerializedEgg } from "$lib/server/services/eggs";
@@ -78,6 +81,54 @@
             }
         };
     });
+
+    let refresher: AutoRefreshHandle | null = null;
+
+    onMount(() => {
+        refresher = startAutoRefresh({
+            intervalMs: 30_000,
+            minVisibilityGapMs: 15_000,
+            shouldPause: () =>
+                explicitModalOpen ||
+                rolling ||
+                inFlightNav > 0 ||
+                debounceTimer !== null ||
+                data.needsSignIn ||
+                searchQuery.trim() !== data.q ||
+                hasPlayingVideo(),
+            refresh: () => invalidate("app:eggs")
+        });
+        return () => {
+            refresher?.stop();
+            refresher = null;
+        };
+    });
+
+    afterNavigate(() => {
+        refresher?.reset();
+    });
+
+    interface EggsPageSnapshot {
+        rolledEgg: SerializedEgg | null;
+        rolledCreatorProfile: WebUserProfile | null;
+        rolledCollected: boolean;
+        rollRating: string;
+    }
+
+    export const snapshot: Snapshot<EggsPageSnapshot> = {
+        capture: () => ({
+            rolledEgg: $state.snapshot(rolledEgg),
+            rolledCreatorProfile: $state.snapshot(rolledCreatorProfile),
+            rolledCollected,
+            rollRating
+        }),
+        restore: (value) => {
+            rolledEgg = value.rolledEgg;
+            rolledCreatorProfile = value.rolledCreatorProfile;
+            rolledCollected = value.rolledCollected;
+            rollRating = value.rollRating;
+        }
+    };
 
     const hasActiveFilters = $derived(
         Boolean(
