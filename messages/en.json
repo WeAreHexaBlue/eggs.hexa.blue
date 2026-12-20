@@ -385,6 +385,7 @@
             "rematch_same": "Rematch Same Eggs",
             "rematch_challenge": "Rematch Challenge",
             "rematch_desc": "Create a fresh challenge invite link to send back to your opponent.",
+            "finalizing": "Battle ended — tallying final results…",
             "fighter_a": "Contender A",
             "fighter_b": "Contender B"
         },

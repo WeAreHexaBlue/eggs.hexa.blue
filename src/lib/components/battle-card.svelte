@@ -4,7 +4,7 @@
     import { m } from "$lib/paraglide/messages";
     import type { SerializedBattle } from "$lib/server/services/battles";
     import type { WebGuildSummary, WebUserProfile } from "$lib/server/web-profiles";
-    import { formatCountdown } from "$lib/web-app";
+    import { formatCountdown, isBattleEffectivelyOpen } from "$lib/web-app";
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import SupporterBadge from "$lib/components/supporter-badge.svelte";
 
@@ -35,14 +35,23 @@
 
     $effect(() => {
         if (battle.status !== "OPEN") return;
+        const endMs = new Date(battle.ends_at).getTime();
         nowMs = Date.now();
+        if (!Number.isFinite(endMs) || nowMs >= endMs) return;
         const timer = setInterval(() => {
-            nowMs = Date.now();
+            const now = Date.now();
+            nowMs = now;
+            if (now >= endMs) {
+                clearInterval(timer);
+            }
         }, 1000);
         return () => clearInterval(timer);
     });
 
     const countdown = $derived(formatCountdown(battle.ends_at, nowMs));
+    const isEffectivelyOpen = $derived(
+        isBattleEffectivelyOpen(battle.status, battle.ends_at, nowMs)
+    );
     const isChallenge = $derived(showUserA && showUserB);
     const totalVotes = $derived(battle.votes_a + battle.votes_b);
     const pctA = $derived(totalVotes > 0 ? Math.round((battle.votes_a / totalVotes) * 100) : 50);
@@ -56,10 +65,8 @@
 <a href={resolve(localizedHref(`/battles/${battle.id}`) as "/")} class="battle-card">
     <div class="top-row">
         <div class="badges">
-            <span class="status-pill" class:open={battle.status === "OPEN"}>
-                {battle.status === "OPEN"
-                    ? m["battles.status.open"]()
-                    : m["battles.status.finished"]()}
+            <span class="status-pill" class:open={isEffectivelyOpen}>
+                {isEffectivelyOpen ? m["battles.status.open"]() : m["battles.status.finished"]()}
             </span>
             <span class="meta-pill">
                 {isChallenge
@@ -72,7 +79,7 @@
             {/if}
         </div>
         <span class="timer">
-            {#if battle.status === "OPEN" && !countdown.ended}
+            {#if isEffectivelyOpen}
                 ⏳ {countdown.label}
             {:else}
                 🏁 {m["battles.countdown.ended"]()}

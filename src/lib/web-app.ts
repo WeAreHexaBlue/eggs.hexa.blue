@@ -225,3 +225,11 @@ export function formatCountdown(
 
     return { ended: false, totalSeconds, label };
 }
+
+export function isBattleEffectivelyOpen(
+    status: string,
+    endsAtIso: string,
+    nowMs = Date.now()
+): boolean {
+    return status === "OPEN" && !formatCountdown(endsAtIso, nowMs).ended;
+}

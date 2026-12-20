@@ -167,7 +167,9 @@
                         {expiryCountdown.label}
                     </div>
                 {:else}
-                    <div class="status-pill">{ch.status}</div>
+                    <div class="status-pill">
+                        {ch.status === "OPEN" && expiryCountdown.ended ? "EXPIRED" : ch.status}
+                    </div>
                 {/if}
             </header>
 

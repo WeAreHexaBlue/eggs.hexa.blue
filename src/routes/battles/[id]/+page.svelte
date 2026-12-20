@@ -8,7 +8,7 @@
     import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { SerializedChallenge } from "$lib/server/services/challenges";
-    import { formatCountdown } from "$lib/web-app";
+    import { formatCountdown, isBattleEffectivelyOpen } from "$lib/web-app";
     import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
@@ -40,7 +40,6 @@
 
     let explicitModalOpen = $state(false);
     let nowMs = $state(Date.now());
-    let reloadedOnExpiry = $state(false);
     let voting = $state(false);
     let stealing = $state(false);
     let startingNew = $state(false);
@@ -61,21 +60,49 @@
         actionError = null;
     });
 
+    const isEffectivelyOpen = $derived(
+        isBattleEffectivelyOpen(battle.status, battle.ends_at, nowMs)
+    );
+    const isWebBattle = $derived(!battle.guild_id && !battle.message_id);
+
     $effect(() => {
+        void battle.id;
         if (battle.status !== "OPEN") {
-            reloadedOnExpiry = false;
             return;
         }
-        nowMs = Date.now();
-        const timer = setInterval(() => {
-            nowMs = Date.now();
-            const endMs = new Date(battle.ends_at).getTime();
-            if (Number.isFinite(endMs) && nowMs > endMs + 400 && !reloadedOnExpiry) {
-                reloadedOnExpiry = true;
-                void invalidateAll();
+        const endMs = new Date(battle.ends_at).getTime();
+        const retryDelayMs = isWebBattle ? 2000 : 5000;
+        const maxRetries = isWebBattle ? 8 : 16;
+        let cancelled = false;
+        let inFlight = false;
+        let retryCount = 0;
+        let lastReloadAt = 0;
+
+        function tick() {
+            const now = Date.now();
+            nowMs = now;
+            if (
+                Number.isFinite(endMs) &&
+                now > endMs + 400 &&
+                !inFlight &&
+                retryCount < maxRetries &&
+                (lastReloadAt === 0 || now - lastReloadAt >= retryDelayMs)
+            ) {
+                inFlight = true;
+                lastReloadAt = now;
+                retryCount += 1;
+                void invalidateAll().finally(() => {
+                    if (!cancelled) inFlight = false;
+                });
             }
-        }, 1000);
-        return () => clearInterval(timer);
+        }
+
+        tick();
+        const timer = setInterval(tick, 1000);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+        };
     });
 
     const countdown = $derived(formatCountdown(battle.ends_at, nowMs));
@@ -83,7 +110,7 @@
     const pctA = $derived(totalVotes > 0 ? Math.round((battle.votes_a / totalVotes) * 100) : 50);
 
     async function vote(choice: 0 | 1) {
-        if (!data.viewerDiscordId || voting || battle.status !== "OPEN") return;
+        if (!data.viewerDiscordId || voting || !isEffectivelyOpen) return;
         voting = true;
         actionError = null;
         try {
@@ -95,6 +122,10 @@
             if (!res.ok) {
                 const err = await readApiError(res, "Could not cast vote.");
                 actionError = err.message;
+                if (res.status === 409) {
+                    nowMs = Date.now();
+                    void invalidateAll();
+                }
                 return;
             }
             await invalidateAll();
@@ -261,8 +292,8 @@
         <section class="arena-head">
             <div class="badges">
                 <h1>⚔️ Battle #{battle.id}</h1>
-                <span class="status-pill" class:open={battle.status === "OPEN"}>
-                    {battle.status === "OPEN"
+                <span class="status-pill" class:open={isEffectivelyOpen}>
+                    {isEffectivelyOpen
                         ? m["battles.status.open"]()
                         : m["battles.status.finished"]()}
                 </span>
@@ -277,7 +308,7 @@
             </div>
 
             <div class="timer-box">
-                {#if battle.status === "OPEN" && !countdown.ended}
+                {#if isEffectivelyOpen}
                     <span>{m["battles.countdown.ends_in"]()}</span>
                     <strong>{countdown.label}</strong>
                 {:else}
@@ -432,6 +463,10 @@
                     </div>
                 </form>
             {/if}
+        {:else if !isEffectivelyOpen}
+            <section class="finalizing-banner" role="status" aria-live="polite">
+                <span>⏳ {m["battles.detail.finalizing"]()}</span>
+            </section>
         {/if}
 
         <div class="score-bar">
@@ -471,7 +506,7 @@
                 {:else}
                     <div class="redacted-box">{redactedLabel(battle.egg_a_redacted)}</div>
                 {/if}
-                {#if battle.status === "OPEN" && !fighterAMissing && !fighterBMissing}
+                {#if isEffectivelyOpen && !fighterAMissing && !fighterBMissing}
                     {#if data.viewerDiscordId}
                         <button
                             type="button"
@@ -513,7 +548,7 @@
                 {:else}
                     <div class="redacted-box">{redactedLabel(battle.egg_b_redacted)}</div>
                 {/if}
-                {#if battle.status === "OPEN" && !fighterAMissing && !fighterBMissing}
+                {#if isEffectivelyOpen && !fighterAMissing && !fighterBMissing}
                     {#if data.viewerDiscordId}
                         <button
                             type="button"
@@ -592,6 +627,10 @@
 
     .winner-banner {
         @apply flex flex-col items-center justify-center gap-3 rounded-2xl border border-yellow-400/40 bg-yellow-500/15 p-4 text-center text-white sm:flex-row sm:flex-wrap sm:justify-between sm:text-left;
+    }
+
+    .finalizing-banner {
+        @apply flex items-center justify-center rounded-2xl border border-white/15 bg-mist-800/80 px-4 py-3 text-sm font-semibold text-gray-200 sm:justify-start;
     }
 
     .muted {
