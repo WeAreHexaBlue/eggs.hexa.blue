@@ -139,6 +139,9 @@
             <span>
                 <h3>{m["home.features.premium.title"]()}</h3>
                 <p>{@html m["home.features.premium.desc"]()}</p>
+                <a class="premium-link" href={resolve(localizedHref("/supporter") as "/")}>
+                    {m["home.features.premium.cta"]()} →
+                </a>
             </span>
         </span>
     </section>
@@ -243,5 +246,9 @@
 
     .herosect .cta-secondary {
         @apply border-white/50 bg-blurple-dark/10 hover:bg-blurple-dark;
+    }
+
+    .premium-link {
+        @apply mt-2 inline-block text-sm font-bold text-yellow-200 hover:underline;
     }
 </style>

@@ -26,6 +26,7 @@
         <a href={resolve(localizedHref("/battles") as "/")}>{m["nav.battles"]()}</a>
         <a href={resolve(localizedHref("/leaderboards") as "/")}>{m["nav.leaderboards"]()}</a>
         <a href={resolve(localizedHref("/dashboard"))}>{m["nav.dash"]()}</a>
+        <a href={resolve(localizedHref("/supporter") as "/")}>{m["nav.supporter"]()}</a>
         <a href="https://discord.gg/G9vfEZGZnT" target="_blank" rel="noopener noreferrer"
             >{m["nav.support"]()}</a
         >

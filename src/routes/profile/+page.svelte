@@ -109,6 +109,29 @@
         </div>
     </header>
 
+    <section class="supporter-banner" class:active={data.viewerIsSupporter}>
+        <div>
+            <h2>
+                ⭐ {data.viewerIsSupporter
+                    ? m["profile.supporter.active_title"]()
+                    : m["profile.supporter.inactive_title"]()}
+            </h2>
+            <p>
+                {data.viewerIsSupporter
+                    ? m["profile.supporter.active_desc"]()
+                    : m["profile.supporter.inactive_desc"]()}
+            </p>
+        </div>
+        <a
+            href={resolve(localizedHref("/supporter") as "/")}
+            class={data.viewerIsSupporter ? "btn-muted" : "btn-primary"}
+        >
+            {data.viewerIsSupporter
+                ? m["profile.supporter.view_perks"]()
+                : m["profile.supporter.learn_more"]()}
+        </a>
+    </section>
+
     {#if data.stats}
         <UserStatsView stats={data.stats} showSecretLinks={true} />
     {/if}
@@ -216,6 +239,26 @@
 
     .quick-links {
         @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
+    }
+
+    .supporter-banner {
+        @apply flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 text-center shadow-lg sm:flex-row sm:justify-between sm:text-left;
+
+        &.active {
+            @apply border-yellow-400/45 bg-yellow-400/10;
+
+            h2 {
+                @apply text-yellow-200;
+            }
+        }
+
+        h2 {
+            @apply text-base font-extrabold text-white;
+        }
+
+        p {
+            @apply mt-0.5 text-sm text-gray-300;
+        }
     }
 
     .settings-card {

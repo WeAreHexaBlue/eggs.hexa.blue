@@ -146,6 +146,12 @@
                 onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
                 >{m["nav.actions.my_eggs"]()}</a
             >
+            <a
+                href={resolve(localizedHref("/supporter") as "/")}
+                class="acc-link"
+                onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
+                >{m["nav.actions.supporter"]()}</a
+            >
             <hr class="w-full border-white/15" />
             <button
                 class="cursor-pointer text-left text-red-400 hover:text-red-500"
