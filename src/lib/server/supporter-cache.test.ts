@@ -5,6 +5,7 @@ import {
     createSupporterResolver,
     ENTITLEMENT_PAGE_SIZE,
     isEntitlementActive,
+    parseDevSupporterIds,
     SUPPORTER_SET_TTL_MS,
     SUPPORTER_STALE_GRACE_MS,
     SUPPORTER_USER_TTL_MS,
@@ -255,5 +256,57 @@ describe("createSupporterResolver", () => {
         // After stale grace window expires, cached set is dropped
         clock += SUPPORTER_STALE_GRACE_MS + 1;
         assert.equal((await resolver.getActiveSupporterIds()).size, 0);
+    });
+
+    it("supports DEV_SUPPORTER_IDS overrides without requiring Discord SKU config", async () => {
+        let calls = 0;
+        const resolver = createSupporterResolver({
+            getConfig: () => null,
+            getOverrideIds: () => parseDevSupporterIds("42, 99"),
+            fetchImpl: async () => {
+                calls++;
+                return makeJsonResponse([]);
+            }
+        });
+
+        assert.equal(resolver.isConfigured(), true);
+        assert.equal(await resolver.isUserSupporter("42"), true);
+        assert.equal(await resolver.isUserSupporter(99n), true);
+        assert.equal(await resolver.isUserSupporter("100"), false);
+        assert.deepEqual([...(await resolver.getActiveSupporterIds())].sort(), ["42", "99"]);
+        assert.equal(calls, 0);
+    });
+
+    it("unions override IDs with real entitlements and short-circuits lookups", async () => {
+        let calls = 0;
+        const resolver = createSupporterResolver({
+            getConfig: () => TEST_CFG,
+            getOverrideIds: () => parseDevSupporterIds("777"),
+            fetchImpl: async () => {
+                calls++;
+                return makeJsonResponse([{ id: "1", sku_id: TEST_CFG.skuId, user_id: "111" }]);
+            }
+        });
+
+        // Short-circuits without touching Discord REST API
+        assert.equal(await resolver.isUserSupporter("777"), true);
+        assert.equal(calls, 0);
+
+        const active = await resolver.getActiveSupporterIds();
+        assert.equal(calls, 1);
+        assert.equal(active.has("111"), true);
+        assert.equal(active.has("777"), true);
+    });
+});
+
+describe("parseDevSupporterIds", () => {
+    it("parses comma and whitespace separated IDs and skips invalid tokens", () => {
+        assert.deepEqual([...parseDevSupporterIds(undefined)], []);
+        assert.deepEqual([...parseDevSupporterIds("")], []);
+        assert.deepEqual([...parseDevSupporterIds(" 123, 456\t456\n0, 007, abc, 789 ")].sort(), [
+            "123",
+            "456",
+            "789"
+        ]);
     });
 });

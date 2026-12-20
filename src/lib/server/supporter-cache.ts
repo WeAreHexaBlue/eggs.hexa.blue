@@ -23,6 +23,7 @@ export interface SupporterConfig {
 
 export interface SupporterResolverOptions {
     getConfig: () => SupporterConfig | null;
+    getOverrideIds?: () => ReadonlySet<string>;
     fetchImpl?: typeof fetch;
     now?: () => number;
     setTtlMs?: number;
@@ -55,6 +56,20 @@ interface CachedUser {
 }
 
 const SNOWFLAKE_RE = /^\d+$/;
+const POSITIVE_SNOWFLAKE_RE = /^[1-9]\d*$/;
+const EMPTY_ID_SET: ReadonlySet<string> = new Set();
+
+export function parseDevSupporterIds(raw: string | null | undefined): Set<string> {
+    const ids = new Set<string>();
+    if (!raw) return ids;
+    for (const token of raw.split(/[\s,]+/)) {
+        const trimmed = token.trim();
+        if (POSITIVE_SNOWFLAKE_RE.test(trimmed)) {
+            ids.add(trimmed);
+        }
+    }
+    return ids;
+}
 
 function normalizeConfig(raw: SupporterConfig | null): SupporterConfig | null {
     if (!raw) return null;
@@ -298,17 +313,26 @@ export function createSupporterResolver(opts: SupporterResolverOptions): Support
         return promise;
     }
 
+    function readOverrideIds(): ReadonlySet<string> {
+        return opts.getOverrideIds?.() ?? EMPTY_ID_SET;
+    }
+
     return {
         isConfigured(): boolean {
-            return normalizeConfig(opts.getConfig()) !== null;
+            return normalizeConfig(opts.getConfig()) !== null || readOverrideIds().size > 0;
         },
 
         async getActiveSupporterIds(): Promise<Set<string>> {
+            const overrides = readOverrideIds();
             const cfg = normalizeConfig(opts.getConfig());
-            if (!cfg) return new Set();
+            if (!cfg) return new Set(overrides);
             const configKey = syncConfig(cfg);
             const set = await ensureSet(cfg, configKey);
-            return set ? new Set(set.ids) : new Set();
+            const ids = set ? new Set(set.ids) : new Set<string>();
+            for (const id of overrides) {
+                ids.add(id);
+            }
+            return ids;
         },
 
         async isUserSupporter(
@@ -317,6 +341,7 @@ export function createSupporterResolver(opts: SupporterResolverOptions): Support
         ): Promise<boolean> {
             const id = userId.toString().trim();
             if (!SNOWFLAKE_RE.test(id)) return false;
+            if (readOverrideIds().has(id)) return true;
 
             const cfg = normalizeConfig(opts.getConfig());
             if (!cfg) return false;

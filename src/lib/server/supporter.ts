@@ -1,5 +1,9 @@
 import { env } from "$env/dynamic/private";
-import { createSupporterResolver, type SupporterConfig } from "./supporter-cache";
+import {
+    createSupporterResolver,
+    parseDevSupporterIds,
+    type SupporterConfig
+} from "./supporter-cache";
 
 function readSupporterConfig(): SupporterConfig | null {
     const appId = env.DISCORD_CLIENT_ID ?? "";
@@ -12,7 +16,8 @@ function readSupporterConfig(): SupporterConfig | null {
 }
 
 const resolver = createSupporterResolver({
-    getConfig: readSupporterConfig
+    getConfig: readSupporterConfig,
+    getOverrideIds: () => parseDevSupporterIds(env.DEV_SUPPORTER_IDS)
 });
 
 export function isSupporterConfigured(): boolean {
