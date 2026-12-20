@@ -22,8 +22,17 @@ export async function GET(event) {
         const params = event.url.searchParams;
 
         const modeParam = params.get("mode") ?? "all";
-        if (modeParam !== "all" && modeParam !== "collected" && modeParam !== "created") {
-            throw new ApiError(400, "invalid_mode", "mode must be all, collected, or created.");
+        if (
+            modeParam !== "all" &&
+            modeParam !== "collected" &&
+            modeParam !== "created" &&
+            modeParam !== "favorites"
+        ) {
+            throw new ApiError(
+                400,
+                "invalid_mode",
+                "mode must be all, collected, created, or favorites."
+            );
         }
 
         const userId = parseOptionalSnowflake(params.get("user_id"), "user_id");
@@ -47,7 +56,16 @@ export async function GET(event) {
 
         const isSelf = actor.kind === "user" && userId !== null && actor.discordUserId === userId;
         const canSeeUserPrivate = isBot || isMod || isSelf;
-        const includeSecret = modeParam === "all" ? isBot || isMod : canSeeUserPrivate;
+        const includeSecret =
+            modeParam === "all"
+                ? isBot || isMod
+                : modeParam === "favorites"
+                  ? isBot || isSelf
+                  : canSeeUserPrivate;
+
+        if (modeParam === "favorites" && !(isBot || isSelf)) {
+            throw new ApiError(403, "forbidden", "Favorites are private.");
+        }
 
         if (
             (modeParam === "created" || modeParam === "collected") &&

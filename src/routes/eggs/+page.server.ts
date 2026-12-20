@@ -21,8 +21,10 @@ export async function load({ url, parent, depends }) {
     const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
 
     const tabParam = url.searchParams.get("tab") ?? "explore";
-    const tab: "explore" | "collected" | "created" =
-        tabParam === "collected" || tabParam === "created" ? tabParam : "explore";
+    const tab: "explore" | "collected" | "created" | "favorites" =
+        tabParam === "collected" || tabParam === "created" || tabParam === "favorites"
+            ? tabParam
+            : "explore";
 
     const q = url.searchParams.get("q")?.trim() ?? "";
     const rawRating = url.searchParams.get("rating")?.toUpperCase() ?? "";
@@ -52,7 +54,7 @@ export async function load({ url, parent, depends }) {
             : Promise.resolve(null)
     ]);
 
-    if ((tab === "collected" || tab === "created") && !viewerUserId) {
+    if ((tab === "collected" || tab === "created" || tab === "favorites") && !viewerUserId) {
         return {
             tab,
             q,

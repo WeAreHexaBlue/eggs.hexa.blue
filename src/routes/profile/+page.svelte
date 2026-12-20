@@ -5,6 +5,7 @@
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import { setExplicitCookie } from "$lib/web-app";
+    import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
     import SupporterBadge from "$lib/components/supporter-badge.svelte";
@@ -19,6 +20,8 @@
     let savedMsg = $state<string | null>(null);
     let errorMsg = $state<string | null>(null);
     let explicitModalOpen = $state(false);
+    let unpinningId = $state<number | null>(null);
+    let showcaseError = $state<string | null>(null);
 
     let syncedVersion = $state("");
     $effect(() => {
@@ -58,6 +61,25 @@
             errorMsg = "Could not save preferences.";
         } finally {
             saving = false;
+        }
+    }
+
+    async function unpinShowcase(eggId: number) {
+        if (unpinningId !== null) return;
+        unpinningId = eggId;
+        showcaseError = null;
+        try {
+            const res = await fetch(`/api/v1/eggs/${eggId}/showcase`, { method: "DELETE" });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not unpin Egg.");
+                showcaseError = err.message;
+                return;
+            }
+            await invalidateAll();
+        } catch {
+            showcaseError = "Could not unpin Egg.";
+        } finally {
+            unpinningId = null;
         }
     }
 
@@ -109,6 +131,9 @@
             <a href={resolve(localizedHref("/eggs?tab=collected") as "/")} class="btn-muted">
                 {m["profile.view_collection"]()}
             </a>
+            <a href={resolve(localizedHref("/eggs?tab=favorites") as "/")} class="btn-muted">
+                ★ {m["profile.view_favorites"]()}
+            </a>
             <a href={resolve(localizedHref("/eggs?tab=created") as "/")} class="btn-primary">
                 {m["profile.view_created"]()}
             </a>
@@ -141,6 +166,53 @@
     {#if data.stats}
         <UserStatsView stats={data.stats} showSecretLinks={true} />
     {/if}
+
+    <section class="grid gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-xl font-extrabold text-white">
+                📌 {m["profile.showcase.title"]()} ({data.showcase.total_saved} / {data.showcase
+                    .active_limit})
+            </h2>
+        </div>
+        {#if data.showcase.hidden_count > 0}
+            <p class="text-xs font-semibold text-sky-200">
+                {m["profile.showcase.hidden_note"]({
+                    count: String(data.showcase.hidden_count),
+                    limit: String(data.showcase.active_limit)
+                })}
+            </p>
+        {/if}
+        {#if showcaseError}
+            <p class="text-sm font-semibold text-red-300">{showcaseError}</p>
+        {/if}
+        {#if data.showcase.eggs.length === 0}
+            <p class="rounded-2xl border border-white/10 bg-mist-800/70 p-6 text-sm text-gray-300">
+                {m["profile.showcase.empty"]({ limit: String(data.showcase.active_limit) })}
+            </p>
+        {:else}
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {#each data.showcase.eggs as item (item.id)}
+                    <div class="grid gap-2">
+                        <EggCard
+                            egg={item}
+                            creatorProfile={data.showcase.creator_profiles[String(item.id)] ?? null}
+                            canVote={true}
+                        />
+                        <button
+                            type="button"
+                            class="btn-muted text-xs"
+                            disabled={unpinningId === item.id}
+                            onclick={() => unpinShowcase(item.id)}
+                        >
+                            {unpinningId === item.id
+                                ? m["profile.showcase.unpinning"]()
+                                : `✕ ${m["profile.showcase.unpin"]()}`}
+                        </button>
+                    </div>
+                {/each}
+            </div>
+        {/if}
+    </section>
 
     <form class="settings-card" onsubmit={savePreferences}>
         <h2>⚙️ {m["profile.settings.title"]()}</h2>

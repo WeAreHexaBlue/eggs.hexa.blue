@@ -344,7 +344,7 @@
         }
     }
 
-    function tabHref(nextTab: "explore" | "collected" | "created"): string {
+    function tabHref(nextTab: "explore" | "collected" | "created" | "favorites"): string {
         const params = new SvelteURLSearchParams();
         if (nextTab !== "explore") params.set("tab", nextTab);
         const query = params.toString();
@@ -681,6 +681,9 @@
         </a>
         <a href={resolve(tabHref("collected") as "/")} class:active={data.tab === "collected"}>
             {m["eggs.tabs.collected"]()}
+        </a>
+        <a href={resolve(tabHref("favorites") as "/")} class:active={data.tab === "favorites"}>
+            ★ {m["eggs.tabs.favorites"]()}
         </a>
         <a href={resolve(tabHref("created") as "/")} class:active={data.tab === "created"}>
             {m["eggs.tabs.created"]()}

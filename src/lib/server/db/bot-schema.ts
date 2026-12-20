@@ -427,6 +427,74 @@ export const userCollectedEggs = pgTable(
     ]
 );
 
+export const userFavoriteEggs = pgTable(
+    "user_favorite_eggs",
+    {
+        userId: bigint("user_id", { mode: "bigint" }).notNull(),
+        eggId: integer("egg_id").notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull()
+    },
+    (table) => [
+        uniqueIndex("uidx_user_favorite_eggs_user_egg").using(
+            "btree",
+            table.userId.asc().nullsLast().op("int8_ops"),
+            table.eggId.asc().nullsLast().op("int4_ops")
+        ),
+        index("idx_user_favorite_eggs_user_created").using(
+            "btree",
+            table.userId.asc().nullsLast().op("int8_ops"),
+            table.createdAt.desc().nullsLast().op("timestamptz_ops")
+        ),
+        foreignKey({
+            columns: [table.userId],
+            foreignColumns: [duser.id],
+            name: "user_favorite_eggs_user_id_fkey"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.eggId],
+            foreignColumns: [egg.id],
+            name: "user_favorite_eggs_egg_id_fkey"
+        }).onDelete("cascade")
+    ]
+);
+
+export const userShowcaseEggs = pgTable(
+    "user_showcase_eggs",
+    {
+        userId: bigint("user_id", { mode: "bigint" }).notNull(),
+        eggId: integer("egg_id").notNull(),
+        position: integer().default(0).notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull()
+    },
+    (table) => [
+        uniqueIndex("uidx_user_showcase_eggs_user_egg").using(
+            "btree",
+            table.userId.asc().nullsLast().op("int8_ops"),
+            table.eggId.asc().nullsLast().op("int4_ops")
+        ),
+        index("idx_user_showcase_eggs_user_pos").using(
+            "btree",
+            table.userId.asc().nullsLast().op("int8_ops"),
+            table.position.asc().nullsLast().op("int4_ops"),
+            table.createdAt.asc().nullsLast().op("timestamptz_ops")
+        ),
+        foreignKey({
+            columns: [table.userId],
+            foreignColumns: [duser.id],
+            name: "user_showcase_eggs_user_id_fkey"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.eggId],
+            foreignColumns: [egg.id],
+            name: "user_showcase_eggs_egg_id_fkey"
+        }).onDelete("cascade")
+    ]
+);
+
 export const battleChallenge = pgTable(
     "battle_challenge",
     {

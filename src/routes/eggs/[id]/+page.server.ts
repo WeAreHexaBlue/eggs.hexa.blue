@@ -1,6 +1,7 @@
 import { error } from "@sveltejs/kit";
 
 import { hasGuildManagePermission } from "$lib/server/discord";
+import { getUserEggCartonFlags, type EggCartonFlags } from "$lib/server/services/carton";
 import {
     ensureEggEmbedPreview,
     getEggRowById,
@@ -26,7 +27,7 @@ export async function load({ params, parent }) {
         error(404, "Egg not found");
     }
 
-    const { viewerDiscordId, viewerIsGlobalMod, showExplicit } = await parent();
+    const { viewerDiscordId, viewerIsGlobalMod, viewerIsSupporter, showExplicit } = await parent();
     const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
 
     // Authorize BEFORE fetching embed previews to avoid unauthenticated outbound HTTP calls.
@@ -91,6 +92,7 @@ export async function load({ params, parent }) {
             creatorProfile: null as WebUserProfile | null,
             originGuild: null as WebGuildSummary | null,
             canManage: false,
+            carton: null as EggCartonFlags | null,
             languages: []
         };
     }
@@ -98,7 +100,7 @@ export async function load({ params, parent }) {
     const enriched = await ensureEggEmbedPreview(rawEgg);
     const [hydratedEgg] = await hydrateEggs([enriched], viewerUserId);
 
-    const [creatorProfiles, originGuilds, languages] = await Promise.all([
+    const [creatorProfiles, originGuilds, languages, carton] = await Promise.all([
         hydratedEgg.creator_id
             ? resolveWebUserProfiles([hydratedEgg.creator_id], {
                   viewerUserId,
@@ -108,7 +110,16 @@ export async function load({ params, parent }) {
         hydratedEgg.origin_id
             ? resolveWebGuildSummaries([hydratedEgg.origin_id])
             : Promise.resolve<Record<string, WebGuildSummary>>({}),
-        canManage ? listLanguagesSafe() : Promise.resolve([])
+        canManage ? listLanguagesSafe() : Promise.resolve([]),
+        viewerUserId !== null
+            ? getUserEggCartonFlags(viewerUserId, eggId, {
+                  isSupporter: viewerIsSupporter,
+                  isCreator: rawEgg.creatorId === viewerUserId,
+                  isCollector,
+                  isGlobalMod: viewerIsGlobalMod,
+                  pendingScan: rawEgg.pendingScan
+              })
+            : Promise.resolve<EggCartonFlags | null>(null)
     ]);
 
     const creatorProfile = hydratedEgg.creator_id
@@ -121,6 +132,7 @@ export async function load({ params, parent }) {
         creatorProfile,
         originGuild: hydratedEgg.origin_id ? (originGuilds[hydratedEgg.origin_id] ?? null) : null,
         canManage,
+        carton,
         languages
     };
 }

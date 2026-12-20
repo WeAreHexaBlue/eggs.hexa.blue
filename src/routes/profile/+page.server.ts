@@ -1,5 +1,6 @@
 import { localizedHref } from "$lib/i18n";
 import { resolveActor } from "$lib/server/api/auth";
+import { listUserShowcaseEggs } from "$lib/server/services/carton";
 import { getOrCreateUser, getUserStats, serializeUser } from "$lib/server/services/users";
 import { protect } from "$lib/server/utils";
 import { listLanguagesSafe, resolveWebUserProfiles } from "$lib/server/web-profiles";
@@ -13,13 +14,18 @@ export async function load({ locals, request, url, parent }) {
     }
 
     const discordId = actor.kind === "user" ? actor.discordUserId : 0n;
-    await parent();
+    const { viewerIsSupporter, showExplicit } = await parent();
 
     const userRow = await getOrCreateUser(discordId);
-    const [statsResult, languages, profiles] = await Promise.all([
+    const [statsResult, languages, profiles, showcase] = await Promise.all([
         getUserStats(discordId),
         listLanguagesSafe(),
-        resolveWebUserProfiles([discordId], { viewerUserId: discordId })
+        resolveWebUserProfiles([discordId], { viewerUserId: discordId }),
+        listUserShowcaseEggs(discordId, {
+            ownerIsSupporter: viewerIsSupporter,
+            viewerUserId: discordId,
+            showExplicit
+        })
     ]);
 
     return {
@@ -27,6 +33,7 @@ export async function load({ locals, request, url, parent }) {
         profile: profiles[discordId.toString()] ?? null,
         settings: serializeUser(userRow),
         stats: statsResult.stats,
+        showcase,
         languages
     };
 }

@@ -96,6 +96,37 @@
     const voteScore = $derived(voteOverride?.id === egg.id ? voteOverride.score : egg.vote_score);
     const myVote = $derived(voteOverride?.id === egg.id ? voteOverride.myVote : (egg.my_vote ?? 0));
 
+    // Favorites & Showcase state
+    let cartonOverride = $state<{
+        eggId: number;
+        isFavorite: boolean;
+        isPinned: boolean;
+        showcaseCount: number;
+        showcaseLimit: number;
+    } | null>(null);
+    let togglingFavorite = $state(false);
+    let togglingPin = $state(false);
+    let cartonNotice = $state<string | null>(null);
+
+    const isFavorite = $derived(
+        cartonOverride?.eggId === egg.id
+            ? cartonOverride.isFavorite
+            : Boolean(data.carton?.is_favorite)
+    );
+    const isPinned = $derived(
+        cartonOverride?.eggId === egg.id ? cartonOverride.isPinned : Boolean(data.carton?.is_pinned)
+    );
+    const showcaseCount = $derived(
+        cartonOverride?.eggId === egg.id
+            ? cartonOverride.showcaseCount
+            : (data.carton?.showcase_count ?? 0)
+    );
+    const showcaseLimit = $derived(
+        cartonOverride?.eggId === egg.id
+            ? cartonOverride.showcaseLimit
+            : (data.carton?.showcase_limit ?? 3)
+    );
+
     // Report modal state
     let reportOpen = $state(false);
     let reportReason = $state("");
@@ -121,6 +152,7 @@
         reportOpen = false;
         manageError = null;
         reportStatus = null;
+        cartonNotice = null;
         clearAttachment = false;
     });
 
@@ -167,6 +199,78 @@
             manageError = "Could not cast vote.";
         } finally {
             voting = false;
+        }
+    }
+
+    async function toggleFavorite() {
+        if (!data.viewerDiscordId || togglingFavorite) return;
+        togglingFavorite = true;
+        manageError = null;
+        cartonNotice = null;
+        const nextFav = !isFavorite;
+        try {
+            const res = await fetch(`/api/v1/eggs/${egg.id}/favorite`, {
+                method: nextFav ? "POST" : "DELETE"
+            });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not update favorite.");
+                manageError = err.message;
+                return;
+            }
+            cartonOverride = {
+                eggId: egg.id,
+                isFavorite: nextFav,
+                isPinned,
+                showcaseCount,
+                showcaseLimit
+            };
+            cartonNotice = nextFav
+                ? m["eggs.detail.favorited_notice"]()
+                : m["eggs.detail.unfavorited_notice"]();
+        } catch {
+            manageError = "Could not update favorite.";
+        } finally {
+            togglingFavorite = false;
+        }
+    }
+
+    async function toggleShowcasePin() {
+        if (!data.viewerDiscordId || togglingPin) return;
+        togglingPin = true;
+        manageError = null;
+        cartonNotice = null;
+        const nextPin = !isPinned;
+        try {
+            const res = await fetch(`/api/v1/eggs/${egg.id}/showcase`, {
+                method: nextPin ? "POST" : "DELETE"
+            });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not update Showcase.");
+                manageError = err.message;
+                return;
+            }
+            const payload = (await res.json()) as {
+                pinned: boolean;
+                showcase_count: number;
+                showcase_limit: number;
+            };
+            cartonOverride = {
+                eggId: egg.id,
+                isFavorite,
+                isPinned: payload.pinned,
+                showcaseCount: payload.showcase_count,
+                showcaseLimit: payload.showcase_limit
+            };
+            cartonNotice = payload.pinned
+                ? m["eggs.detail.pinned_notice"]({
+                      count: String(payload.showcase_count),
+                      limit: String(payload.showcase_limit)
+                  })
+                : m["eggs.detail.unpinned_notice"]();
+        } catch {
+            manageError = "Could not update Showcase.";
+        } finally {
+            togglingPin = false;
         }
     }
 
@@ -341,6 +445,30 @@
 
                 <div class="action-buttons">
                     {#if data.viewerDiscordId}
+                        <button
+                            type="button"
+                            class="btn-muted"
+                            disabled={togglingFavorite}
+                            onclick={toggleFavorite}
+                        >
+                            {isFavorite
+                                ? `★ ${m["eggs.detail.favorited"]()}`
+                                : `☆ ${m["eggs.detail.favorite"]()}`}
+                        </button>
+                    {/if}
+                    {#if data.viewerDiscordId && data.carton?.can_pin}
+                        <button
+                            type="button"
+                            class="btn-muted"
+                            disabled={togglingPin}
+                            onclick={toggleShowcasePin}
+                        >
+                            {isPinned
+                                ? `📌 ${m["eggs.detail.pinned"]()} (${showcaseCount}/${showcaseLimit})`
+                                : `📌 ${m["eggs.detail.pin_showcase"]()} (${showcaseCount}/${showcaseLimit})`}
+                        </button>
+                    {/if}
+                    {#if data.viewerDiscordId}
                         <a
                             href={resolve(localizedHref(`/battles?egg_a=${egg.id}`) as "/")}
                             class="btn-primary"
@@ -372,6 +500,10 @@
                     {/if}
                 </div>
             </div>
+
+            {#if cartonNotice}
+                <p class="status-note">{cartonNotice}</p>
+            {/if}
 
             {#if reportStatus}
                 <p class="status-note">{reportStatus}</p>

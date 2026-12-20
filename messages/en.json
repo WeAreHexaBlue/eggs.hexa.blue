@@ -262,6 +262,7 @@
         "tabs": {
             "explore": "Explore",
             "collected": "My Collection",
+            "favorites": "Favorites",
             "created": "My Eggs"
         },
         "daily": {
@@ -316,11 +317,19 @@
             "sort_most_collected": "Most collected"
         },
         "empty": "No Eggs matched your filters.",
-        "need_signin_tab": "Sign in with Discord to view your collected and created Eggs.",
+        "need_signin_tab": "Sign in with Discord to view your collected, favorited, and created Eggs.",
         "detail": {
             "title": "Egg #{id} - Server Eggs",
             "upvote": "Upvote",
             "downvote": "Downvote",
+            "favorite": "Favorite",
+            "favorited": "Favorited",
+            "favorited_notice": "Saved to your private Favorites.",
+            "unfavorited_notice": "Removed from your Favorites.",
+            "pin_showcase": "Pin to Showcase",
+            "pinned": "Pinned",
+            "pinned_notice": "Pinned to your Showcase ({count}/{limit}).",
+            "unpinned_notice": "Removed from your Showcase.",
             "battle_this": "Battle this Egg",
             "report": "Report Egg",
             "report_placeholder": "Explain why this Egg violates the rules…",
@@ -448,7 +457,15 @@
         "subtitle": "Your personal Server Eggs statistics, collection links, and account preferences.",
         "view_public": "Public Profile",
         "view_collection": "Open Collection",
+        "view_favorites": "Open Favorites",
         "view_created": "Open Created Eggs",
+        "showcase": {
+            "title": "My Showcase Eggs",
+            "empty": "Pin up to {limit} collected or created Eggs from any Egg page to showcase them on your public profile and /stats.",
+            "unpin": "Unpin",
+            "unpinning": "Unpinning…",
+            "hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit} (still saved if you resubscribe)."
+        },
         "supporter": {
             "active_title": "Supporter Active",
             "active_desc": "Thank you for supporting Server Eggs! Your 💎 badge, upgraded Daily Egg (auto-DM, 1× Swap Reroll, 2 weekly Streak Freezes, 50% milestone Secret odds), 25% Secret odds, faster cooldowns, and quiet DMs are enabled.",
@@ -498,7 +515,9 @@
         "private_notice": "This user keeps their profile private.",
         "created_eggs": "Public Created Eggs",
         "no_public_eggs": "No public Eggs created yet.",
-        "discord_profile": "Discord Profile"
+        "discord_profile": "Discord Profile",
+        "showcase_title": "Showcase Eggs",
+        "showcase_hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit} (still saved if you resubscribe)."
     },
     "supporter": {
         "page_title": "Supporter - Server Eggs",
@@ -535,6 +554,10 @@
             "quiet": {
                 "title": "Zero Donation Reminders",
                 "desc": "Supporters never receive donation reminder DMs after creating Eggs."
+            },
+            "showcase": {
+                "title": "6 Showcase Egg Slots",
+                "desc": "Pin up to 6 of your favorite collected or created Eggs to your public profile and /stats (double the free limit of 3)."
             }
         },
         "fair_play_title": "Strictly fair & open source",

@@ -64,6 +64,13 @@
       "when": 1797808081654,
       "tag": "0008_feat_daily_streaks",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797808451117,
+      "tag": "0009_feat_favorites_showcase",
+      "breakpoints": true
     }
   ]
 }
