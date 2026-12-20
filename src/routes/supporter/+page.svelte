@@ -17,12 +17,17 @@
 
     const perks = $derived([
         {
+            emoji: "💎",
+            title: m["supporter.perks.badge.title"](),
+            desc: m["supporter.perks.badge.desc"]()
+        },
+        {
             emoji: "🥚",
             title: m["supporter.perks.daily.title"](),
             desc: m["supporter.perks.daily.desc"]()
         },
         {
-            emoji: "⭐",
+            emoji: "✨",
             title: m["supporter.perks.secret.title"](),
             desc: m["supporter.perks.secret.desc"]()
         },
@@ -49,7 +54,7 @@
     <section class="hero-card" class:active={data.viewerIsSupporter}>
         <div class="hero-top">
             <span class="price-pill">{m["supporter.price_pill"]()}</span>
-            <h1>⭐ {m["supporter.title"]()}</h1>
+            <h1>💎 {m["supporter.title"]()}</h1>
             <p class="subtitle">{m["supporter.subtitle"]()}</p>
         </div>
 
@@ -79,9 +84,9 @@
                     href={DISCORD_STORE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="btn-gold"
+                    class="btn-diamond"
                 >
-                    ⭐ {m["supporter.subscribe_cta"]()} ↗
+                    💎 {m["supporter.subscribe_cta"]()} ↗
                 </a>
                 <!-- eslint-enable svelte/no-navigation-without-resolve -->
                 <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
@@ -132,7 +137,7 @@
         @apply grid gap-5 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl sm:p-8;
 
         &.active {
-            @apply border-yellow-400/45;
+            @apply border-sky-400/50;
         }
     }
 
@@ -145,7 +150,7 @@
     }
 
     .price-pill {
-        @apply w-fit rounded-full border border-yellow-400/40 bg-yellow-400/15 px-3 py-1 text-xs font-bold text-yellow-200;
+        @apply w-fit rounded-full border border-sky-400/45 bg-sky-400/15 px-3 py-1 text-xs font-bold text-sky-200;
     }
 
     .subtitle {
@@ -153,10 +158,10 @@
     }
 
     .status-banner {
-        @apply grid gap-4 rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-5;
+        @apply grid gap-4 rounded-xl border border-sky-400/40 bg-sky-400/10 p-5;
 
         h2 {
-            @apply text-lg font-extrabold text-emerald-200;
+            @apply text-lg font-extrabold text-sky-200;
         }
 
         p {
@@ -168,8 +173,8 @@
         @apply flex flex-wrap items-center justify-center gap-3 sm:justify-start;
     }
 
-    .btn-gold {
-        @apply cursor-pointer rounded-xl bg-yellow-400 px-5 py-2.5 text-sm font-extrabold text-black transition hover:bg-yellow-300;
+    .btn-diamond {
+        @apply cursor-pointer rounded-xl bg-sky-400 px-5 py-2.5 text-sm font-extrabold text-slate-950 transition hover:bg-sky-300;
     }
 
     .btn-primary {
@@ -202,6 +207,10 @@
 
     .perk-card {
         @apply flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 text-center shadow-lg sm:flex-row sm:items-start sm:text-left;
+
+        &:last-child:nth-child(odd) {
+            @apply sm:col-span-2;
+        }
 
         h3 {
             @apply text-base font-extrabold text-white;

@@ -249,6 +249,6 @@
     }
 
     .premium-link {
-        @apply mt-2 inline-block text-sm font-bold text-yellow-200 hover:underline;
+        @apply mt-2 inline-block text-sm font-bold text-sky-300 hover:underline;
     }
 </style>

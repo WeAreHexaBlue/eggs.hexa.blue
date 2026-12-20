@@ -10,6 +10,7 @@
     import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import SupporterBadge from "$lib/components/supporter-badge.svelte";
 
     let { data } = $props();
 
@@ -194,9 +195,12 @@
                         })}</strong
                     >
                     {#if data.profiles["winner"]}
-                        <span class="muted">
+                        <span class="muted inline-flex items-center gap-1">
                             — {m["battles.detail.winner_user"]()}:
                             {data.profiles["winner"].displayName}
+                            {#if data.profiles["winner"].isSupporter}
+                                <SupporterBadge />
+                            {/if}
                         </span>
                     {/if}
                 {:else}
@@ -238,6 +242,9 @@
                     {#if data.profiles["user_a"]}
                         <span class="challenger">
                             {data.profiles["user_a"].displayName}
+                            {#if data.profiles["user_a"].isSupporter}
+                                <SupporterBadge />
+                            {/if}
                         </span>
                     {/if}
                 </div>
@@ -277,6 +284,9 @@
                     {#if data.profiles["user_b"]}
                         <span class="challenger">
                             {data.profiles["user_b"].displayName}
+                            {#if data.profiles["user_b"].isSupporter}
+                                <SupporterBadge />
+                            {/if}
                         </span>
                     {/if}
                 </div>
@@ -416,7 +426,7 @@
     }
 
     .challenger {
-        @apply rounded-full bg-blurple/25 px-3 py-0.5 text-xs font-bold text-blurple-light;
+        @apply inline-flex items-center gap-1 rounded-full bg-blurple/25 px-3 py-0.5 text-xs font-bold text-blurple-light;
     }
 
     .vote-choice {

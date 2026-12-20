@@ -7,6 +7,7 @@
     import { setExplicitCookie } from "$lib/web-app";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import SupporterBadge from "$lib/components/supporter-badge.svelte";
     import UserStatsView from "$lib/components/user-stats-view.svelte";
 
     let { data } = $props();
@@ -91,7 +92,12 @@
                 />
             {/if}
             <div>
-                <h1>{data.profile?.displayName ?? m["app.common.my_profile"]()}</h1>
+                <div class="name-row">
+                    <h1>{data.profile?.displayName ?? m["app.common.my_profile"]()}</h1>
+                    {#if data.viewerIsSupporter}
+                        <SupporterBadge variant="pill" />
+                    {/if}
+                </div>
                 <p class="sub">{m["profile.subtitle"]()}</p>
             </div>
         </div>
@@ -112,7 +118,7 @@
     <section class="supporter-banner" class:active={data.viewerIsSupporter}>
         <div>
             <h2>
-                ⭐ {data.viewerIsSupporter
+                💎 {data.viewerIsSupporter
                     ? m["profile.supporter.active_title"]()
                     : m["profile.supporter.inactive_title"]()}
             </h2>
@@ -241,14 +247,18 @@
         @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
     }
 
+    .name-row {
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-start;
+    }
+
     .supporter-banner {
         @apply flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 text-center shadow-lg sm:flex-row sm:justify-between sm:text-left;
 
         &.active {
-            @apply border-yellow-400/45 bg-yellow-400/10;
+            @apply border-sky-400/45 bg-sky-400/10;
 
             h2 {
-                @apply text-yellow-200;
+                @apply text-sky-200;
             }
         }
 

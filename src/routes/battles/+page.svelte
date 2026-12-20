@@ -13,6 +13,7 @@
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import SupporterBadge from "$lib/components/supporter-badge.svelte";
 
     let { data } = $props();
 
@@ -476,10 +477,13 @@
                                                     `/battles/challenge/${ch.code}`
                                                 ) as "/"
                                             )}
-                                            class="font-bold text-white hover:underline"
+                                            class="inline-flex items-center gap-1 font-bold text-white hover:underline"
                                         >
                                             vs {data.profiles[`challenge:${ch.code}`]
                                                 ?.displayName ?? m["app.common.private_user"]()}
+                                            {#if data.profiles[`challenge:${ch.code}`]?.isSupporter}
+                                                <SupporterBadge />
+                                            {/if}
                                         </a>
                                         <span class="status-tag">{ch.status}</span>
                                     </div>

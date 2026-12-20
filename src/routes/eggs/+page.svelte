@@ -288,7 +288,7 @@
             <div class="random-title-row">
                 <h2>🎲 {m["eggs.random.title"]()}</h2>
                 {#if data.viewerIsSupporter}
-                    <span class="pill-supporter">⭐ {m["eggs.random.supporter_boost"]()}</span>
+                    <span class="pill-supporter">💎 {m["eggs.random.supporter_boost"]()}</span>
                 {/if}
             </div>
             <p>
@@ -552,7 +552,7 @@
     }
 
     .pill-supporter {
-        @apply rounded-full border border-yellow-400/40 bg-yellow-400/15 px-3 py-1 text-xs font-bold text-yellow-200;
+        @apply rounded-full border border-sky-400/45 bg-sky-400/15 px-3 py-1 text-xs font-bold text-sky-200;
     }
 
     .random-copy p {

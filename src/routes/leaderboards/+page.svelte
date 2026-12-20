@@ -5,6 +5,7 @@
     import type { LeaderboardCategory } from "$lib/server/services/leaderboards";
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import SupporterBadge from "$lib/components/supporter-badge.svelte";
 
     let { data } = $props();
 
@@ -180,6 +181,9 @@
                                             />
                                         {/if}
                                         <span class="entry-title">{profile.displayName}</span>
+                                        {#if profile.isSupporter}
+                                            <SupporterBadge />
+                                        {/if}
                                     </a>
                                 {:else}
                                     <span class="entry-title">
@@ -253,8 +257,13 @@
                                             </span>
                                         {/if}
                                         {#if profile}
-                                            <span class="text-xs text-gray-400">
+                                            <span
+                                                class="inline-flex items-center gap-1 text-xs text-gray-400"
+                                            >
                                                 {profile.displayName}
+                                                {#if profile.isSupporter}
+                                                    <SupporterBadge />
+                                                {/if}
                                             </span>
                                         {/if}
                                     </div>
@@ -274,6 +283,9 @@
                                         <span class="font-bold text-white"
                                             >{profile.displayName}</span
                                         >
+                                        {#if profile.isSupporter}
+                                            <SupporterBadge />
+                                        {/if}
                                     </a>
                                 {:else}
                                     <span class="font-semibold text-gray-300">

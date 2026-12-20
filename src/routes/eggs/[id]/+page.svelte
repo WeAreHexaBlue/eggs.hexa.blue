@@ -18,6 +18,7 @@
     import EggMedia from "$lib/components/egg-media.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import SupporterBadge from "$lib/components/supporter-badge.svelte";
 
     let { data } = $props();
 
@@ -427,6 +428,9 @@
                                 />
                             {/if}
                             <span>{data.creatorProfile.displayName}</span>
+                            {#if data.creatorProfile.isSupporter}
+                                <SupporterBadge />
+                            {/if}
                         </a>
                     {:else}
                         <p class="muted">

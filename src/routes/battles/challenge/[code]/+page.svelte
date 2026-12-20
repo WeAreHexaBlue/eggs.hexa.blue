@@ -11,6 +11,7 @@
     import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import SupporterBadge from "$lib/components/supporter-badge.svelte";
 
     let { data } = $props();
 
@@ -149,9 +150,12 @@
                     <h1>⚔️ {m["battles.challenge.title"]()}</h1>
                     <p class="sub">
                         {m["battles.challenge.invited_by"]()}:
-                        <strong>
+                        <strong class="inline-flex items-center gap-1">
                             {data.profiles["challenger"]?.displayName ??
                                 m["app.common.private_user"]()}
+                            {#if data.profiles["challenger"]?.isSupporter}
+                                <SupporterBadge />
+                            {/if}
                         </strong>
                         · {ch.duration_minutes}m
                     </p>

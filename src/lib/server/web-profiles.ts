@@ -4,6 +4,7 @@ import { db } from "$lib/server/db";
 import { duser } from "$lib/server/db/bot-schema";
 import { fetchDiscordGuild, fetchDiscordUser } from "$lib/server/discord";
 import { getBotLanguages, type BotLanguage } from "$lib/server/languages";
+import { getActiveSupporterIds } from "$lib/server/supporter";
 
 const FALLBACK_LANGUAGES: BotLanguage[] = [
     { code: "en", name: "English" },
@@ -25,6 +26,7 @@ export interface WebUserProfile {
     username: string | null;
     avatarUrl: string | null;
     isPublic: boolean;
+    isSupporter: boolean;
     linkable: boolean;
 }
 
@@ -68,19 +70,22 @@ export async function resolveWebUserProfiles(
 
     const publicLookup = new Map<string, boolean>(opts.publicMap ?? []);
     const missingPublicIds = uniqueIds.filter((id) => !publicLookup.has(id));
-    if (missingPublicIds.length > 0) {
-        const dbRows = await db
-            .select({ id: duser.id, public: duser.public })
-            .from(duser)
-            .where(
-                inArray(
-                    duser.id,
-                    missingPublicIds.map((id) => BigInt(id))
-                )
-            );
-        for (const row of dbRows) {
-            publicLookup.set(row.id.toString(), row.public);
-        }
+    const [dbRows, supporterIds] = await Promise.all([
+        missingPublicIds.length > 0
+            ? db
+                  .select({ id: duser.id, public: duser.public })
+                  .from(duser)
+                  .where(
+                      inArray(
+                          duser.id,
+                          missingPublicIds.map((id) => BigInt(id))
+                      )
+                  )
+            : Promise.resolve([]),
+        getActiveSupporterIds()
+    ]);
+    for (const row of dbRows) {
+        publicLookup.set(row.id.toString(), row.public);
     }
 
     const viewerId =
@@ -108,6 +113,7 @@ export async function resolveWebUserProfiles(
                     username: reveal ? (info?.username ?? null) : null,
                     avatarUrl: reveal ? discordUserAvatarUrl(id, info?.avatar) : null,
                     isPublic,
+                    isSupporter: reveal && supporterIds.has(id),
                     linkable: reveal
                 }
             ];

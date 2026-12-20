@@ -6,6 +6,7 @@
     import type { WebGuildSummary, WebUserProfile } from "$lib/server/web-profiles";
     import { formatCountdown } from "$lib/web-app";
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
+    import SupporterBadge from "$lib/components/supporter-badge.svelte";
 
     interface Props {
         battle: SerializedBattle;
@@ -15,16 +16,18 @@
 
     let { battle, profiles = {}, guilds = {} }: Props = $props();
 
-    const userALabel = $derived(
-        profiles[`battle:${battle.id}:a`]?.displayName ??
-            (battle.user_a_id ? profiles[battle.user_a_id]?.displayName : null) ??
-            m["app.common.private_user"]()
+    const userAProfile = $derived(
+        profiles[`battle:${battle.id}:a`] ??
+            (battle.user_a_id ? profiles[battle.user_a_id] : null) ??
+            null
     );
-    const userBLabel = $derived(
-        profiles[`battle:${battle.id}:b`]?.displayName ??
-            (battle.user_b_id ? profiles[battle.user_b_id]?.displayName : null) ??
-            m["app.common.private_user"]()
+    const userBProfile = $derived(
+        profiles[`battle:${battle.id}:b`] ??
+            (battle.user_b_id ? profiles[battle.user_b_id] : null) ??
+            null
     );
+    const userALabel = $derived(userAProfile?.displayName ?? m["app.common.private_user"]());
+    const userBLabel = $derived(userBProfile?.displayName ?? m["app.common.private_user"]());
     const showUserA = $derived(Boolean(battle.user_a_id || profiles[`battle:${battle.id}:a`]));
     const showUserB = $derived(Boolean(battle.user_b_id || profiles[`battle:${battle.id}:b`]));
 
@@ -92,7 +95,12 @@
                 <span class="votes">{battle.votes_a}</span>
             </div>
             {#if showUserA}
-                <p class="challenger">{userALabel}</p>
+                <p class="challenger">
+                    <span class="truncate">{userALabel}</span>
+                    {#if userAProfile?.isSupporter}
+                        <SupporterBadge />
+                    {/if}
+                </p>
             {/if}
             <p class="snippet">
                 {#if battle.egg_a_redacted === "secret"}
@@ -127,7 +135,12 @@
                 <span class="votes">{battle.votes_b}</span>
             </div>
             {#if showUserB}
-                <p class="challenger">{userBLabel}</p>
+                <p class="challenger">
+                    <span class="truncate">{userBLabel}</span>
+                    {#if userBProfile?.isSupporter}
+                        <SupporterBadge />
+                    {/if}
+                </p>
             {/if}
             <p class="snippet">
                 {#if battle.egg_b_redacted === "secret"}
@@ -212,7 +225,7 @@
     }
 
     .challenger {
-        @apply truncate text-xs font-semibold text-blurple-light;
+        @apply inline-flex min-w-0 items-center gap-1 text-xs font-semibold text-blurple-light;
     }
 
     .snippet {

@@ -4,6 +4,7 @@
     import { m } from "$lib/paraglide/messages";
     import EggCard from "$lib/components/egg-card.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import SupporterBadge from "$lib/components/supporter-badge.svelte";
     import UserStatsView from "$lib/components/user-stats-view.svelte";
 
     let { data } = $props();
@@ -23,7 +24,7 @@
 <PageHead title={m["users.title"]({ name: displayName })} description={m["users.subtitle"]()} />
 
 <main class="shell">
-    <header class="user-head">
+    <header class="user-head" class:supporter={data.profile?.isSupporter}>
         <div class="identity">
             {#if data.profile?.avatarUrl}
                 <img
@@ -34,7 +35,12 @@
                 />
             {/if}
             <div>
-                <h1>{displayName}</h1>
+                <div class="name-row">
+                    <h1>{displayName}</h1>
+                    {#if data.profile?.isSupporter}
+                        <SupporterBadge variant="pill" />
+                    {/if}
+                </div>
                 {#if data.profile?.username}
                     <p class="handle">@{data.profile.username}</p>
                 {/if}
@@ -118,9 +124,17 @@
     .user-head {
         @apply flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl sm:flex-row sm:flex-wrap sm:justify-between;
 
+        &.supporter {
+            @apply border-sky-400/45;
+        }
+
         h1 {
             @apply text-2xl font-extrabold text-white sm:text-3xl;
         }
+    }
+
+    .name-row {
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-start;
     }
 
     .identity {

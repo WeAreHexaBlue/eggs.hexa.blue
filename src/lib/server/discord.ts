@@ -12,6 +12,7 @@ import {
 } from "$lib/server/eggboard";
 import { buildEmbedPreviewDisplay } from "./embed-preview-parse";
 import { getContentType, readPlayableMediaForEgg } from "$lib/server/media";
+import { isUserSupporter } from "$lib/server/supporter";
 
 export { buildDiscordMessageFormData };
 
@@ -83,7 +84,12 @@ function botHeaders(extra: Record<string, string> = {}): Record<string, string> 
 
 function formatUserDisplay(
     user: DiscordUserInfo | null,
-    opts: { includeUsername?: boolean; includeId?: boolean; fallbackId?: string }
+    opts: {
+        includeUsername?: boolean;
+        includeId?: boolean;
+        fallbackId?: string;
+        isSupporter?: boolean;
+    }
 ): string {
     if (!user) {
         return `Unknown User ${opts.fallbackId ?? ""}`.trim();
@@ -100,7 +106,8 @@ function formatUserDisplay(
         parts.push(user.id);
     }
 
-    return parts.length > 0 ? `${base} (${parts.join(", ")})` : base;
+    const formatted = parts.length > 0 ? `${base} (${parts.join(", ")})` : base;
+    return opts.isSupporter ? `${formatted} 💎` : formatted;
 }
 
 export async function fetchDiscordUser(userId: bigint | string): Promise<DiscordUserInfo | null> {
@@ -321,14 +328,20 @@ async function buildEggContainerPayload(
     const header = `${BRAND.emojis.header} **${author}**\n# ${eggTitleMarker(egg, titleBase)}`;
     const footerText = `-# ${BRAND.emojis.footer}  ${footer}`;
 
-    const creator = egg.creatorId ? await fetchDiscordUser(egg.creatorId) : null;
-    const origin = egg.originId ? await fetchDiscordGuild(egg.originId) : null;
+    const [creator, origin, creatorSupporter] = await Promise.all([
+        egg.creatorId ? fetchDiscordUser(egg.creatorId) : Promise.resolve(null),
+        egg.originId ? fetchDiscordGuild(egg.originId) : Promise.resolve(null),
+        egg.creatorId && (egg.creatorPublic || includeCreatorId)
+            ? isUserSupporter(egg.creatorId)
+            : Promise.resolve(false)
+    ]);
 
     const creatorValue = creator
         ? formatUserDisplay(creator, {
               includeUsername: egg.creatorPublic || includeCreatorId,
               includeId: includeCreatorId,
-              fallbackId: egg.creatorId?.toString() ?? ""
+              fallbackId: egg.creatorId?.toString() ?? "",
+              isSupporter: creatorSupporter
           })
         : formatTemplate(
               getNestedString(lines, ["eggs", "send", "unknown_creator"], "Unknown User {user_id}"),

@@ -7,6 +7,7 @@
     import { eggAccentHex, eggBadges, type EggBadge } from "$lib/web-app";
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import EggMedia from "$lib/components/egg-media.svelte";
+    import SupporterBadge from "$lib/components/supporter-badge.svelte";
 
     interface Props {
         egg: SerializedEgg;
@@ -97,6 +98,9 @@
                         />
                     {/if}
                     <span class="truncate">{creatorProfile.displayName}</span>
+                    {#if creatorProfile.isSupporter}
+                        <SupporterBadge />
+                    {/if}
                 </a>
             {:else if egg.creator_id || creatorProfile}
                 <span class="creator-anon">
