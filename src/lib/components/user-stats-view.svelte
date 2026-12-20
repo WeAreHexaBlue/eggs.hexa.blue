@@ -8,6 +8,8 @@
         collected: number;
         collected_secret: number;
         collected_rank: number | null;
+        daily_streak?: number;
+        daily_best_streak?: number;
         created: number;
         created_secret: number;
         times_collected: number;
@@ -62,6 +64,19 @@
             <div>
                 <dt>{m["stats.collected_rank"]()}</dt>
                 <dd>{stats.collected_rank ? `#${stats.collected_rank}` : m["stats.unranked"]()}</dd>
+            </div>
+            <div>
+                <dt>{m["stats.daily_streak"]()}</dt>
+                <dd>
+                    🔥 {stats.daily_streak ?? 0}d
+                    {#if (stats.daily_best_streak ?? 0) > 0}
+                        <span class="muted">
+                            ({m["stats.daily_streak_best"]({
+                                best: String(stats.daily_best_streak ?? 0)
+                            })})
+                        </span>
+                    {/if}
+                </dd>
             </div>
         </dl>
     </section>

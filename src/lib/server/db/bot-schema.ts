@@ -15,7 +15,8 @@ import {
     unique,
     bigserial,
     jsonb,
-    check
+    check,
+    type PgTableExtraConfigValue
 } from "drizzle-orm/pg-core";
 
 /**
@@ -258,14 +259,28 @@ export const duser = pgTable(
         banned: boolean().default(false).notNull(),
         public: boolean().default(true).notNull(),
         allowExplicitDms: boolean("allow_explicit_dms").default(false).notNull(),
-        lastDailyAt: timestamp("last_daily_at", { withTimezone: true, mode: "string" })
+        lastDailyAt: timestamp("last_daily_at", { withTimezone: true, mode: "string" }),
+        dailyLastClaimDate: varchar("daily_last_claim_date", { length: 10 }),
+        dailyStreak: integer("daily_streak").default(0).notNull(),
+        dailyBestStreak: integer("daily_best_streak").default(0).notNull(),
+        dailyEggId: integer("daily_egg_id"),
+        dailyEggWasNew: boolean("daily_egg_was_new").default(false).notNull(),
+        dailyRerollDate: varchar("daily_reroll_date", { length: 10 }),
+        dailyFreezeWeek: varchar("daily_freeze_week", { length: 10 }),
+        dailyFreezesUsed: integer("daily_freezes_used").default(0).notNull(),
+        dailyLastDmDate: varchar("daily_last_dm_date", { length: 10 })
     },
-    (table) => [
+    (table): PgTableExtraConfigValue[] => [
         index("idx_user_id_f555bd").using("btree", table.id.asc().nullsLast().op("int8_ops")),
         index("idx_user_last_da_8314b5").using(
             "btree",
             table.lastDailyAt.asc().nullsLast().op("timestamptz_ops")
-        )
+        ),
+        foreignKey({
+            columns: [table.dailyEggId],
+            foreignColumns: [egg.id],
+            name: "user_daily_egg_id_fkey"
+        }).onDelete("set null")
     ]
 );
 

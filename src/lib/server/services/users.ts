@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 
 import { db } from "$lib/server/db";
 import {
@@ -12,7 +12,9 @@ import {
     type Rating
 } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
+import { computeDailyStatus, utcDateKey } from "$lib/server/daily";
 import { getBotLanguages } from "$lib/server/languages";
+import { isUserSupporter } from "$lib/server/supporter";
 
 export type UserRow = typeof duser.$inferSelect;
 
@@ -23,6 +25,15 @@ export interface SerializedUser {
     public: boolean;
     allow_explicit_dms: boolean;
     last_daily_at: string | null;
+    daily_last_claim_date: string | null;
+    daily_streak: number;
+    daily_best_streak: number;
+    daily_egg_id: number | null;
+    daily_egg_was_new: boolean;
+    daily_reroll_date: string | null;
+    daily_freeze_week: string | null;
+    daily_freezes_used: number;
+    daily_last_dm_date: string | null;
 }
 
 export function serializeUser(row: UserRow): SerializedUser {
@@ -32,7 +43,16 @@ export function serializeUser(row: UserRow): SerializedUser {
         banned: row.banned,
         public: row.public,
         allow_explicit_dms: row.allowExplicitDms,
-        last_daily_at: row.lastDailyAt
+        last_daily_at: row.lastDailyAt,
+        daily_last_claim_date: row.dailyLastClaimDate,
+        daily_streak: row.dailyStreak,
+        daily_best_streak: row.dailyBestStreak,
+        daily_egg_id: row.dailyEggId,
+        daily_egg_was_new: row.dailyEggWasNew,
+        daily_reroll_date: row.dailyRerollDate,
+        daily_freeze_week: row.dailyFreezeWeek,
+        daily_freezes_used: row.dailyFreezesUsed,
+        daily_last_dm_date: row.dailyLastDmDate
     };
 }
 
@@ -270,6 +290,9 @@ export async function getUserStats(userId: bigint) {
         return first?.rank !== undefined ? Number(first.rank) : null;
     };
 
+    const isSupporter = await isUserSupporter(userId);
+    const dailyStatus = computeDailyStatus(userRow, isSupporter);
+
     return {
         exists: true,
         user: serializeUser(userRow),
@@ -278,6 +301,8 @@ export async function getUserStats(userId: bigint) {
             collected: collectedCount,
             collected_secret: Number(collectedSecretRow?.c ?? 0),
             collected_rank: extractRank(colRankRow),
+            daily_streak: dailyStatus.streak,
+            daily_best_streak: dailyStatus.best_streak,
             created,
             created_secret: createdSecret,
             times_collected: timesCollected,
@@ -315,31 +340,21 @@ export async function getDueDailyUsers(supporterIds: bigint[], limit = 20): Prom
         )
         .onConflictDoNothing();
 
-    const neverSent = await db
+    const todayUtc = utcDateKey(new Date());
+
+    return db
         .select()
         .from(duser)
-        .where(and(inArray(duser.id, supporterIds), isNull(duser.lastDailyAt)))
+        .where(
+            and(
+                inArray(duser.id, supporterIds),
+                or(isNull(duser.dailyLastClaimDate), ne(duser.dailyLastClaimDate, todayUtc)),
+                or(isNull(duser.dailyLastDmDate), ne(duser.dailyLastDmDate, todayUtc)),
+                sql`(${duser.lastDailyAt} IS NULL OR to_char(${duser.lastDailyAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD') != ${todayUtc})`
+            )
+        )
+        .orderBy(sql`${duser.lastDailyAt} ASC NULLS FIRST`, duser.id)
         .limit(limit);
-
-    if (neverSent.length >= limit) {
-        return neverSent;
-    }
-
-    const seen = new Set(neverSent.map((u) => u.id));
-    const remainingIds = supporterIds.filter((id) => !seen.has(id));
-    if (remainingIds.length === 0) {
-        return neverSent;
-    }
-
-    const cutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const rest = await db
-        .select()
-        .from(duser)
-        .where(and(inArray(duser.id, remainingIds), lte(duser.lastDailyAt, cutoffIso)))
-        .orderBy(duser.lastDailyAt)
-        .limit(limit - neverSent.length);
-
-    return [...neverSent, ...rest];
 }
 
 export async function getUserCollectedIds(userId: bigint): Promise<number[]> {
