@@ -1043,7 +1043,7 @@
     }
 
     .reach-card {
-        @apply mb-4 rounded-2xl border border-white/10 bg-mist-800/95 p-5 shadow-lg;
+        @apply mb-4 w-full max-w-7xl justify-stretch rounded-2xl border border-white/10 bg-mist-800/95 p-5 text-center shadow-lg sm:text-left;
     }
 
     .reach-head {
@@ -1054,12 +1054,12 @@
         }
 
         p {
-            @apply text-xs text-gray-300;
+            @apply mx-auto text-xs text-gray-300 sm:mx-0;
         }
     }
 
     .reach-actions {
-        @apply flex flex-wrap items-center gap-2;
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
     }
 
     .rank-pill {
@@ -1075,7 +1075,7 @@
     }
 
     .reach-stat {
-        @apply flex flex-col gap-0.5 rounded-xl border border-white/10 bg-mist-950 p-3;
+        @apply flex flex-col items-center gap-0.5 rounded-xl border border-white/10 bg-mist-950 p-3 sm:items-start;
     }
 
     .reach-label {

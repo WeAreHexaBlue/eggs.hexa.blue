@@ -715,3 +715,37 @@ export const seasonalEvent = pgTable(
         check("chk_seasonal_event_window", sql`${table.endsAt} > ${table.startsAt}`)
     ]
 );
+
+export const autoDropClaim = pgTable(
+    "auto_drop_claim",
+    {
+        messageId: bigint("message_id", { mode: "bigint" }).primaryKey().notNull(),
+        guildId: bigint("guild_id", { mode: "bigint" }).notNull(),
+        eggId: integer("egg_id").notNull(),
+        claimedByUserId: bigint("claimed_by_user_id", { mode: "bigint" }).notNull(),
+        claimedAt: timestamp("claimed_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull()
+    },
+    (table) => [
+        index("idx_auto_drop_claim_guild").using(
+            "btree",
+            table.guildId.asc().nullsLast().op("int8_ops")
+        ),
+        foreignKey({
+            columns: [table.guildId],
+            foreignColumns: [guild.id],
+            name: "auto_drop_claim_guild_id_fkey"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.eggId],
+            foreignColumns: [egg.id],
+            name: "auto_drop_claim_egg_id_fkey"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.claimedByUserId],
+            foreignColumns: [duser.id],
+            name: "auto_drop_claim_user_id_fkey"
+        }).onDelete("cascade")
+    ]
+);

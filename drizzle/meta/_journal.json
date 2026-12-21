@@ -120,6 +120,13 @@
       "when": 1797863498658,
       "tag": "0016_feat_seasonal_events",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797872078207,
+      "tag": "0017_feat_auto_drop_claims",
+      "breakpoints": true
     }
   ]
 }

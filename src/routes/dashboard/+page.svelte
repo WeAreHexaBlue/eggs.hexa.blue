@@ -9,8 +9,11 @@
     <meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 <main class="flex flex-1 flex-col items-center justify-center">
+    <header class="dashboard-header">
+        <h1 class="title">{m["nav.dash"]()}</h1>
+    </header>
     <div class="sect">
-        <h1>{m["dashboard.select"]()}</h1>
+        <p class="select-heading">{m["dashboard.select"]()}</p>
 
         {#if data.guilds.length > 0}
             <ul class="guilds mt-3">
@@ -62,6 +65,14 @@
 
 <style lang="postcss">
     @reference "../../base.css";
+
+    .dashboard-header {
+        @apply mt-10 px-4 text-center;
+    }
+
+    .select-heading {
+        @apply mx-auto text-lg font-semibold text-gray-200;
+    }
 
     .guilds {
         @apply flex flex-wrap justify-center gap-4;

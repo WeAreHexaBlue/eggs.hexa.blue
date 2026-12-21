@@ -17,6 +17,7 @@ import type { EggSortOption } from "$lib/web-app";
 
 import { db } from "$lib/server/db";
 import {
+    autoDropClaim,
     duser,
     egg,
     eggVote,
@@ -1818,4 +1819,120 @@ export async function rollDailyEgg(userId: bigint): Promise<{
     }
 
     return result;
+}
+
+export async function claimAutoDropEgg(opts: {
+    messageId: bigint;
+    guildId: bigint;
+    eggId: number;
+    userId: bigint;
+}): Promise<{
+    claimed: boolean;
+    already_claimed: boolean;
+    already_owned: boolean;
+    claimed_by_user_id: string | null;
+}> {
+    await getOrCreateUser(opts.userId);
+
+    const outcome = await db.transaction(async (tx) => {
+        const [target] = await tx
+            .select({ id: egg.id, pendingScan: egg.pendingScan })
+            .from(egg)
+            .where(eq(egg.id, opts.eggId))
+            .limit(1);
+
+        if (!target || target.pendingScan) {
+            throw new ApiError(404, "not_found", `Egg #${opts.eggId} does not exist.`, {
+                egg_id: opts.eggId
+            });
+        }
+
+        const [existingClaim] = await tx
+            .select({ claimedByUserId: autoDropClaim.claimedByUserId })
+            .from(autoDropClaim)
+            .where(eq(autoDropClaim.messageId, opts.messageId))
+            .limit(1);
+
+        if (existingClaim) {
+            return {
+                claimed: false,
+                already_claimed: true,
+                already_owned: false,
+                claimed_by_user_id: existingClaim.claimedByUserId.toString(),
+                newly_collected: false
+            };
+        }
+
+        const [existingOwned] = await tx
+            .select({ eggId: userCollectedEggs.eggId })
+            .from(userCollectedEggs)
+            .where(
+                and(
+                    eq(userCollectedEggs.userId, opts.userId),
+                    eq(userCollectedEggs.eggId, opts.eggId)
+                )
+            )
+            .limit(1);
+
+        if (existingOwned) {
+            return {
+                claimed: false,
+                already_claimed: false,
+                already_owned: true,
+                claimed_by_user_id: null,
+                newly_collected: false
+            };
+        }
+
+        const claimInserted = await tx
+            .insert(autoDropClaim)
+            .values({
+                messageId: opts.messageId,
+                guildId: opts.guildId,
+                eggId: opts.eggId,
+                claimedByUserId: opts.userId
+            })
+            .onConflictDoNothing()
+            .returning({ messageId: autoDropClaim.messageId });
+
+        if (claimInserted.length === 0) {
+            const [winner] = await tx
+                .select({ claimedByUserId: autoDropClaim.claimedByUserId })
+                .from(autoDropClaim)
+                .where(eq(autoDropClaim.messageId, opts.messageId))
+                .limit(1);
+            return {
+                claimed: false,
+                already_claimed: true,
+                already_owned: false,
+                claimed_by_user_id: winner?.claimedByUserId.toString() ?? null,
+                newly_collected: false
+            };
+        }
+
+        const collectedInserted = await tx
+            .insert(userCollectedEggs)
+            .values({ userId: opts.userId, eggId: opts.eggId })
+            .onConflictDoNothing()
+            .returning({ eggId: userCollectedEggs.eggId });
+
+        return {
+            claimed: true,
+            already_claimed: false,
+            already_owned: false,
+            claimed_by_user_id: opts.userId.toString(),
+            newly_collected: collectedInserted.length > 0
+        };
+    });
+
+    if (outcome.newly_collected) {
+        void checkCollectionMilestone(opts.eggId);
+    }
+
+    return {
+        claimed: outcome.claimed,
+        already_claimed: outcome.already_claimed,
+        already_owned: outcome.already_owned,
+        claimed_by_user_id: outcome.claimed_by_user_id
+    };
 }
