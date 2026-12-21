@@ -69,6 +69,7 @@ import {
     MAX_SEARCH_QUERY_LEN,
     normalizeSearchText
 } from "$lib/server/search";
+import { normalizeTag, validateTagsStrict } from "$lib/server/tags";
 import {
     channelRatingsFor,
     defaultChannelRatingFor,
@@ -99,6 +100,7 @@ export interface SerializedEgg {
     secret: boolean;
     eggboard: boolean;
     pending_scan: boolean;
+    tags: string[];
     creator_id: string | null;
     creator_public: boolean;
     origin_id: string | null;
@@ -183,6 +185,7 @@ export async function hydrateEggs(
             secret: row.secret,
             eggboard: row.eggboard,
             pending_scan: row.pendingScan,
+            tags: row.tags ?? [],
             creator_id: row.creatorId !== null ? row.creatorId.toString() : null,
             creator_public:
                 row.creatorId !== null ? (creatorMap.get(row.creatorId) ?? true) : false,
@@ -370,6 +373,7 @@ export interface RandomEggOptions {
     guildId?: bigint | null;
     isNsfw?: boolean;
     rating?: Rating | null;
+    tag?: string | null;
     excludeIds?: number[];
     secretChance?: number;
     allowedRatings?: Rating[];
@@ -415,6 +419,12 @@ export async function pickRandomEgg(
         conditions.push(inArray(egg.rating, allowed));
     } else {
         return { egg: null, collected: false };
+    }
+
+    if (opts.tag?.trim()) {
+        const cleanTag = normalizeTag(opts.tag);
+        if (!cleanTag) return { egg: null, collected: false };
+        conditions.push(sql`${egg.tags} @> ARRAY[${cleanTag}]::text[]`);
     }
 
     if (opts.excludeIds && opts.excludeIds.length > 0) {
@@ -544,6 +554,7 @@ export interface ListEggsOptions {
     secretOnly?: boolean;
     includeSecret?: boolean;
     lang?: string | null;
+    tag?: string | null;
     eggboardOnly?: boolean;
     sort?: EggSortOption;
     limit?: number;
@@ -691,6 +702,12 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
         conditions.push(eq(egg.eggboard, true));
     }
 
+    if (opts.tag?.trim()) {
+        const cleanTag = normalizeTag(opts.tag);
+        if (!cleanTag) return { eggs: [], total: 0 };
+        conditions.push(sql`${egg.tags} @> ARRAY[${cleanTag}]::text[]`);
+    }
+
     if (opts.originId !== undefined && opts.originId !== null) {
         conditions.push(eq(egg.originId, opts.originId));
     }
@@ -830,6 +847,7 @@ export async function browseEggs(opts: {
     isNsfw?: boolean;
     rating?: Rating | null;
     lang?: string | null;
+    tag?: string | null;
     eggboardOnly?: boolean;
     sort?: EggSortOption;
     limit?: number;
@@ -847,6 +865,7 @@ export async function browseEggs(opts: {
             isNsfw: Boolean(opts.isNsfw),
             rating: opts.rating ?? null,
             lang: opts.lang ?? null,
+            tag: opts.tag ?? null,
             eggboardOnly: Boolean(opts.eggboardOnly),
             sort: opts.sort ?? "newest",
             limit,
@@ -855,6 +874,11 @@ export async function browseEggs(opts: {
             includeSecret: false
         });
         return { ...res, jumpEggId: null };
+    }
+
+    const cleanTag = opts.tag?.trim() ? normalizeTag(opts.tag) : null;
+    if (opts.tag?.trim() && !cleanTag) {
+        return { eggs: [], total: 0, jumpEggId: null };
     }
 
     const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
@@ -891,6 +915,7 @@ export async function browseEggs(opts: {
                     langBase(candidate.lang) === langBase(guildRow.lang)) &&
                 (!opts.rating || candidate.rating === opts.rating) &&
                 (!opts.lang || langBase(candidate.lang) === langBase(opts.lang)) &&
+                (!cleanTag || candidate.tags.includes(cleanTag)) &&
                 (!opts.eggboardOnly || candidate.eggboard)
             ) {
                 exactIdEgg = candidate;
@@ -903,6 +928,7 @@ export async function browseEggs(opts: {
         query,
         guildId: opts.guildId ?? null,
         isNsfw: Boolean(opts.isNsfw),
+        tag: cleanTag,
         limit: 500,
         viewerUserId: opts.viewerUserId
     });
@@ -914,6 +940,7 @@ export async function browseEggs(opts: {
     const filtered = merged.filter((item) => {
         if (opts.rating && item.rating !== opts.rating) return false;
         if (opts.lang && langBase(item.lang) !== langBase(opts.lang)) return false;
+        if (cleanTag && !item.tags.includes(cleanTag)) return false;
         if (opts.eggboardOnly && !item.eggboard) return false;
         return true;
     });
@@ -940,6 +967,7 @@ export async function searchEggs(opts: {
     query: string;
     guildId?: bigint | null;
     isNsfw?: boolean;
+    tag?: string | null;
     limit?: number;
     viewerUserId?: bigint | null;
 }): Promise<SerializedEgg[]> {
@@ -958,6 +986,12 @@ export async function searchEggs(opts: {
 
     if (guildRow && !guildRow.allowExtLang) {
         conditions.push(eq(egg.lang, langBase(guildRow.lang)));
+    }
+
+    if (opts.tag?.trim()) {
+        const cleanTag = normalizeTag(opts.tag);
+        if (!cleanTag) return [];
+        conditions.push(sql`${egg.tags} @> ARRAY[${cleanTag}]::text[]`);
     }
 
     if (opts.guildId) {
@@ -1253,6 +1287,7 @@ export interface CreateEggInput {
     secret?: boolean | null;
     eggboard?: boolean | null;
     lang?: string | null;
+    tags?: string | readonly string[] | null;
 }
 
 export async function createEgg(input: CreateEggInput): Promise<{
@@ -1305,6 +1340,15 @@ export async function createEggWithScanHandle(input: CreateEggInput): Promise<{
         throw new ApiError(403, "banned", "You are banned from creating Eggs.");
     }
 
+    let validatedTags: string[] = [];
+    if (input.tags !== undefined && input.tags !== null) {
+        const tagCheck = validateTagsStrict(input.tags);
+        if (!tagCheck.ok) {
+            throw new ApiError(400, "invalid_tags", tagCheck.error);
+        }
+        validatedTags = tagCheck.tags;
+    }
+
     const media = await prepareEggMedia({ file: input.file, link: cleanLink });
     let committed = false;
 
@@ -1336,6 +1380,7 @@ export async function createEggWithScanHandle(input: CreateEggInput): Promise<{
                 secret: Boolean(input.secret),
                 eggboard: Boolean(input.eggboard),
                 pendingScan: media.needsScan,
+                tags: validatedTags,
                 creatorId: input.creatorId,
                 originId: input.originId,
                 createdAt: nowIso,
@@ -1422,6 +1467,8 @@ export interface EditEggInput {
     secret?: boolean | null;
     eggboard?: boolean | null;
     lang?: string | null;
+    tags?: string | readonly string[] | null;
+    hasTags?: boolean;
 }
 
 export async function editEgg(id: number, input: EditEggInput): Promise<SerializedEgg> {
@@ -1432,6 +1479,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
     const hasMediaCredit = Boolean(
         input.hasMediaCredit || (input.mediaCredit !== undefined && input.mediaCredit !== null)
     );
+    const hasTags = Boolean(input.hasTags || (input.tags !== undefined && input.tags !== null));
 
     if (
         !hasText &&
@@ -1439,6 +1487,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
         !hasLink &&
         !requestedClearAttachment &&
         !hasMediaCredit &&
+        !hasTags &&
         input.secret === undefined &&
         input.rating === undefined &&
         input.lang === undefined
@@ -1492,11 +1541,21 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
         !hasLink &&
         !clearAttachment &&
         !hasMediaCredit &&
+        !hasTags &&
         input.secret === undefined &&
         input.rating === undefined &&
         input.lang === undefined
     ) {
         throw new ApiError(400, "empty_edit", "You did not specify any edits.");
+    }
+
+    let nextTags = existing.tags ?? [];
+    if (hasTags) {
+        const tagCheck = validateTagsStrict(input.tags);
+        if (!tagCheck.ok) {
+            throw new ApiError(400, "invalid_tags", tagCheck.error);
+        }
+        nextTags = tagCheck.tags;
     }
 
     const nextText = hasText ? truncateEggText(input.text) : existing.text;
@@ -1561,6 +1620,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                         ? input.secret
                         : existing.secret,
                 lang: finalLang ?? existing.lang,
+                tags: nextTags,
                 editedAt: new Date().toISOString()
             })
             .where(eq(egg.id, id))

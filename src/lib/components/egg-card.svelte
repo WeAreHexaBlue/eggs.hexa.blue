@@ -89,6 +89,19 @@
 
     <EggMedia {egg} {compact} />
 
+    {#if egg.tags?.length}
+        <div class="tag-row">
+            {#each egg.tags as tag (tag)}
+                <a
+                    href={resolve(localizedHref(`/eggs?tag=${encodeURIComponent(tag)}`) as "/")}
+                    class="tag-link"
+                >
+                    #{tag}
+                </a>
+            {/each}
+        </div>
+    {/if}
+
     <footer class="card-foot">
         <div class="creator">
             {#if creatorProfile?.linkable && creatorProfile.id}
@@ -224,6 +237,14 @@
 
     .egg-text.compact {
         @apply max-h-36 overflow-hidden;
+    }
+
+    .tag-row {
+        @apply flex flex-wrap items-center gap-1.5;
+    }
+
+    .tag-link {
+        @apply relative z-10 inline-flex items-center rounded-full border border-white/10 bg-black/30 px-2 py-0.5 text-xs font-semibold text-gray-200 transition hover:border-blurple-light/60 hover:text-white;
     }
 
     .card-foot {

@@ -141,6 +141,7 @@
     let editRating = $state<Rating>("SAFE");
     let editSecret = $state(false);
     let editLang = $state("en");
+    let editTags = $state("");
     let clearAttachment = $state(false);
     let saving = $state(false);
     let deleting = $state(false);
@@ -163,6 +164,7 @@
         editRating = egg.rating;
         editSecret = egg.secret;
         editLang = egg.lang;
+        editTags = (egg.tags ?? []).join(", ");
         clearAttachment = false;
         manageError = null;
         editOpen = !editOpen;
@@ -321,6 +323,7 @@
                     rating: editRating,
                     secret: editSecret,
                     lang: editLang,
+                    tags: editTags,
                     is_nsfw: data.showExplicit || editRating === "EXPLICIT"
                 })
             });
@@ -415,6 +418,21 @@
             {/if}
 
             <EggMedia {egg} />
+
+            {#if egg.tags?.length}
+                <div class="flex flex-wrap items-center justify-center gap-1.5 sm:justify-start">
+                    {#each egg.tags as tag (tag)}
+                        <a
+                            href={resolve(
+                                localizedHref(`/eggs?tag=${encodeURIComponent(tag)}`) as "/"
+                            )}
+                            class="inline-flex items-center rounded-full border border-white/10 bg-black/35 px-2.5 py-0.5 text-xs font-semibold text-gray-200 transition hover:border-blurple-light/60 hover:text-white"
+                        >
+                            #{tag}
+                        </a>
+                    {/each}
+                </div>
+            {/if}
 
             <div class="actions-bar">
                 <div class="vote-box">
@@ -569,6 +587,15 @@
                                     <option value={lang.code}>{lang.name} ({lang.code})</option>
                                 {/each}
                             </select>
+                        </label>
+                        <label class="field-label sm:col-span-2">
+                            <span>{m["eggs.detail.edit_tags"]()}</span>
+                            <input
+                                type="text"
+                                bind:value={editTags}
+                                placeholder={m["eggs.detail.edit_tags_placeholder"]()}
+                                class="field-input"
+                            />
                         </label>
                     </div>
                     {#if egg.media_filename || egg.attach_link}

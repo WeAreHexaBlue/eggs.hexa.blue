@@ -82,6 +82,7 @@
     let searchQuery = $state("");
     let filterRating = $state("");
     let filterLang = $state("");
+    let filterTag = $state("");
     let filterSort = $state<EggSortOption>("newest");
     let filterEggboard = $state(false);
     let filterSecret = $state(false);
@@ -92,7 +93,7 @@
     let lastTab = "";
 
     $effect(() => {
-        const key = `${data.tab}|${data.q}|${data.rating}|${data.lang}|${data.eggboardOnly}|${data.secretOnly}|${data.sort}`;
+        const key = `${data.tab}|${data.q}|${data.rating}|${data.lang}|${data.tag}|${data.eggboardOnly}|${data.secretOnly}|${data.sort}`;
         if (key === lastServerKey) return;
 
         const tabChanged = data.tab !== lastTab;
@@ -113,6 +114,14 @@
             (debounceTimer === null && inFlightNav === 0)
         ) {
             searchQuery = data.q;
+        }
+
+        if (
+            tabChanged ||
+            data.tag === filterTag.trim() ||
+            (debounceTimer === null && inFlightNav === 0)
+        ) {
+            filterTag = data.tag;
         }
     });
 
@@ -146,6 +155,7 @@
                 debounceTimer !== null ||
                 data.needsSignIn ||
                 searchQuery.trim() !== data.q ||
+                filterTag.trim() !== data.tag ||
                 hasPlayingVideo(),
             refresh: () => invalidate("app:eggs")
         });
@@ -186,6 +196,7 @@
             searchQuery.trim() ||
             filterRating ||
             filterLang ||
+            filterTag.trim() ||
             filterEggboard ||
             (data.tab !== "explore" && filterSecret) ||
             filterSort !== "newest"
@@ -358,6 +369,8 @@
         if (qTrimmed) params.set("q", qTrimmed);
         if (filterRating) params.set("rating", filterRating);
         if (filterLang) params.set("lang", filterLang);
+        const tagTrimmed = filterTag.trim().replace(/^#+/, "").toLowerCase();
+        if (tagTrimmed) params.set("tag", tagTrimmed);
         if (filterEggboard) params.set("eggboard", "1");
         if (data.tab !== "explore" && filterSecret) params.set("secret", "1");
         if (filterSort !== "newest") params.set("sort", filterSort);
@@ -372,6 +385,7 @@
         if (data.q) params.set("q", data.q);
         if (data.rating) params.set("rating", data.rating);
         if (data.lang) params.set("lang", data.lang);
+        if (data.tag) params.set("tag", data.tag);
         if (data.eggboardOnly) params.set("eggboard", "1");
         if (data.secretOnly) params.set("secret", "1");
         if (data.sort !== "newest") params.set("sort", data.sort);
@@ -405,7 +419,7 @@
             clearTimeout(debounceTimer);
             debounceTimer = null;
         }
-        if (searchQuery.trim() === "") {
+        if (searchQuery.trim() === "" && filterTag.trim() === "") {
             void applyFilters({ replaceState: true });
             return;
         }
@@ -437,6 +451,7 @@
         searchQuery = "";
         filterRating = "";
         filterLang = "";
+        filterTag = "";
         filterSort = "newest";
         filterEggboard = false;
         filterSecret = false;
@@ -757,6 +772,16 @@
                 {/each}
             </select>
 
+            <input
+                type="text"
+                name="tag"
+                bind:value={filterTag}
+                oninput={handleSearchInput}
+                placeholder={m["eggs.filters.tag_placeholder"]()}
+                aria-label={m["eggs.filters.tag_placeholder"]()}
+                class="field-input w-40"
+            />
+
             <label class="check-pill">
                 <input
                     type="checkbox"
@@ -781,6 +806,21 @@
                 </label>
             {/if}
         </div>
+        {#if data.tag}
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                    type="button"
+                    class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-blurple-light/45 bg-blurple/20 px-3 py-1 text-xs font-bold text-indigo-100 hover:bg-blurple/35"
+                    onclick={() => {
+                        filterTag = "";
+                        void applyFilters({ replaceState: true });
+                    }}
+                >
+                    <span>{m["eggs.filters.active_tag"]({ tag: data.tag })}</span>
+                    <span aria-hidden="true">×</span>
+                </button>
+            </div>
+        {/if}
     </form>
 
     {#if data.jumpEggId}

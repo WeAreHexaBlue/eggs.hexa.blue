@@ -6,6 +6,7 @@ import {
     redactEggForViewer,
     type SerializedEgg
 } from "$lib/server/services/eggs";
+import { normalizeTag } from "$lib/server/tags";
 import {
     listLanguagesSafe,
     resolveWebUserProfiles,
@@ -33,6 +34,7 @@ export async function load({ url, parent, depends }) {
         ? (rawRating as Rating)
         : "";
     const lang = url.searchParams.get("lang")?.trim().toLowerCase() ?? "";
+    const tag = normalizeTag(url.searchParams.get("tag")) ?? "";
     const eggboardOnly =
         url.searchParams.get("eggboard") === "1" || url.searchParams.get("eggboard") === "true";
     const secretOnly =
@@ -60,6 +62,7 @@ export async function load({ url, parent, depends }) {
             q,
             rating,
             lang,
+            tag,
             eggboardOnly,
             secretOnly: false,
             sort,
@@ -84,6 +87,7 @@ export async function load({ url, parent, depends }) {
                 isNsfw: showExplicit,
                 rating: rating || null,
                 lang: lang || null,
+                tag: tag || null,
                 eggboardOnly,
                 sort,
                 limit: PAGE_SIZE,
@@ -100,6 +104,7 @@ export async function load({ url, parent, depends }) {
             secretOnly,
             includeSecret: true,
             lang: lang || null,
+            tag: tag || null,
             eggboardOnly,
             sort,
             limit: PAGE_SIZE,
@@ -143,6 +148,7 @@ export async function load({ url, parent, depends }) {
         q,
         rating,
         lang,
+        tag,
         eggboardOnly,
         secretOnly,
         sort,

@@ -19,6 +19,7 @@ import {
 } from "$lib/server/battle-steal";
 import { pickMmrCandidateId } from "$lib/server/egg-voting";
 import { langBase } from "$lib/server/languages";
+import { normalizeTag } from "$lib/server/tags";
 import { channelRatingsFor, findGuildRow } from "$lib/server/services/guilds";
 import {
     ensureEggEmbedPreview,
@@ -682,6 +683,7 @@ export async function createBattle(opts: {
     allowSecretA?: boolean;
     allowSecretB?: boolean;
     durationMinutes?: number;
+    tag?: string | null;
 }): Promise<SerializedBattle> {
     if (
         opts.eggAId !== undefined &&
@@ -691,6 +693,16 @@ export async function createBattle(opts: {
         opts.eggAId === opts.eggBId
     ) {
         throw new ApiError(400, "same_egg", "Both fighters cannot be the same Egg.");
+    }
+
+    const rawTag = opts.tag?.trim() ?? "";
+    const cleanTag = rawTag ? normalizeTag(rawTag) : null;
+    if (rawTag && !cleanTag) {
+        throw new ApiError(
+            400,
+            "invalid_tag",
+            "Invalid tag. Use lowercase letters, numbers, and hyphens (max 24 chars)."
+        );
     }
 
     const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
@@ -719,6 +731,7 @@ export async function createBattle(opts: {
         const picked = await pickRandomEgg({
             guildId: opts.guildId,
             isNsfw: opts.isNsfw,
+            tag: cleanTag,
             excludeIds: eggB ? [eggB.id] : undefined,
             targetVoteScore: eggB ? eggB.vote_score : null
         });
@@ -730,6 +743,7 @@ export async function createBattle(opts: {
         const picked = await pickRandomEgg({
             guildId: opts.guildId,
             isNsfw: opts.isNsfw,
+            tag: cleanTag,
             excludeIds: excluded,
             targetVoteScore: eggA ? eggA.vote_score : null
         });
@@ -737,7 +751,13 @@ export async function createBattle(opts: {
     }
 
     if (!eggA || !eggB) {
-        throw new ApiError(404, "no_egg", "There aren't enough Eggs to start a battle.");
+        throw new ApiError(
+            404,
+            "no_egg",
+            cleanTag
+                ? `There aren't enough #${cleanTag} Eggs to start a battle.`
+                : "There aren't enough Eggs to start a battle."
+        );
     }
 
     if (opts.userAId) await getOrCreateUser(opts.userAId);

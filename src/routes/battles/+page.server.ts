@@ -9,6 +9,7 @@ import {
 import { type SerializedEgg } from "$lib/server/services/eggs";
 import { getOrCreateDailyShowdown } from "$lib/server/services/showdown";
 import { getUserCollectedIds } from "$lib/server/services/users";
+import { normalizeTag } from "$lib/server/tags";
 import {
     resolveWebGuildSummaries,
     resolveWebUserProfiles,
@@ -28,6 +29,7 @@ export async function load({ url, parent, depends }) {
             : "open";
 
     const prefillEggA = url.searchParams.get("egg_a")?.trim() ?? "";
+    const prefillTag = normalizeTag(url.searchParams.get("tag")) ?? "";
 
     let rawBattles = [] as Awaited<ReturnType<typeof listBattles>>;
     let challenges: { outgoing: SerializedChallenge[]; incoming: SerializedChallenge[] } = {
@@ -127,6 +129,7 @@ export async function load({ url, parent, depends }) {
     return {
         tab,
         prefillEggA: /^\d+$/.test(prefillEggA) ? prefillEggA : "",
+        prefillTag,
         showdown,
         battles,
         challenges,

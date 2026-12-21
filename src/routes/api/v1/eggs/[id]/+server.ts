@@ -178,6 +178,12 @@ export async function PATCH(event) {
                 ? Boolean(fields.secret)
                 : undefined;
         const lang = typeof fields.lang === "string" ? fields.lang : undefined;
+        const hasTags = "tags" in fields;
+        const tags = hasTags
+            ? Array.isArray(fields.tags) || typeof fields.tags === "string"
+                ? fields.tags
+                : []
+            : undefined;
         const guildId =
             actor.kind === "bot" ? parseOptionalSnowflake(fields.guild_id, "guild_id") : null;
         const isNsfw = actor.kind === "bot" ? Boolean(fields.is_nsfw) : true;
@@ -203,7 +209,9 @@ export async function PATCH(event) {
             hasMediaCredit,
             rating,
             secret,
-            lang
+            lang,
+            tags,
+            hasTags
         });
 
         return jsonOk({ egg });

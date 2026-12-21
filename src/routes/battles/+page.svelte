@@ -25,17 +25,24 @@
     let publicOpen = $state(false);
     let eggAInput = $state("");
     let eggBInput = $state("");
+    let battleTag = $state("");
     let durationMinutes = $state(10);
     let allowExplicitBattle = $state(false);
     let startingPublic = $state(false);
     let publicError = $state<string | null>(null);
 
-    // Track prefillEggA cleanly if present on navigation
+    // Track prefillEggA / prefillTag cleanly if present on navigation
     let appliedPrefill = $state("");
+    let appliedPrefillTag = $state("");
     $effect(() => {
         if (data.prefillEggA && data.prefillEggA !== appliedPrefill) {
             appliedPrefill = data.prefillEggA;
             eggAInput = data.prefillEggA;
+            publicOpen = true;
+        }
+        if (data.prefillTag && data.prefillTag !== appliedPrefillTag) {
+            appliedPrefillTag = data.prefillTag;
+            battleTag = data.prefillTag;
             publicOpen = true;
         }
     });
@@ -117,6 +124,7 @@
             };
             if (rawA) payload.egg_a_id = Number(rawA);
             if (rawB) payload.egg_b_id = Number(rawB);
+            if (battleTag.trim()) payload.tag = battleTag.trim();
 
             const res = await fetch("/api/v1/battles", {
                 method: "POST",
@@ -289,6 +297,15 @@
                         min="1"
                         max="1440"
                         bind:value={durationMinutes}
+                        class="field-input"
+                    />
+                </label>
+                <label class="field-label">
+                    <span>{m["battles.start_public.tag"]()}</span>
+                    <input
+                        type="text"
+                        bind:value={battleTag}
+                        placeholder={m["battles.start_public.tag_placeholder"]()}
                         class="field-input"
                     />
                 </label>

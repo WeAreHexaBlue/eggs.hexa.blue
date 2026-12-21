@@ -102,6 +102,7 @@ export async function POST(event) {
                 : null;
         const durationMinutes =
             typeof body.duration_minutes === "number" ? body.duration_minutes : undefined;
+        const tag = typeof body.tag === "string" && body.tag.trim() ? body.tag.trim() : null;
 
         if (actor.kind === "user") {
             const [isSupporter, isMod] = await Promise.all([
@@ -139,7 +140,8 @@ export async function POST(event) {
                 isChallenge: false,
                 allowSecretA,
                 allowSecretB,
-                durationMinutes: normalizeBattleDuration(durationMinutes ?? body.duration_minutes)
+                durationMinutes: normalizeBattleDuration(durationMinutes ?? body.duration_minutes),
+                tag
             });
             return jsonOk(
                 {
@@ -169,7 +171,8 @@ export async function POST(event) {
             userBId,
             isChallenge,
             allowSecret,
-            durationMinutes
+            durationMinutes,
+            tag
         });
 
         return jsonOk({ battle }, 201);

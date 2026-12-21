@@ -75,6 +75,7 @@ export async function load({ params, parent }) {
                 secret: rawEgg.secret,
                 eggboard: rawEgg.eggboard,
                 pending_scan: rawEgg.pendingScan,
+                tags: [] as string[],
                 creator_id: null,
                 creator_public: false,
                 origin_id: null,

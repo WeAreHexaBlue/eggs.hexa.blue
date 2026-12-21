@@ -95,7 +95,11 @@ export const egg = pgTable(
         lang: varchar({ length: 5 }).default("en").notNull(),
         pendingScan: boolean("pending_scan").default(false).notNull(),
         voteScore: integer("vote_score").default(0).notNull(),
-        eggboard: boolean().default(false).notNull()
+        eggboard: boolean().default(false).notNull(),
+        tags: text()
+            .array()
+            .default(sql`'{}'::text[]`)
+            .notNull()
     },
     (table) => [
         index("idx_egg_attach__91d888").using(
@@ -107,6 +111,7 @@ export const egg = pgTable(
             table.voteScore.desc().nullsLast().op("int4_ops")
         ),
         index("idx_egg_text_trgm").using("gin", table.text.asc().nullsLast().op("gin_trgm_ops")),
+        index("idx_egg_tags_gin").using("gin", table.tags.asc().nullsLast().op("array_ops")),
         foreignKey({
             columns: [table.creatorId],
             foreignColumns: [duser.id],
