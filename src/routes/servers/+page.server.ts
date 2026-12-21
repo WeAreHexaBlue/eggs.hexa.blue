@@ -4,7 +4,8 @@ import { listLanguagesSafe, resolveWebGuildSummaries } from "$lib/server/web-pro
 
 const PAGE_SIZE = 18;
 
-export async function load({ url }) {
+export async function load({ url, depends }) {
+    depends("app:servers");
     const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
     const lang = (url.searchParams.get("lang") ?? "").trim() || null;
     const sort = normalizeServerSort(url.searchParams.get("sort"));

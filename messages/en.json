@@ -333,7 +333,10 @@
             "reset_in": "Next Daily Egg in {time} (00:00 UTC)",
             "explicit_hidden": "Today's Daily Egg (#{id}) is rated Explicit. Enable 18+ content to view it here.",
             "no_eggs": "No matching Eggs are available to claim right now.",
-            "view_egg": "View Egg #{id}"
+            "view_egg": "View Egg #{id}",
+            "collapse": "Hide",
+            "expand": "Show",
+            "claimed_pill": "Claimed today"
         },
         "random": {
             "title": "Get Random Egg",

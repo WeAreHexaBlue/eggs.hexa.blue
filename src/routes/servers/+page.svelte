@@ -1,6 +1,10 @@
 <script lang="ts">
+    import { onMount } from "svelte";
+    import { afterNavigate, goto, invalidate } from "$app/navigation";
     import { resolve } from "$app/paths";
+    import { page } from "$app/state";
     import { SvelteURLSearchParams } from "svelte/reactivity";
+    import { startAutoRefresh, type AutoRefreshHandle } from "$lib/auto-refresh";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { ServerDirectorySort } from "$lib/server/servers";
@@ -12,11 +16,68 @@
     let selectedLang = $state("");
     let selectedSort = $state<ServerDirectorySort>("eggs");
 
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let inFlightNav = $state(0);
+    let lastServerKey = "";
+
     $effect(() => {
-        searchQuery = data.q;
-        selectedLang = data.lang;
-        selectedSort = data.sort;
+        const key = `${data.q}|${data.lang}|${data.sort}`;
+        if (key === lastServerKey) return;
+        lastServerKey = key;
+
+        if (inFlightNav === 0) {
+            selectedLang = data.lang;
+            selectedSort = data.sort;
+        }
+
+        if (data.q === searchQuery.trim() || (debounceTimer === null && inFlightNav === 0)) {
+            searchQuery = data.q;
+        }
     });
+
+    $effect(() => {
+        return () => {
+            if (debounceTimer) {
+                clearTimeout(debounceTimer);
+                debounceTimer = null;
+            }
+        };
+    });
+
+    let refresher: AutoRefreshHandle | null = null;
+
+    onMount(() => {
+        refresher = startAutoRefresh({
+            intervalMs: 30_000,
+            minVisibilityGapMs: 15_000,
+            shouldPause: () =>
+                inFlightNav > 0 || debounceTimer !== null || searchQuery.trim() !== data.q,
+            refresh: () => invalidate("app:servers")
+        });
+        return () => {
+            refresher?.stop();
+            refresher = null;
+        };
+    });
+
+    afterNavigate(() => {
+        refresher?.reset();
+    });
+
+    const hasActiveFilters = $derived(
+        Boolean(searchQuery.trim() || selectedLang || selectedSort !== "eggs")
+    );
+
+    function buildFilterHref(nextPage = 1): string {
+        const params = new SvelteURLSearchParams();
+        const qTrimmed = searchQuery.trim();
+        if (qTrimmed) params.set("q", qTrimmed);
+        if (selectedLang) params.set("lang", selectedLang);
+        if (selectedSort !== "eggs") params.set("sort", selectedSort);
+        if (nextPage > 1) params.set("page", String(nextPage));
+        const qs = params.toString();
+        return localizedHref(qs ? `/servers?${qs}` : "/servers");
+    }
 
     function pageHref(nextPage: number): string {
         const params = new SvelteURLSearchParams();
@@ -26,6 +87,52 @@
         if (nextPage > 1) params.set("page", String(nextPage));
         const qs = params.toString();
         return localizedHref(qs ? `/servers?${qs}` : "/servers");
+    }
+
+    async function applyFilters(opts: { replaceState?: boolean } = {}) {
+        if (debounceTimer) {
+            clearTimeout(debounceTimer);
+            debounceTimer = null;
+        }
+        const target = resolve(buildFilterHref(1) as "/");
+        if (target === `${page.url.pathname}${page.url.search}`) return;
+
+        inFlightNav += 1;
+        try {
+            await goto(target, {
+                keepFocus: true,
+                noScroll: true,
+                replaceState: opts.replaceState ?? true
+            });
+        } finally {
+            inFlightNav = Math.max(0, inFlightNav - 1);
+        }
+    }
+
+    function handleSearchInput() {
+        if (debounceTimer) {
+            clearTimeout(debounceTimer);
+            debounceTimer = null;
+        }
+        if (searchQuery.trim() === "") {
+            void applyFilters({ replaceState: true });
+            return;
+        }
+        debounceTimer = setTimeout(() => {
+            debounceTimer = null;
+            void applyFilters({ replaceState: true });
+        }, 150);
+    }
+
+    function clearFilters() {
+        if (debounceTimer) {
+            clearTimeout(debounceTimer);
+            debounceTimer = null;
+        }
+        searchQuery = "";
+        selectedLang = "";
+        selectedSort = "eggs";
+        void goto(resolve(localizedHref("/servers") as "/"), { noScroll: true });
     }
 
     function guildName(id: string): string {
@@ -45,28 +152,52 @@
         <p class="sub">{m["servers.subtitle"]()}</p>
     </header>
 
-    <form method="GET" action={resolve(localizedHref("/servers") as "/")} class="filter-bar">
+    <form
+        method="GET"
+        action={resolve(localizedHref("/servers") as "/")}
+        class="filter-bar"
+        onsubmit={(e) => {
+            e.preventDefault();
+            void applyFilters({ replaceState: true });
+        }}
+    >
         <input
             type="search"
             name="q"
             bind:value={searchQuery}
+            oninput={handleSearchInput}
             placeholder={m["servers.search_placeholder"]()}
             maxlength="80"
             class="field search-field"
         />
-        <select name="lang" bind:value={selectedLang} class="field">
+        <select
+            name="lang"
+            bind:value={selectedLang}
+            onchange={() => applyFilters({ replaceState: true })}
+            class="field"
+        >
             <option value="">{m["servers.all_langs"]()}</option>
             {#each data.languages as lang (lang.code)}
                 <option value={lang.code}>{lang.name}</option>
             {/each}
         </select>
-        <select name="sort" bind:value={selectedSort} class="field">
+        <select
+            name="sort"
+            bind:value={selectedSort}
+            onchange={() => applyFilters({ replaceState: true })}
+            class="field"
+        >
             <option value="eggs">{m["servers.sort.eggs"]()}</option>
             <option value="collections">{m["servers.sort.collections"]()}</option>
             <option value="votes">{m["servers.sort.votes"]()}</option>
             <option value="newest">{m["servers.sort.newest"]()}</option>
         </select>
         <button type="submit" class="btn-primary">{m["servers.apply"]()}</button>
+        {#if hasActiveFilters}
+            <button type="button" class="btn-muted" onclick={clearFilters}>
+                {m["eggs.search.clear"]()}
+            </button>
+        {/if}
     </form>
 
     {#if data.servers.length === 0}
@@ -74,7 +205,7 @@
             <p>{m["servers.empty"]()}</p>
         </div>
     {:else}
-        <section class="servers-grid">
+        <section class="servers-grid" class:loading={inFlightNav > 0}>
             {#each data.servers as server (server.id)}
                 {@const summary = data.guildSummaries[server.id]}
                 <article class="server-card">
@@ -203,7 +334,11 @@
     }
 
     .servers-grid {
-        @apply grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3;
+        @apply grid grid-cols-1 gap-4 transition-opacity duration-150 md:grid-cols-2 xl:grid-cols-3;
+
+        &.loading {
+            @apply opacity-65;
+        }
     }
 
     .server-card {
