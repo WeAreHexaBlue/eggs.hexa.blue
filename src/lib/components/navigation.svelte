@@ -106,12 +106,6 @@
             rel="noopener noreferrer"
             onclick={closeMenu}>{m["nav.support"]()}</a
         >
-        <a
-            href="https://github.com/WeAreHexaBlue/ServerEggs"
-            target="_blank"
-            rel="noopener noreferrer"
-            onclick={closeMenu}>{m["nav.source"]()}</a
-        >
     </span>
 {/snippet}
 
