@@ -17,6 +17,7 @@ import {
     type SerializedEgg
 } from "$lib/server/services/eggs";
 import { findGuildRow, getOrCreateGuildRow } from "$lib/server/services/guilds";
+import { checkEggboardSecretMilestone } from "$lib/server/services/notifications";
 import { getOrCreateUser } from "$lib/server/services/users";
 
 export type EggboardEntryRow = typeof eggboardEntry.$inferSelect;
@@ -230,9 +231,12 @@ export async function recordEggboardMessage(opts: RecordEggboardInput): Promise<
                 ) {
                     const patchFields: { eggboard?: boolean; secret?: boolean } = {};
                     if (!existingRow.eggboard) patchFields.eggboard = true;
-                    if (shouldBeSecret) patchFields.secret = true;
+                    if (shouldBeSecret && !existingRow.secret) patchFields.secret = true;
                     if (patchFields.eggboard !== undefined || patchFields.secret !== undefined) {
                         await db.update(egg).set(patchFields).where(eq(egg.id, existingRow.id));
+                        if (patchFields.secret) {
+                            void checkEggboardSecretMilestone(existingRow.id);
+                        }
                     }
                 }
 
@@ -376,6 +380,7 @@ export async function updateEggboardEntry(
             ) {
                 await db.update(egg).set({ secret: true }).where(eq(egg.id, targetEgg.id));
                 promotedSecret = true;
+                void checkEggboardSecretMilestone(targetEgg.id);
             }
         }
     }

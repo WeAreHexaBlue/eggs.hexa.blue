@@ -23,6 +23,7 @@ import {
     guild,
     guildFilteredEggs,
     userCollectedEggs,
+    userFavoriteEggs,
     type EggEmbedPreview,
     type Rating
 } from "$lib/server/db/bot-schema";
@@ -42,6 +43,7 @@ import {
 } from "$lib/server/egg-voting";
 import { fetchEmbedPreview, isEmbedPreviewFresh } from "$lib/server/embed-preview";
 import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
+import { checkCollectionMilestone, checkVoteMilestone } from "$lib/server/services/notifications";
 import { getBotLanguages, langBase } from "$lib/server/languages";
 import {
     downloadUrlToBuffer,
@@ -469,6 +471,9 @@ export async function pickRandomEgg(
             .onConflictDoNothing()
             .returning({ eggId: userCollectedEggs.eggId });
         collected = inserted.length > 0;
+        if (collected) {
+            void checkCollectionMilestone(picked.id);
+        }
     }
 
     const enriched = await ensureEggEmbedPreview(picked);
@@ -528,7 +533,7 @@ export async function hasUserCollectedEgg(userId: bigint, eggId: number): Promis
 }
 
 export interface ListEggsOptions {
-    mode: "all" | "collected" | "created";
+    mode: "all" | "collected" | "created" | "favorites";
     userId?: bigint | null;
     guildId?: bigint | null;
     isNsfw?: boolean;
@@ -570,7 +575,10 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
     const allowed = channelRatingsFor(guildRow, Boolean(opts.isNsfw));
 
     if (opts.checkId !== undefined && opts.checkId !== null) {
-        if ((opts.mode === "collected" || opts.mode === "created") && !opts.userId) {
+        if (
+            (opts.mode === "collected" || opts.mode === "created" || opts.mode === "favorites") &&
+            !opts.userId
+        ) {
             throw new ApiError(400, "invalid_id", "user_id is required.");
         }
 
@@ -581,6 +589,14 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
                 .from(egg)
                 .innerJoin(userCollectedEggs, eq(userCollectedEggs.eggId, egg.id))
                 .where(and(eq(userCollectedEggs.userId, opts.userId), eq(egg.id, opts.checkId)))
+                .limit(1);
+            found = row?.egg;
+        } else if (opts.mode === "favorites" && opts.userId) {
+            const [row] = await db
+                .select({ egg })
+                .from(egg)
+                .innerJoin(userFavoriteEggs, eq(userFavoriteEggs.eggId, egg.id))
+                .where(and(eq(userFavoriteEggs.userId, opts.userId), eq(egg.id, opts.checkId)))
                 .limit(1);
             found = row?.egg;
         } else if (opts.mode === "created" && opts.userId) {
@@ -599,9 +615,11 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
             const code =
                 opts.mode === "collected"
                     ? "not_collected"
-                    : opts.mode === "created"
-                      ? "not_created"
-                      : "not_found";
+                    : opts.mode === "favorites"
+                      ? "not_favorited"
+                      : opts.mode === "created"
+                        ? "not_created"
+                        : "not_found";
             throw new ApiError(404, code, `Egg #${opts.checkId} not found.`, {
                 egg_id: opts.checkId
             });
@@ -611,9 +629,11 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
             const code =
                 opts.mode === "collected"
                     ? "not_collected"
-                    : opts.mode === "created"
-                      ? "not_created"
-                      : "not_found";
+                    : opts.mode === "favorites"
+                      ? "not_favorited"
+                      : opts.mode === "created"
+                        ? "not_created"
+                        : "not_found";
             throw new ApiError(404, code, `Egg #${opts.checkId} not found.`, {
                 egg_id: opts.checkId
             });
@@ -738,6 +758,39 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
                 .innerJoin(userCollectedEggs, eq(userCollectedEggs.eggId, egg.id))
                 .where(where)
                 .orderBy(...orderByClauses)
+                .limit(limit)
+                .offset(offset)
+        ]);
+
+        return {
+            eggs: await hydrateEggs(
+                rows.map((r) => r.egg),
+                opts.viewerUserId
+            ),
+            total: Number(countRow?.c ?? 0)
+        };
+    }
+
+    if (opts.mode === "favorites") {
+        if (!opts.userId) throw new ApiError(400, "invalid_id", "user_id is required.");
+        const where = and(eq(userFavoriteEggs.userId, opts.userId), ...conditions);
+        const favOrder =
+            opts.sort && opts.sort !== "newest"
+                ? orderByClauses
+                : [desc(userFavoriteEggs.createdAt), desc(egg.id)];
+
+        const [[countRow], rows] = await Promise.all([
+            db
+                .select({ c: count() })
+                .from(egg)
+                .innerJoin(userFavoriteEggs, eq(userFavoriteEggs.eggId, egg.id))
+                .where(where),
+            db
+                .select({ egg })
+                .from(egg)
+                .innerJoin(userFavoriteEggs, eq(userFavoriteEggs.eggId, egg.id))
+                .where(where)
+                .orderBy(...favOrder)
                 .limit(limit)
                 .offset(offset)
         ]);
@@ -1656,6 +1709,9 @@ export async function voteEgg(
     });
 
     const [hydrated] = await hydrateEggs([txResult.updatedRow], voterId);
+    if (txResult.action !== "removed" && txResult.voteScore > 0) {
+        void checkVoteMilestone(eggId, txResult.voteScore);
+    }
     return {
         egg: hydrated,
         vote_score: txResult.voteScore,

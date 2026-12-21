@@ -5,6 +5,7 @@
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import { setExplicitCookie } from "$lib/web-app";
+    import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
     import SupporterBadge from "$lib/components/supporter-badge.svelte";
@@ -15,21 +16,68 @@
     let isPublic = $state(true);
     let allowExplicitDms = $state(false);
     let lang = $state("");
+    let notifyWeb = $state(true);
+    let notifyDm = $state(false);
+    let notifyCollections = $state(true);
+    let notifyVotes = $state(true);
+    let notifyEggboardSecret = $state(true);
+    let notifyBattleWins = $state(true);
     let saving = $state(false);
+    let markingRead = $state(false);
     let savedMsg = $state<string | null>(null);
     let errorMsg = $state<string | null>(null);
     let explicitModalOpen = $state(false);
+    let unpinningId = $state<number | null>(null);
+    let showcaseError = $state<string | null>(null);
 
     let syncedVersion = $state("");
     $effect(() => {
-        const token = `${data.settings.id}:${data.settings.public}:${data.settings.allow_explicit_dms}:${data.settings.lang}`;
+        const s = data.settings;
+        const token = `${s.id}:${s.public}:${s.allow_explicit_dms}:${s.lang}:${s.notify_web}:${s.notify_dm}:${s.notify_collections}:${s.notify_votes}:${s.notify_eggboard_secret}:${s.notify_battle_wins}`;
         if (token !== syncedVersion) {
             syncedVersion = token;
-            isPublic = data.settings.public;
-            allowExplicitDms = data.settings.allow_explicit_dms;
-            lang = data.settings.lang;
+            isPublic = s.public;
+            allowExplicitDms = s.allow_explicit_dms;
+            lang = s.lang;
+            notifyWeb = s.notify_web;
+            notifyDm = s.notify_dm;
+            notifyCollections = s.notify_collections;
+            notifyVotes = s.notify_votes;
+            notifyEggboardSecret = s.notify_eggboard_secret;
+            notifyBattleWins = s.notify_battle_wins;
         }
     });
+
+    function notifText(item: (typeof data.inbox.notifications)[number]): string {
+        const id = item.egg_id !== null ? String(item.egg_id) : "?";
+        if (item.kind === "collection_milestone") {
+            return m["profile.notifications.collection"]({ id, count: String(item.threshold) });
+        }
+        if (item.kind === "vote_milestone") {
+            return m["profile.notifications.vote"]({ id, count: String(item.threshold) });
+        }
+        if (item.kind === "eggboard_secret") {
+            return m["profile.notifications.eggboard_secret"]({ id });
+        }
+        return m["profile.notifications.battle_win"]({ id, count: String(item.threshold) });
+    }
+
+    async function markAllRead() {
+        if (markingRead || data.inbox.unread_count === 0) return;
+        markingRead = true;
+        try {
+            const res = await fetch("/api/v1/notifications/read", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({})
+            });
+            if (res.ok) {
+                await invalidateAll();
+            }
+        } finally {
+            markingRead = false;
+        }
+    }
 
     async function savePreferences(e: Event) {
         e.preventDefault();
@@ -44,7 +92,13 @@
                 body: JSON.stringify({
                     public: isPublic,
                     allow_explicit_dms: allowExplicitDms,
-                    lang
+                    lang,
+                    notify_web: notifyWeb,
+                    notify_dm: notifyDm,
+                    notify_collections: notifyCollections,
+                    notify_votes: notifyVotes,
+                    notify_eggboard_secret: notifyEggboardSecret,
+                    notify_battle_wins: notifyBattleWins
                 })
             });
             if (!res.ok) {
@@ -58,6 +112,25 @@
             errorMsg = "Could not save preferences.";
         } finally {
             saving = false;
+        }
+    }
+
+    async function unpinShowcase(eggId: number) {
+        if (unpinningId !== null) return;
+        unpinningId = eggId;
+        showcaseError = null;
+        try {
+            const res = await fetch(`/api/v1/eggs/${eggId}/showcase`, { method: "DELETE" });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not unpin Egg.");
+                showcaseError = err.message;
+                return;
+            }
+            await invalidateAll();
+        } catch {
+            showcaseError = "Could not unpin Egg.";
+        } finally {
+            unpinningId = null;
         }
     }
 
@@ -109,6 +182,9 @@
             <a href={resolve(localizedHref("/eggs?tab=collected") as "/")} class="btn-muted">
                 {m["profile.view_collection"]()}
             </a>
+            <a href={resolve(localizedHref("/eggs?tab=favorites") as "/")} class="btn-muted">
+                ★ {m["profile.view_favorites"]()}
+            </a>
             <a href={resolve(localizedHref("/eggs?tab=created") as "/")} class="btn-primary">
                 {m["profile.view_created"]()}
             </a>
@@ -139,7 +215,101 @@
     </section>
 
     {#if data.stats}
-        <UserStatsView stats={data.stats} showSecretLinks={true} />
+        <UserStatsView stats={data.stats} showSecretLinks={true} showLockedAchievements={true} />
+    {/if}
+
+    <section class="grid gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-xl font-extrabold text-white">
+                📌 {m["profile.showcase.title"]()} ({data.showcase.total_saved} / {data.showcase
+                    .active_limit})
+            </h2>
+        </div>
+        {#if data.showcase.hidden_count > 0}
+            <p class="text-xs font-semibold text-sky-200">
+                {m["profile.showcase.hidden_note"]({
+                    count: String(data.showcase.hidden_count),
+                    limit: String(data.showcase.active_limit)
+                })}
+            </p>
+        {/if}
+        {#if showcaseError}
+            <p class="text-sm font-semibold text-red-300">{showcaseError}</p>
+        {/if}
+        {#if data.showcase.eggs.length === 0}
+            <p class="rounded-2xl border border-white/10 bg-mist-800/70 p-6 text-sm text-gray-300">
+                {m["profile.showcase.empty"]({ limit: String(data.showcase.active_limit) })}
+            </p>
+        {:else}
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {#each data.showcase.eggs as item (item.id)}
+                    <div class="grid gap-2">
+                        <EggCard
+                            egg={item}
+                            creatorProfile={data.showcase.creator_profiles[String(item.id)] ?? null}
+                            canVote={true}
+                        />
+                        <button
+                            type="button"
+                            class="btn-muted text-xs"
+                            disabled={unpinningId === item.id}
+                            onclick={() => unpinShowcase(item.id)}
+                        >
+                            {unpinningId === item.id
+                                ? m["profile.showcase.unpinning"]()
+                                : `✕ ${m["profile.showcase.unpin"]()}`}
+                        </button>
+                    </div>
+                {/each}
+            </div>
+        {/if}
+    </section>
+
+    {#if data.inbox && (data.settings.notify_web || data.inbox.notifications.length > 0)}
+        <section class="settings-card">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2>
+                    🔔 {m["profile.notifications.title"]()}
+                    {#if data.inbox.unread_count > 0}
+                        <span class="ml-1 rounded-full bg-red-500 px-2 py-0.5 text-xs text-white">
+                            {data.inbox.unread_count}
+                        </span>
+                    {/if}
+                </h2>
+                {#if data.inbox.unread_count > 0}
+                    <button
+                        type="button"
+                        class="btn-muted text-xs"
+                        disabled={markingRead}
+                        onclick={markAllRead}
+                    >
+                        {m["profile.notifications.mark_all_read"]()}
+                    </button>
+                {/if}
+            </div>
+            {#if data.inbox.notifications.length === 0}
+                <p class="text-sm text-gray-400">{m["profile.notifications.empty"]()}</p>
+            {:else}
+                <ul class="grid gap-2">
+                    {#each data.inbox.notifications as item (item.id)}
+                        <li
+                            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/25 px-4 py-2.5 text-sm"
+                            class:border-sky-400={!item.read_at}
+                        >
+                            <span class="text-gray-100">{notifText(item)}</span>
+                            {#if item.egg_id !== null}
+                                <a
+                                    href={resolve(localizedHref(`/eggs/${item.egg_id}`) as "/")}
+                                    class="text-xs font-bold text-blurple-light hover:underline"
+                                >
+                                    Egg #{item.egg_id} →
+                                </a>
+                            {/if}
+                        </li>
+                    {/each}
+                </ul>
+            {/if}
+        </section>
     {/if}
 
     <form class="settings-card" onsubmit={savePreferences}>
@@ -200,6 +370,88 @@
                 {data.showExplicit ? m["explicit.disable_btn"]() : m["explicit.enable_btn"]()}
             </button>
         </div>
+
+        <h3 class="pt-2 text-base font-extrabold text-white">
+            🔔 {m["profile.settings.notifications_heading"]()}
+        </h3>
+
+        <label class="setting-row">
+            <div>
+                <strong>{m["profile.settings.notify_web"]()}</strong>
+                <p>{m["profile.settings.notify_web_desc"]()}</p>
+            </div>
+            <input
+                type="checkbox"
+                bind:checked={notifyWeb}
+                onchange={() => (savedMsg = null)}
+                class="toggle-box"
+            />
+        </label>
+
+        <label class="setting-row">
+            <div>
+                <strong>{m["profile.settings.notify_dm"]()}</strong>
+                <p>{m["profile.settings.notify_dm_desc"]()}</p>
+            </div>
+            <input
+                type="checkbox"
+                bind:checked={notifyDm}
+                onchange={() => (savedMsg = null)}
+                class="toggle-box"
+            />
+        </label>
+
+        <label class="setting-row">
+            <div>
+                <strong>{m["profile.settings.notify_collections"]()}</strong>
+                <p>{m["profile.settings.notify_collections_desc"]()}</p>
+            </div>
+            <input
+                type="checkbox"
+                bind:checked={notifyCollections}
+                onchange={() => (savedMsg = null)}
+                class="toggle-box"
+            />
+        </label>
+
+        <label class="setting-row">
+            <div>
+                <strong>{m["profile.settings.notify_votes"]()}</strong>
+                <p>{m["profile.settings.notify_votes_desc"]()}</p>
+            </div>
+            <input
+                type="checkbox"
+                bind:checked={notifyVotes}
+                onchange={() => (savedMsg = null)}
+                class="toggle-box"
+            />
+        </label>
+
+        <label class="setting-row">
+            <div>
+                <strong>{m["profile.settings.notify_eggboard_secret"]()}</strong>
+                <p>{m["profile.settings.notify_eggboard_secret_desc"]()}</p>
+            </div>
+            <input
+                type="checkbox"
+                bind:checked={notifyEggboardSecret}
+                onchange={() => (savedMsg = null)}
+                class="toggle-box"
+            />
+        </label>
+
+        <label class="setting-row">
+            <div>
+                <strong>{m["profile.settings.notify_battle_wins"]()}</strong>
+                <p>{m["profile.settings.notify_battle_wins_desc"]()}</p>
+            </div>
+            <input
+                type="checkbox"
+                bind:checked={notifyBattleWins}
+                onchange={() => (savedMsg = null)}
+                class="toggle-box"
+            />
+        </label>
 
         {#if savedMsg}
             <p class="text-sm font-semibold text-emerald-300">{savedMsg}</p>

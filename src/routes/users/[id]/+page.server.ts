@@ -1,8 +1,10 @@
 import { error } from "@sveltejs/kit";
 
 import { MAX_PG_BIGINT } from "$lib/server/api/http";
+import { listUserShowcaseEggs } from "$lib/server/services/carton";
 import { listEggs, redactEggForViewer } from "$lib/server/services/eggs";
 import { getUserStats } from "$lib/server/services/users";
+import { isUserSupporter } from "$lib/server/supporter";
 import { resolveWebUserProfiles } from "$lib/server/web-profiles";
 
 const PAGE_SIZE = 24;
@@ -45,12 +47,20 @@ export async function load({ params, url, parent }) {
             viewerUserId
         });
 
-    const [profiles, initialCreatedEggs] = await Promise.all([
+    const ownerIsSupporter = await isUserSupporter(targetId);
+
+    const [profiles, initialCreatedEggs, showcase] = await Promise.all([
         resolveWebUserProfiles([targetId], {
             viewerUserId,
             isGlobalMod: viewerIsGlobalMod
         }),
-        fetchCreated(pageNum)
+        fetchCreated(pageNum),
+        listUserShowcaseEggs(targetId, {
+            ownerIsSupporter,
+            viewerUserId,
+            viewerIsGlobalMod,
+            showExplicit
+        })
     ]);
     let createdEggs = initialCreatedEggs;
 
@@ -65,6 +75,7 @@ export async function load({ params, url, parent }) {
         isSelf: canViewPrivate,
         profile: profiles[params.id] ?? null,
         stats: statsRes.stats,
+        showcase,
         secretEggIds: [] as number[],
         eggs: createdEggs.eggs.map((item) =>
             redactEggForViewer(item, { viewerUserId, isGlobalMod: viewerIsGlobalMod })

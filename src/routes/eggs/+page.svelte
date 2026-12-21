@@ -10,9 +10,19 @@
     import { hasPlayingVideo, startAutoRefresh, type AutoRefreshHandle } from "$lib/auto-refresh";
     import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
+    import type {
+        ClaimDailyPayload,
+        DailyStatusPayload,
+        RerollDailyPayload
+    } from "$lib/server/services/daily";
     import type { SerializedEgg } from "$lib/server/services/eggs";
     import type { WebUserProfile } from "$lib/server/web-profiles";
-    import { EGG_SORT_OPTIONS, setExplicitCookie, type EggSortOption } from "$lib/web-app";
+    import {
+        EGG_SORT_OPTIONS,
+        formatCountdown,
+        setExplicitCookie,
+        type EggSortOption
+    } from "$lib/web-app";
     import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
@@ -28,6 +38,45 @@
     let rollRating = $state<string>("");
     let cooldownUntil = $state(0);
     let nowMs = $state(Date.now());
+
+    // Daily Egg state
+    let dailyOverride = $state<DailyStatusPayload | null>(null);
+    let dailyClaiming = $state(false);
+    let dailyRerolling = $state(false);
+    let dailyError = $state<string | null>(null);
+    let dailyNotice = $state<string | null>(null);
+    let dailyNowMs = $state(Date.now());
+    let dailyLastResetDay = "";
+
+    const daily = $derived(dailyOverride ?? data.daily);
+    const dailyCountdown = $derived(
+        daily?.status.claimed_today ? formatCountdown(daily.status.next_reset_at, dailyNowMs) : null
+    );
+
+    $effect(() => {
+        void data.daily;
+        if (!dailyClaiming && !dailyRerolling) {
+            dailyOverride = null;
+        }
+    });
+
+    $effect(() => {
+        const status = daily?.status;
+        if (!status?.claimed_today) return;
+        dailyNowMs = Date.now();
+        const timer = setInterval(() => {
+            dailyNowMs = Date.now();
+            if (
+                formatCountdown(status.next_reset_at, dailyNowMs).ended &&
+                dailyLastResetDay !== status.today_utc
+            ) {
+                dailyLastResetDay = status.today_utc;
+                dailyNotice = null;
+                void invalidate("app:eggs");
+            }
+        }, 1000);
+        return () => clearInterval(timer);
+    });
 
     // Instant filter/search state synced safely with server load data
     let searchQuery = $state("");
@@ -91,6 +140,8 @@
             shouldPause: () =>
                 explicitModalOpen ||
                 rolling ||
+                dailyClaiming ||
+                dailyRerolling ||
                 inFlightNav > 0 ||
                 debounceTimer !== null ||
                 data.needsSignIn ||
@@ -156,6 +207,89 @@
         cooldownUntil > nowMs ? Math.ceil((cooldownUntil - nowMs) / 1000) : 0
     );
 
+    async function claimDaily() {
+        if (dailyClaiming || !data.viewerDiscordId) return;
+        dailyClaiming = true;
+        dailyError = null;
+        dailyNotice = null;
+        try {
+            const res = await fetch("/api/v1/daily/claim", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ is_nsfw: data.showExplicit })
+            });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not claim today's Daily Egg.");
+                dailyError = err.message;
+                return;
+            }
+            const body = (await res.json()) as ClaimDailyPayload;
+            if (!body.egg && !body.already_claimed && !body.egg_redacted) {
+                dailyError = m["eggs.daily.no_eggs"]();
+                return;
+            }
+            dailyOverride = {
+                status: body.status,
+                egg: body.egg,
+                egg_redacted: body.egg_redacted,
+                creator_profile: body.creator_profile
+            };
+            const notes: string[] = [];
+            if (!body.already_claimed && body.freezes_consumed > 0) {
+                notes.push(m["eggs.daily.freeze_used"]({ count: String(body.freezes_consumed) }));
+            }
+            if (!body.already_claimed && body.is_milestone) {
+                notes.push(m["eggs.daily.milestone_hit"]({ streak: String(body.status.streak) }));
+            }
+            dailyNotice = notes.length > 0 ? notes.join(" ") : null;
+            if (body.collected && data.tab === "collected") {
+                void invalidate("app:eggs");
+            }
+        } catch {
+            dailyError = "Could not claim today's Daily Egg.";
+        } finally {
+            dailyClaiming = false;
+        }
+    }
+
+    async function rerollDaily() {
+        if (dailyRerolling || !daily?.status.can_reroll) return;
+        dailyRerolling = true;
+        dailyError = null;
+        try {
+            const res = await fetch("/api/v1/daily/reroll", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    is_nsfw: data.showExplicit,
+                    expected_date: daily.status.today_utc
+                })
+            });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not reroll today's Daily Egg.");
+                dailyError = err.message;
+                return;
+            }
+            const body = (await res.json()) as RerollDailyPayload;
+            dailyOverride = {
+                status: body.status,
+                egg: body.egg,
+                egg_redacted: null,
+                creator_profile: body.creator_profile
+            };
+            dailyNotice = m["eggs.daily.rerolled_notice"]({
+                id: String(body.swapped_out_egg_id)
+            });
+            if (data.tab === "collected") {
+                void invalidate("app:eggs");
+            }
+        } catch {
+            dailyError = "Could not reroll today's Daily Egg.";
+        } finally {
+            dailyRerolling = false;
+        }
+    }
+
     async function rollRandomEgg() {
         if (rolling || cooldownSeconds > 0) return;
         rolling = true;
@@ -210,7 +344,7 @@
         }
     }
 
-    function tabHref(nextTab: "explore" | "collected" | "created"): string {
+    function tabHref(nextTab: "explore" | "collected" | "created" | "favorites"): string {
         const params = new SvelteURLSearchParams();
         if (nextTab !== "explore") params.set("tab", nextTab);
         const query = params.toString();
@@ -334,6 +468,142 @@
         </button>
     </header>
 
+    <section class="daily-panel">
+        <div class="random-copy">
+            <div class="random-title-row">
+                <h2>🥚 {m["eggs.daily.title"]()}</h2>
+                {#if daily}
+                    <span class="pill-streak">
+                        {m["eggs.daily.streak_pill"]({ streak: String(daily.status.streak) })}
+                    </span>
+                    {#if daily.status.best_streak > daily.status.streak}
+                        <span class="pill-info">
+                            🏆 {m["eggs.daily.best_pill"]({
+                                best: String(daily.status.best_streak)
+                            })}
+                        </span>
+                    {/if}
+                    {#if daily.status.is_supporter}
+                        <span class="pill-supporter">
+                            {m["eggs.daily.freeze_pill"]({
+                                remaining: String(daily.status.freezes_remaining),
+                                max: String(daily.status.freezes_max)
+                            })}
+                        </span>
+                    {/if}
+                {/if}
+            </div>
+            <p>
+                {#if !data.viewerDiscordId}
+                    {m["eggs.daily.signin_desc"]()}
+                {:else if daily?.status.is_supporter}
+                    {m["eggs.daily.desc_supporter"]()}
+                {:else}
+                    {m["eggs.daily.desc"]()}
+                {/if}
+            </p>
+        </div>
+
+        {#if !data.viewerDiscordId}
+            <div class="random-controls">
+                <button type="button" class="roll-btn" onclick={signInHere}>
+                    {m["app.common.sign_in_cta"]()}
+                </button>
+            </div>
+        {:else if daily}
+            {#if !daily.status.claimed_today}
+                <div class="roll-banners">
+                    {#if daily.status.next_claim_is_milestone}
+                        <span class="pill-secret">
+                            {m["eggs.daily.milestone_pill"]({
+                                streak: String(daily.status.next_claim_streak),
+                                chance: String(
+                                    Math.round(daily.status.next_claim_secret_chance * 100)
+                                )
+                            })}
+                        </span>
+                    {/if}
+                    {#if daily.status.freezes_needed > 0}
+                        <span class="pill-supporter">
+                            {m["eggs.daily.freeze_needed"]({
+                                count: String(daily.status.freezes_needed)
+                            })}
+                        </span>
+                    {/if}
+                </div>
+                <div class="random-controls">
+                    <button
+                        type="button"
+                        class="roll-btn"
+                        disabled={dailyClaiming}
+                        onclick={claimDaily}
+                    >
+                        {dailyClaiming
+                            ? m["eggs.daily.claiming"]()
+                            : `🥚 ${m["eggs.daily.claim_btn"]()}`}
+                    </button>
+                </div>
+            {:else}
+                <div class="daily-claimed-bar">
+                    {#if dailyCountdown}
+                        <span class="pill-info">
+                            ⏳ {m["eggs.daily.reset_in"]({ time: dailyCountdown.label })}
+                        </span>
+                    {/if}
+                    {#if daily.status.can_reroll}
+                        <button
+                            type="button"
+                            class="btn-diamond-sm"
+                            disabled={dailyRerolling}
+                            onclick={rerollDaily}
+                        >
+                            {dailyRerolling
+                                ? m["eggs.daily.rerolling"]()
+                                : `🔁 ${m["eggs.daily.reroll_btn"]()}`}
+                        </button>
+                    {:else if daily.status.is_supporter && daily.status.rerolled_today}
+                        <span class="pill-info">🔁 {m["eggs.daily.rerolled_done"]()}</span>
+                    {/if}
+                </div>
+                {#if dailyNotice}
+                    <p class="daily-notice">{dailyNotice}</p>
+                {/if}
+                {#if daily.egg}
+                    {#key daily.egg.id}
+                        <div class="roll-result">
+                            <EggCard
+                                egg={daily.egg}
+                                creatorProfile={daily.creator_profile}
+                                canVote={true}
+                                compact={false}
+                            />
+                        </div>
+                    {/key}
+                {:else if daily.egg_redacted === "explicit" && daily.status.daily_egg_id}
+                    <div class="daily-redacted">
+                        <span>
+                            🌶️ {m["eggs.daily.explicit_hidden"]({
+                                id: String(daily.status.daily_egg_id)
+                            })}
+                        </span>
+                        <a
+                            href={resolve(
+                                localizedHref(`/eggs/${daily.status.daily_egg_id}`) as "/"
+                            )}
+                            class="jump-link"
+                        >
+                            {m["eggs.daily.view_egg"]({ id: String(daily.status.daily_egg_id) })} →
+                        </a>
+                    </div>
+                {/if}
+            {/if}
+        {/if}
+
+        {#if dailyError}
+            <p class="error-msg">{dailyError}</p>
+        {/if}
+    </section>
+
     <section class="random-panel">
         <div class="random-copy">
             <div class="random-title-row">
@@ -411,6 +681,9 @@
         </a>
         <a href={resolve(tabHref("collected") as "/")} class:active={data.tab === "collected"}>
             {m["eggs.tabs.collected"]()}
+        </a>
+        <a href={resolve(tabHref("favorites") as "/")} class:active={data.tab === "favorites"}>
+            ★ {m["eggs.tabs.favorites"]()}
         </a>
         <a href={resolve(tabHref("created") as "/")} class:active={data.tab === "created"}>
             {m["eggs.tabs.created"]()}
@@ -588,6 +861,34 @@
         &.active {
             @apply border-red-400/60 bg-red-500/20 text-red-200;
         }
+    }
+
+    .daily-panel {
+        @apply grid justify-items-center gap-4 rounded-2xl border border-amber-400/35 bg-mist-800/95 p-5 shadow-xl sm:justify-items-stretch;
+
+        h2 {
+            @apply text-xl font-extrabold text-white;
+        }
+    }
+
+    .pill-streak {
+        @apply rounded-full border border-orange-400/45 bg-orange-500/20 px-3 py-1 text-xs font-bold text-orange-200;
+    }
+
+    .daily-claimed-bar {
+        @apply flex flex-wrap items-center justify-center gap-3 sm:justify-start;
+    }
+
+    .btn-diamond-sm {
+        @apply cursor-pointer rounded-xl bg-sky-400 px-4 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-60;
+    }
+
+    .daily-notice {
+        @apply text-xs font-semibold text-sky-200;
+    }
+
+    .daily-redacted {
+        @apply flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-400/35 bg-red-500/10 px-4 py-3 text-xs font-semibold text-red-200;
     }
 
     .random-panel {

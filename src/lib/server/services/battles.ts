@@ -29,6 +29,7 @@ import {
     type SerializedEgg
 } from "$lib/server/services/eggs";
 import { getOrCreateUser } from "$lib/server/services/users";
+import { checkBattleWinMilestone } from "$lib/server/services/notifications";
 
 export type BattleRow = typeof battle.$inferSelect;
 
@@ -544,6 +545,9 @@ export async function finalizeBattleRow(row: BattleRow): Promise<{
     });
 
     const [serialized] = await serializeBattles([txResult.row]);
+    if (txResult.finalized && txResult.row.winnerId !== null) {
+        void checkBattleWinMilestone(txResult.row.winnerId);
+    }
     return { finalized: txResult.finalized, battle: serialized };
 }
 

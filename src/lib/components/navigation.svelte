@@ -15,6 +15,7 @@
     import { getLocale, locales, setLocale, type Locale } from "$lib/paraglide/runtime";
 
     const session = authClient.useSession();
+    const unreadCount = $derived(Number(page.data.unreadNotifications ?? 0));
 
     async function login() {
         const returnTo = `${page.url.pathname}${page.url.search}` || resolve(localizedHref("/"));
@@ -125,15 +126,31 @@
                     {($session.data.user.name ?? "?").slice(0, 1).toUpperCase()}
                 </span>
             {/if}
+            {#if unreadCount > 0}
+                <span
+                    class="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-red-500 ring-2 ring-mist-900"
+                    aria-label={m["nav.actions.unread_notifications"]({
+                        count: String(unreadCount)
+                    })}
+                ></span>
+            {/if}
         </button>
 
         <div popover id="acc-actions">
             <a
                 href={resolve(localizedHref("/profile") as "/")}
-                class="acc-link"
+                class="acc-link flex items-center justify-between gap-2"
                 onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
-                >{m["nav.actions.profile"]()}</a
             >
+                <span>{m["nav.actions.profile"]()}</span>
+                {#if unreadCount > 0}
+                    <span
+                        class="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white"
+                    >
+                        {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                {/if}
+            </a>
             <a
                 href={resolve(localizedHref("/eggs?tab=collected") as "/")}
                 class="acc-link"

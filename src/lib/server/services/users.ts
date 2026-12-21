@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 
 import { db } from "$lib/server/db";
 import {
@@ -12,7 +12,11 @@ import {
     type Rating
 } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
+import { evaluateAchievements } from "$lib/server/achievements";
+import { computeDailyStatus, utcDateKey } from "$lib/server/daily";
 import { getBotLanguages } from "$lib/server/languages";
+import { getCachedAchievements } from "$lib/server/services/dev";
+import { isUserSupporter } from "$lib/server/supporter";
 
 export type UserRow = typeof duser.$inferSelect;
 
@@ -23,6 +27,21 @@ export interface SerializedUser {
     public: boolean;
     allow_explicit_dms: boolean;
     last_daily_at: string | null;
+    daily_last_claim_date: string | null;
+    daily_streak: number;
+    daily_best_streak: number;
+    daily_egg_id: number | null;
+    daily_egg_was_new: boolean;
+    daily_reroll_date: string | null;
+    daily_freeze_week: string | null;
+    daily_freezes_used: number;
+    daily_last_dm_date: string | null;
+    notify_web: boolean;
+    notify_dm: boolean;
+    notify_collections: boolean;
+    notify_votes: boolean;
+    notify_eggboard_secret: boolean;
+    notify_battle_wins: boolean;
 }
 
 export function serializeUser(row: UserRow): SerializedUser {
@@ -32,7 +51,22 @@ export function serializeUser(row: UserRow): SerializedUser {
         banned: row.banned,
         public: row.public,
         allow_explicit_dms: row.allowExplicitDms,
-        last_daily_at: row.lastDailyAt
+        last_daily_at: row.lastDailyAt,
+        daily_last_claim_date: row.dailyLastClaimDate,
+        daily_streak: row.dailyStreak,
+        daily_best_streak: row.dailyBestStreak,
+        daily_egg_id: row.dailyEggId,
+        daily_egg_was_new: row.dailyEggWasNew,
+        daily_reroll_date: row.dailyRerollDate,
+        daily_freeze_week: row.dailyFreezeWeek,
+        daily_freezes_used: row.dailyFreezesUsed,
+        daily_last_dm_date: row.dailyLastDmDate,
+        notify_web: row.notifyWeb,
+        notify_dm: row.notifyDm,
+        notify_collections: row.notifyCollections,
+        notify_votes: row.notifyVotes,
+        notify_eggboard_secret: row.notifyEggboardSecret,
+        notify_battle_wins: row.notifyBattleWins
     };
 }
 
@@ -68,6 +102,12 @@ export interface UserPatchInput {
     public?: boolean;
     allow_explicit_dms?: boolean;
     last_daily_at?: string | null;
+    notify_web?: boolean;
+    notify_dm?: boolean;
+    notify_collections?: boolean;
+    notify_votes?: boolean;
+    notify_eggboard_secret?: boolean;
+    notify_battle_wins?: boolean;
 }
 
 export async function updateUser(id: bigint, patch: UserPatchInput): Promise<UserRow> {
@@ -95,7 +135,13 @@ export async function updateUser(id: bigint, patch: UserPatchInput): Promise<Use
             public: patch.public ?? current.public,
             allowExplicitDms: patch.allow_explicit_dms ?? current.allowExplicitDms,
             lastDailyAt:
-                patch.last_daily_at !== undefined ? patch.last_daily_at : current.lastDailyAt
+                patch.last_daily_at !== undefined ? patch.last_daily_at : current.lastDailyAt,
+            notifyWeb: patch.notify_web ?? current.notifyWeb,
+            notifyDm: patch.notify_dm ?? current.notifyDm,
+            notifyCollections: patch.notify_collections ?? current.notifyCollections,
+            notifyVotes: patch.notify_votes ?? current.notifyVotes,
+            notifyEggboardSecret: patch.notify_eggboard_secret ?? current.notifyEggboardSecret,
+            notifyBattleWins: patch.notify_battle_wins ?? current.notifyBattleWins
         })
         .where(eq(duser.id, id));
 
@@ -218,10 +264,31 @@ export async function getUserStats(userId: bigint) {
     }
     const losses = finishedBattles.length - wins - ties;
 
-    const [[votesRow], [eggVotesRow]] = await Promise.all([
-        db.select({ c: count() }).from(battleVote).where(eq(battleVote.voterId, userId)),
-        db.select({ c: count() }).from(eggVote).where(eq(eggVote.voterId, userId))
-    ]);
+    const [[votesRow], [eggVotesRow], [stealsRow], [eggboardSecretRow], [langsRow]] =
+        await Promise.all([
+            db.select({ c: count() }).from(battleVote).where(eq(battleVote.voterId, userId)),
+            db.select({ c: count() }).from(eggVote).where(eq(eggVote.voterId, userId)),
+            db
+                .select({ c: count() })
+                .from(battle)
+                .where(and(eq(battle.winnerUserId, userId), isNotNull(battle.stolenEggId))),
+            db
+                .select({ c: count() })
+                .from(egg)
+                .where(
+                    and(
+                        eq(egg.creatorId, userId),
+                        eq(egg.eggboard, true),
+                        eq(egg.secret, true),
+                        eq(egg.pendingScan, false)
+                    )
+                ),
+            db
+                .select({ c: sql<number>`count(distinct ${egg.lang})::int` })
+                .from(userCollectedEggs)
+                .innerJoin(egg, eq(userCollectedEggs.eggId, egg.id))
+                .where(and(eq(userCollectedEggs.userId, userId), eq(egg.pendingScan, false)))
+        ]);
 
     const collectedCount = Number(collectedRow?.c ?? 0);
     const [colRankRow, creRankRow, batRankRow] = await Promise.all([
@@ -270,14 +337,51 @@ export async function getUserStats(userId: bigint) {
         return first?.rank !== undefined ? Number(first.rank) : null;
     };
 
+    const [isSupporter, achievementDefs] = await Promise.all([
+        isUserSupporter(userId),
+        getCachedAchievements()
+    ]);
+    const dailyStatus = computeDailyStatus(userRow, isSupporter);
+    const totalEggs = Number(totalEggsRow?.c ?? 0);
+    const collectedSecret = Number(collectedSecretRow?.c ?? 0);
+    const stealsCount = Number(stealsRow?.c ?? 0);
+    const eggboardSecretCreated = Number(eggboardSecretRow?.c ?? 0);
+    const collectedLangs = Number(langsRow?.c ?? 0);
+    const votesCast = Number(votesRow?.c ?? 0);
+    const eggVotesCast = Number(eggVotesRow?.c ?? 0);
+    const achievements = evaluateAchievements(achievementDefs, {
+        total_eggs: totalEggs,
+        collected: collectedCount,
+        collected_secret: collectedSecret,
+        collected_langs: collectedLangs,
+        created,
+        created_secret: createdSecret,
+        times_collected: timesCollected,
+        total_vote_score: totalVoteScore,
+        egg_wins: eggWins,
+        eggboard_secret_created: eggboardSecretCreated,
+        wins,
+        steals_count: stealsCount,
+        votes_cast: votesCast,
+        egg_votes_cast: eggVotesCast,
+        daily_streak: dailyStatus.streak,
+        daily_best_streak: dailyStatus.best_streak
+    });
+
     return {
         exists: true,
         user: serializeUser(userRow),
         stats: {
-            total_eggs: Number(totalEggsRow?.c ?? 0),
+            total_eggs: totalEggs,
             collected: collectedCount,
-            collected_secret: Number(collectedSecretRow?.c ?? 0),
+            collected_secret: collectedSecret,
             collected_rank: extractRank(colRankRow),
+            daily_streak: dailyStatus.streak,
+            daily_best_streak: dailyStatus.best_streak,
+            steals_count: stealsCount,
+            eggboard_secret_created: eggboardSecretCreated,
+            collected_langs: collectedLangs,
+            achievements,
             created,
             created_secret: createdSecret,
             times_collected: timesCollected,
@@ -315,31 +419,21 @@ export async function getDueDailyUsers(supporterIds: bigint[], limit = 20): Prom
         )
         .onConflictDoNothing();
 
-    const neverSent = await db
+    const todayUtc = utcDateKey(new Date());
+
+    return db
         .select()
         .from(duser)
-        .where(and(inArray(duser.id, supporterIds), isNull(duser.lastDailyAt)))
+        .where(
+            and(
+                inArray(duser.id, supporterIds),
+                or(isNull(duser.dailyLastClaimDate), ne(duser.dailyLastClaimDate, todayUtc)),
+                or(isNull(duser.dailyLastDmDate), ne(duser.dailyLastDmDate, todayUtc)),
+                sql`(${duser.lastDailyAt} IS NULL OR to_char(${duser.lastDailyAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD') != ${todayUtc})`
+            )
+        )
+        .orderBy(sql`${duser.lastDailyAt} ASC NULLS FIRST`, duser.id)
         .limit(limit);
-
-    if (neverSent.length >= limit) {
-        return neverSent;
-    }
-
-    const seen = new Set(neverSent.map((u) => u.id));
-    const remainingIds = supporterIds.filter((id) => !seen.has(id));
-    if (remainingIds.length === 0) {
-        return neverSent;
-    }
-
-    const cutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const rest = await db
-        .select()
-        .from(duser)
-        .where(and(inArray(duser.id, remainingIds), lte(duser.lastDailyAt, cutoffIso)))
-        .orderBy(duser.lastDailyAt)
-        .limit(limit - neverSent.length);
-
-    return [...neverSent, ...rest];
 }
 
 export async function getUserCollectedIds(userId: bigint): Promise<number[]> {

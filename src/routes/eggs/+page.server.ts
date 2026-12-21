@@ -1,4 +1,5 @@
 import type { Rating } from "$lib/server/db/bot-schema";
+import { getDailyStatusForUser } from "$lib/server/services/daily";
 import {
     browseEggs,
     listEggs,
@@ -16,12 +17,14 @@ const PAGE_SIZE = 24;
 
 export async function load({ url, parent, depends }) {
     depends("app:eggs");
-    const { viewerDiscordId, viewerIsGlobalMod, showExplicit } = await parent();
+    const { viewerDiscordId, viewerIsGlobalMod, viewerIsSupporter, showExplicit } = await parent();
     const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
 
     const tabParam = url.searchParams.get("tab") ?? "explore";
-    const tab: "explore" | "collected" | "created" =
-        tabParam === "collected" || tabParam === "created" ? tabParam : "explore";
+    const tab: "explore" | "collected" | "created" | "favorites" =
+        tabParam === "collected" || tabParam === "created" || tabParam === "favorites"
+            ? tabParam
+            : "explore";
 
     const q = url.searchParams.get("q")?.trim() ?? "";
     const rawRating = url.searchParams.get("rating")?.toUpperCase() ?? "";
@@ -40,9 +43,18 @@ export async function load({ url, parent, depends }) {
     const pageRaw = Number(url.searchParams.get("page") ?? "1");
     let pageNum = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
 
-    const languages = await listLanguagesSafe();
+    const [languages, daily] = await Promise.all([
+        listLanguagesSafe(),
+        viewerUserId
+            ? getDailyStatusForUser(viewerUserId, {
+                  isSupporter: viewerIsSupporter,
+                  showExplicit,
+                  viewerIsGlobalMod
+              })
+            : Promise.resolve(null)
+    ]);
 
-    if ((tab === "collected" || tab === "created") && !viewerUserId) {
+    if ((tab === "collected" || tab === "created" || tab === "favorites") && !viewerUserId) {
         return {
             tab,
             q,
@@ -59,6 +71,7 @@ export async function load({ url, parent, depends }) {
             eggs: [] as SerializedEgg[],
             creatorProfiles: {} as Record<string, WebUserProfile>,
             languages,
+            daily: null,
             needsSignIn: true
         };
     }
@@ -141,6 +154,7 @@ export async function load({ url, parent, depends }) {
         eggs,
         creatorProfiles,
         languages,
+        daily,
         needsSignIn: false
     };
 }

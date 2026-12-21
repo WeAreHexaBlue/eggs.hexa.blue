@@ -41,6 +41,18 @@ export async function PATCH(event) {
         if (typeof body.allow_explicit_dms === "boolean") {
             patch.allow_explicit_dms = body.allow_explicit_dms;
         }
+        if (typeof body.notify_web === "boolean") patch.notify_web = body.notify_web;
+        if (typeof body.notify_dm === "boolean") patch.notify_dm = body.notify_dm;
+        if (typeof body.notify_collections === "boolean") {
+            patch.notify_collections = body.notify_collections;
+        }
+        if (typeof body.notify_votes === "boolean") patch.notify_votes = body.notify_votes;
+        if (typeof body.notify_eggboard_secret === "boolean") {
+            patch.notify_eggboard_secret = body.notify_eggboard_secret;
+        }
+        if (typeof body.notify_battle_wins === "boolean") {
+            patch.notify_battle_wins = body.notify_battle_wins;
+        }
 
         if (actor.kind === "bot") {
             if (typeof body.banned === "boolean") patch.banned = body.banned;

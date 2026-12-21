@@ -70,6 +70,31 @@
         />
     {/if}
 
+    {#if data.showcase && (data.showcase.eggs.length > 0 || (data.isSelf && data.showcase.hidden_count > 0))}
+        <section class="grid gap-4">
+            <h2 class="text-2xl font-extrabold text-white">
+                📌 {m["users.showcase_title"]()} ({data.showcase.eggs.length})
+            </h2>
+            {#if data.isSelf && data.showcase.hidden_count > 0}
+                <p class="text-xs font-semibold text-sky-200">
+                    {m["users.showcase_hidden_note"]({
+                        count: String(data.showcase.hidden_count),
+                        limit: String(data.showcase.active_limit)
+                    })}
+                </p>
+            {/if}
+            <div class="eggs-grid">
+                {#each data.showcase.eggs as item (item.id)}
+                    <EggCard
+                        egg={item}
+                        creatorProfile={data.showcase.creator_profiles[String(item.id)] ?? null}
+                        canVote={Boolean(data.viewerDiscordId)}
+                    />
+                {/each}
+            </div>
+        </section>
+    {/if}
+
     <section class="grid gap-4">
         <h2 class="text-2xl font-extrabold text-white">
             {m["users.created_eggs"]()} ({data.total})
