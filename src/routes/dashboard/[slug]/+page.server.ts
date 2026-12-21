@@ -15,6 +15,7 @@ import {
     parseChannelRatingsJson
 } from "$lib/server/guild-settings";
 import { getOrCreateGuildRow, updateGuildRow } from "$lib/server/services/guilds";
+import { getGuildReachStats } from "$lib/server/services/servers";
 import {
     botOAuthUrl,
     createGuildInvite,
@@ -108,7 +109,11 @@ export async function load({ locals, request, params }) {
         }))
         .sort((a, b) => a.position - b.position);
 
-    const row = await getOrCreateGuildRow(BigInt(params.slug));
+    const guildIdBig = BigInt(params.slug);
+    const [row, reach] = await Promise.all([
+        getOrCreateGuildRow(guildIdBig),
+        getGuildReachStats(guildIdBig)
+    ]);
 
     return {
         guild: {
@@ -116,6 +121,7 @@ export async function load({ locals, request, params }) {
             name: botGuild.name ?? userGuild.name,
             icon: guildIconUrl(params.slug, botGuild.icon ?? userGuild.icon, 256)
         },
+        reach,
         settings: {
             lang: row.lang,
             allowExtLang: row.allowExtLang,

@@ -2,7 +2,9 @@
     import { enhance } from "$app/forms";
     import { tick } from "svelte";
 
+    import { resolve } from "$app/paths";
     import { RATINGS } from "$lib";
+    import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { GuildChannelRatings, GuildRatings, Rating } from "$lib/server/db/bot-schema";
     import type { ChannelRatingKey } from "$lib/server/guild-settings";
@@ -246,6 +248,64 @@
             <span class="text-blurple-light">{data.guild.name}</span>
         </h1>
     </header>
+
+    <section class="sect reach-card">
+        <div class="reach-head">
+            <div>
+                <h2>📈 {m["dashboard.slug.reach.title"]()}</h2>
+                <p>{m["dashboard.slug.reach.desc"]()}</p>
+            </div>
+            {#if data.reach.is_public}
+                <div class="reach-actions">
+                    {#if data.reach.public_rank}
+                        <span class="rank-pill">#{data.reach.public_rank}</span>
+                    {/if}
+                    <a
+                        href={resolve(localizedHref(`/servers/${data.guild.id}`) as "/")}
+                        class="reach-link"
+                    >
+                        {m["dashboard.slug.reach.view_public"]()} ↗
+                    </a>
+                </div>
+            {/if}
+        </div>
+        <div class="reach-grid">
+            <div class="reach-stat">
+                <span class="reach-label">🥚 {m["dashboard.slug.reach.eggs"]()}</span>
+                <span class="reach-value">{data.reach.egg_count}</span>
+                <span class="reach-sub">
+                    {m["dashboard.slug.reach.eggs_sub"]({
+                        secret: String(data.reach.secret_egg_count),
+                        eggboard: String(data.reach.eggboard_count)
+                    })}
+                </span>
+            </div>
+            <div class="reach-stat">
+                <span class="reach-label">🧺 {m["dashboard.slug.reach.collections"]()}</span>
+                <span class="reach-value">{data.reach.collections_count}</span>
+                <span class="reach-sub">
+                    {m["dashboard.slug.reach.collectors_sub"]({
+                        count: String(data.reach.unique_collectors)
+                    })}
+                </span>
+            </div>
+            <div class="reach-stat">
+                <span class="reach-label">▲ {m["dashboard.slug.reach.votes"]()}</span>
+                <span class="reach-value">{data.reach.total_vote_score}</span>
+            </div>
+            <div class="reach-stat">
+                <span class="reach-label">⚔️ {m["dashboard.slug.reach.wins"]()}</span>
+                <span class="reach-value">{data.reach.battle_wins_count}</span>
+            </div>
+            <div class="reach-stat">
+                <span class="reach-label">↗ {m["dashboard.slug.reach.join_clicks"]()}</span>
+                <span class="reach-value">{data.reach.join_clicks}</span>
+            </div>
+        </div>
+        {#if !data.reach.is_public}
+            <p class="hint mt-3">{m["dashboard.slug.reach.private_hint"]()}</p>
+        {/if}
+    </section>
 
     <form
         method="POST"
@@ -840,6 +900,54 @@
 
     .hint {
         @apply text-xs text-mist-400;
+    }
+
+    .reach-card {
+        @apply mb-4 rounded-2xl border border-white/10 bg-mist-800/95 p-5 shadow-lg;
+    }
+
+    .reach-head {
+        @apply mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between;
+
+        h2 {
+            @apply text-lg font-extrabold text-white;
+        }
+
+        p {
+            @apply text-xs text-gray-300;
+        }
+    }
+
+    .reach-actions {
+        @apply flex flex-wrap items-center gap-2;
+    }
+
+    .rank-pill {
+        @apply rounded-full border border-blurple-light/40 bg-blurple/20 px-2.5 py-0.5 text-xs font-bold text-blurple-light;
+    }
+
+    .reach-link {
+        @apply rounded-xl bg-mist-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-mist-600;
+    }
+
+    .reach-grid {
+        @apply grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5;
+    }
+
+    .reach-stat {
+        @apply flex flex-col gap-0.5 rounded-xl border border-white/10 bg-mist-950 p-3;
+    }
+
+    .reach-label {
+        @apply text-[11px] font-semibold text-gray-400;
+    }
+
+    .reach-value {
+        @apply text-xl font-extrabold text-white;
+    }
+
+    .reach-sub {
+        @apply text-[11px] text-gray-400;
     }
 
     .alert {

@@ -536,6 +536,7 @@ export interface ListEggsOptions {
     mode: "all" | "collected" | "created" | "favorites";
     userId?: bigint | null;
     guildId?: bigint | null;
+    originId?: bigint | null;
     isNsfw?: boolean;
     checkId?: number | null;
     query?: string | null;
@@ -688,6 +689,10 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
 
     if (opts.eggboardOnly) {
         conditions.push(eq(egg.eggboard, true));
+    }
+
+    if (opts.originId !== undefined && opts.originId !== null) {
+        conditions.push(eq(egg.originId, opts.originId));
     }
 
     const textQuery = (opts.query?.trim() ?? "").slice(0, MAX_SEARCH_QUERY_LEN);

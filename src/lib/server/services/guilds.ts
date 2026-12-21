@@ -36,6 +36,7 @@ const GUILD_SELECTION = {
     allowExtLang: guild.allowExtLang,
     description: guild.description,
     invite: guild.invite,
+    joinClicks: guild.joinClicks,
     logch: guild.logch,
     ratings: guild.ratings,
     viewJoinButton: guild.viewJoinButton,
@@ -54,6 +55,7 @@ export interface SerializedGuild {
     allow_ext_lang: boolean;
     description: string | null;
     invite: string | null;
+    join_clicks?: number;
     logch: string | null;
     ratings: GuildRatings;
     view_join_button: boolean;
@@ -78,6 +80,7 @@ export function serializeGuild(
         allow_ext_lang: row.allowExtLang,
         description: row.description,
         invite: row.invite,
+        join_clicks: row.joinClicks,
         logch: row.logch !== null ? row.logch.toString() : null,
         ratings: normalizeRatings(row.ratings),
         view_join_button: row.viewJoinButton,

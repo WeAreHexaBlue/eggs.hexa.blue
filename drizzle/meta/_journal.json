@@ -85,6 +85,13 @@
       "when": 1797809715280,
       "tag": "0011_feat_achievements",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797855822000,
+      "tag": "0012_feat_server_discovery",
+      "breakpoints": true
     }
   ]
 }

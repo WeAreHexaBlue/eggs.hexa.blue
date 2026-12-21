@@ -3,14 +3,20 @@ import { inArray } from "drizzle-orm";
 import { db } from "$lib/server/db";
 import { egg, type Rating } from "$lib/server/db/bot-schema";
 import { getLeaderboard, type LeaderboardCategory } from "$lib/server/services/leaderboards";
-import { resolveWebUserProfiles, type WebUserProfile } from "$lib/server/web-profiles";
+import {
+    resolveWebGuildSummaries,
+    resolveWebUserProfiles,
+    type WebGuildSummary,
+    type WebUserProfile
+} from "$lib/server/web-profiles";
 
 const CATEGORIES: LeaderboardCategory[] = [
     "collections",
     "creations",
     "votes",
     "battles",
-    "battlers"
+    "battlers",
+    "servers"
 ];
 
 export interface LeaderboardEggPreview {
@@ -37,12 +43,16 @@ export async function load({ url, parent }) {
     });
 
     const isEggCategory = category === "votes" || category === "battles";
+    const isServerCategory = category === "servers";
     const publicMap = new Map<string, boolean>();
     const userIds: Array<string | null> = [];
     const eggIds: number[] = [];
+    const guildIds: string[] = [];
 
     for (const entry of leaderboard.entries) {
-        if (isEggCategory) {
+        if (isServerCategory) {
+            guildIds.push(entry.id);
+        } else if (isEggCategory) {
             eggIds.push(Number(entry.id));
             if (entry.creator_id) {
                 userIds.push(entry.creator_id);
@@ -58,16 +68,18 @@ export async function load({ url, parent }) {
         }
     }
 
-    if (leaderboard.self) {
+    if (leaderboard.self && !isServerCategory) {
         userIds.push(leaderboard.self.id);
     }
 
-    const [resolvedProfiles, eggRows] = await Promise.all([
-        resolveWebUserProfiles(userIds, {
-            viewerUserId,
-            isGlobalMod: viewerIsGlobalMod,
-            publicMap
-        }),
+    const [resolvedProfiles, eggRows, guildSummaries] = await Promise.all([
+        !isServerCategory && userIds.length > 0
+            ? resolveWebUserProfiles(userIds, {
+                  viewerUserId,
+                  isGlobalMod: viewerIsGlobalMod,
+                  publicMap
+              })
+            : Promise.resolve<Record<string, WebUserProfile>>({}),
         isEggCategory && eggIds.length > 0
             ? db
                   .select({
@@ -79,11 +91,17 @@ export async function load({ url, parent }) {
                   })
                   .from(egg)
                   .where(inArray(egg.id, eggIds))
-            : Promise.resolve([])
+            : Promise.resolve([]),
+        isServerCategory && guildIds.length > 0
+            ? resolveWebGuildSummaries(guildIds)
+            : Promise.resolve<Record<string, WebGuildSummary>>({})
     ]);
 
     const profiles: Record<string, WebUserProfile> = {};
     const entries = leaderboard.entries.map((entry, idx) => {
+        if (isServerCategory) {
+            return entry;
+        }
         if (isEggCategory) {
             if (entry.creator_id && resolvedProfiles[entry.creator_id]) {
                 profiles[`row:${idx}`] = resolvedProfiles[entry.creator_id];
@@ -121,7 +139,9 @@ export async function load({ url, parent }) {
         category,
         leaderboard: { ...leaderboard, entries },
         isEggCategory,
+        isServerCategory,
         profiles,
+        guildSummaries,
         eggPreviews
     };
 }

@@ -14,7 +14,8 @@
         "creations",
         "votes",
         "battles",
-        "battlers"
+        "battlers",
+        "servers"
     ];
 
     function categoryLabel(cat: LeaderboardCategory): string {
@@ -22,6 +23,7 @@
         if (cat === "votes") return m["leaderboards.categories.votes"]();
         if (cat === "battles") return m["leaderboards.categories.battles"]();
         if (cat === "battlers") return m["leaderboards.categories.battlers"]();
+        if (cat === "servers") return m["leaderboards.categories.servers"]();
         return m["leaderboards.categories.collections"]();
     }
 
@@ -139,7 +141,13 @@
         {#if podium.length > 0}
             <section class="podium">
                 {#each podium as entry, idx (`${idx}:${entry.id}`)}
-                    {@const profile = data.isEggCategory ? null : data.profiles[`row:${idx}`]}
+                    {@const profile =
+                        data.isEggCategory || data.isServerCategory
+                            ? null
+                            : data.profiles[`row:${idx}`]}
+                    {@const guildSummary = data.isServerCategory
+                        ? data.guildSummaries[entry.id]
+                        : null}
                     {@const preview = data.isEggCategory ? data.eggPreviews[entry.id] : null}
                     <div class={`podium-card rank-${entry.rank}`}>
                         <div
@@ -148,7 +156,24 @@
                         >
                             <span class="medal">{medal(entry.rank)}</span>
                             <div class="podium-identity">
-                                {#if data.isEggCategory}
+                                {#if data.isServerCategory}
+                                    <a
+                                        href={resolve(localizedHref(`/servers/${entry.id}`) as "/")}
+                                        class="user-row hover:underline"
+                                    >
+                                        {#if guildSummary?.iconUrl}
+                                            <img
+                                                src={guildSummary.iconUrl}
+                                                alt=""
+                                                class="avatar"
+                                                referrerpolicy="no-referrer"
+                                            />
+                                        {/if}
+                                        <span class="entry-title">
+                                            {guildSummary?.name ?? `Server #${entry.id.slice(-4)}`}
+                                        </span>
+                                    </a>
+                                {:else if data.isEggCategory}
                                     {#if preview?.linkable}
                                         <a
                                             href={resolve(
@@ -213,9 +238,11 @@
                     <tr>
                         <th>{m["leaderboards.rank"]()}</th>
                         <th>
-                            {data.isEggCategory
-                                ? m["leaderboards.egg"]()
-                                : m["leaderboards.player"]()}
+                            {data.isServerCategory
+                                ? m["leaderboards.server"]()
+                                : data.isEggCategory
+                                  ? m["leaderboards.egg"]()
+                                  : m["leaderboards.player"]()}
                         </th>
                         <th class="text-right">{m["leaderboards.score"]()}</th>
                     </tr>
@@ -223,11 +250,42 @@
                 <tbody>
                     {#each entries as entry, idx (`${idx}:${entry.id}`)}
                         {@const profile = data.profiles[`row:${idx}`] ?? null}
+                        {@const guildSummary = data.isServerCategory
+                            ? (data.guildSummaries[entry.id] ?? null)
+                            : null}
                         {@const preview = data.isEggCategory ? data.eggPreviews[entry.id] : null}
                         <tr>
                             <td class="rank-cell">{medal(entry.rank)}</td>
                             <td>
-                                {#if data.isEggCategory}
+                                {#if data.isServerCategory}
+                                    <div class="flex flex-col gap-0.5">
+                                        <a
+                                            href={resolve(
+                                                localizedHref(`/servers/${entry.id}`) as "/"
+                                            )}
+                                            class="user-row hover:underline"
+                                        >
+                                            {#if guildSummary?.iconUrl}
+                                                <img
+                                                    src={guildSummary.iconUrl}
+                                                    alt=""
+                                                    class="avatar-sm"
+                                                    referrerpolicy="no-referrer"
+                                                />
+                                            {/if}
+                                            <span class="font-bold text-white">
+                                                {guildSummary?.name ??
+                                                    `Server #${entry.id.slice(-4)}`}
+                                            </span>
+                                        </a>
+                                        {#if entry.collections_count !== undefined}
+                                            <span class="text-xs text-gray-400">
+                                                🥚 {entry.collections_count}
+                                                {m["app.common.collections"]()}
+                                            </span>
+                                        {/if}
+                                    </div>
+                                {:else if data.isEggCategory}
                                     <div class="flex flex-col">
                                         {#if preview?.linkable}
                                             <a

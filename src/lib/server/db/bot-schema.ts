@@ -365,6 +365,7 @@ export const guild = pgTable(
         allowExtLang: boolean("allow_ext_lang").default(true).notNull(),
         description: text(),
         invite: text(),
+        joinClicks: integer("join_clicks").default(0).notNull(),
         logch: bigint({ mode: "bigint" }),
         ratings: jsonb()
             .$type<GuildRatings>()

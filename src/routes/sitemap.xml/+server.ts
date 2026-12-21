@@ -1,7 +1,7 @@
 import { baseLocale, locales } from "$lib/paraglide/runtime";
 import type { RequestEvent } from "./$types";
 
-const STATIC_PATHS = ["/", "/eggs", "/battles", "/leaderboards", "/supporter"];
+const STATIC_PATHS = ["/", "/eggs", "/battles", "/leaderboards", "/servers", "/supporter"];
 
 function localizedPath(path: string, locale: string): string {
     const prefix = locale === baseLocale ? "" : `/${locale}`;

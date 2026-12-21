@@ -623,17 +623,29 @@
                 {#if egg.origin_id}
                     <div class="meta-box">
                         <h3>{m["app.common.origin"]()}</h3>
-                        <p class="font-semibold text-white">
-                            {data.originGuild?.name ?? `Server #${egg.origin_id.slice(-4)}`}
-                        </p>
+                        {#if egg.origin_invite && isSafeHttpUrl(egg.origin_invite)}
+                            <a
+                                href={resolve(localizedHref(`/servers/${egg.origin_id}`) as "/")}
+                                class="font-semibold text-white hover:text-blurple-light hover:underline"
+                            >
+                                {data.originGuild?.name ?? `Server #${egg.origin_id.slice(-4)}`}
+                            </a>
+                        {:else}
+                            <p class="font-semibold text-white">
+                                {data.originGuild?.name ?? `Server #${egg.origin_id.slice(-4)}`}
+                            </p>
+                        {/if}
                         {#if egg.origin_description}
                             <p class="muted mt-1 text-xs">{egg.origin_description}</p>
                         {/if}
                         {#if egg.origin_invite && isSafeHttpUrl(egg.origin_invite)}
                             <a
-                                href={egg.origin_invite}
+                                href={resolve(
+                                    localizedHref(`/servers/${egg.origin_id}/join`) as "/"
+                                )}
                                 target="_blank"
                                 rel="noopener noreferrer"
+                                data-sveltekit-reload
                                 class="mt-2 inline-block text-xs font-bold text-blurple-light hover:underline"
                             >
                                 {m["eggs.detail.join_server"]()} ↗

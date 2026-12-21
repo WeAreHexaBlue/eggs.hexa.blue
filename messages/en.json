@@ -11,6 +11,7 @@
         "explore": "Explore",
         "battles": "Battles",
         "leaderboards": "Leaderboards",
+        "servers": "Servers",
         "dash": "Dashboard",
         "supporter": "Supporter",
         "support": "Support",
@@ -180,6 +181,19 @@
             "saving": "Saving…",
             "saved": "Settings saved.",
             "unsaved": "You have unsaved changes.",
+            "reach": {
+                "title": "Community Reach",
+                "desc": "How far your server's Eggs are traveling across Server Eggs.",
+                "view_public": "View Public Page",
+                "eggs": "Eggs Created",
+                "eggs_sub": "{secret} secret · {eggboard} Eggboard",
+                "collections": "Times Collected",
+                "collectors_sub": "{count} unique collectors",
+                "votes": "Total Vote Score",
+                "wins": "Egg Battle Wins",
+                "join_clicks": "Web Join Clicks",
+                "private_hint": "Enable Public Server below and create at least 1 Egg to appear in the /servers directory and Top Servers leaderboard."
+            },
             "errors": {
                 "unauthorized": "You need to sign in again.",
                 "not_found": "That server could not be found.",
@@ -443,11 +457,13 @@
             "creations": "Top Creators",
             "votes": "Top Voted Eggs",
             "battles": "Top Winning Eggs",
-            "battlers": "Top Battlers"
+            "battlers": "Top Battlers",
+            "servers": "Top Servers"
         },
         "your_rank": "Your Rank",
         "rank": "Rank",
         "player": "User",
+        "server": "Server",
         "egg": "Egg",
         "score": "Count / Score",
         "secret_egg": "Secret Egg",
@@ -559,6 +575,39 @@
         "discord_profile": "Discord Profile",
         "showcase_title": "Showcase Eggs",
         "showcase_hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit} (still saved if you resubscribe)."
+    },
+    "servers": {
+        "page_title": "Servers - Server Eggs",
+        "title": "Public Servers",
+        "subtitle": "Discover active communities creating and sharing Eggs — jump in and join them on Discord.",
+        "search_placeholder": "Search by server name, description, or ID…",
+        "all_langs": "All languages",
+        "sort": {
+            "eggs": "Most Eggs",
+            "collections": "Most Collected",
+            "votes": "Highest Voted",
+            "newest": "Recently Active"
+        },
+        "apply": "Filter",
+        "empty": "No public servers match your search yet.",
+        "no_description": "No description yet.",
+        "view_server": "View Server",
+        "join_server": "Join Server",
+        "stats": {
+            "eggs": "Eggs",
+            "collections": "Collections",
+            "votes": "Vote Score",
+            "wins": "Battle Wins",
+            "eggboard": "Eggboard"
+        },
+        "detail": {
+            "page_title": "{name} - Server Eggs",
+            "back_to_servers": "All Servers",
+            "eggboard_highlights": "Eggboard Highlights",
+            "public_eggs": "Public Eggs from this Server",
+            "sort_label": "Sort server Eggs",
+            "no_public_eggs": "No visible Eggs from this server yet."
+        }
     },
     "supporter": {
         "page_title": "Supporter - Server Eggs",
