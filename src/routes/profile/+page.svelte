@@ -29,6 +29,8 @@
     let explicitModalOpen = $state(false);
     let unpinningId = $state<number | null>(null);
     let showcaseError = $state<string | null>(null);
+    let removingBoost = $state(false);
+    let boostError = $state<string | null>(null);
 
     let syncedVersion = $state("");
     $effect(() => {
@@ -134,6 +136,25 @@
         }
     }
 
+    async function removeServerBoost() {
+        if (removingBoost || !data.serverBoost) return;
+        removingBoost = true;
+        boostError = null;
+        try {
+            const res = await fetch(`/api/v1/users/${data.discordId}/boost`, { method: "DELETE" });
+            if (!res.ok) {
+                const err = await readApiError(res, "Could not remove Server Boost.");
+                boostError = err.message;
+                return;
+            }
+            await invalidateAll();
+        } catch {
+            boostError = "Could not remove Server Boost.";
+        } finally {
+            removingBoost = false;
+        }
+    }
+
     async function toggleWebExplicit() {
         if (data.showExplicit) {
             setExplicitCookie(false);
@@ -213,6 +234,40 @@
                 : m["profile.supporter.learn_more"]()}
         </a>
     </section>
+
+    {#if data.viewerIsSupporter || data.serverBoost}
+        <section class="supporter-banner" class:active={Boolean(data.serverBoost)}>
+            <div>
+                <h2>💎 {m["profile.boost.title"]()}</h2>
+                {#if data.serverBoost}
+                    <p>
+                        {m["profile.boost.active_desc"]({
+                            name:
+                                data.boostedGuildSummary?.name ??
+                                `Server #${data.serverBoost.guild_id.slice(-4)}`,
+                            count: String(data.serverBoost.guild_boost_count),
+                            tier: String(data.serverBoost.guild_boost_tier)
+                        })}
+                    </p>
+                {:else}
+                    <p>{m["profile.boost.empty_desc"]()}</p>
+                {/if}
+                {#if boostError}
+                    <p class="mt-1 text-xs font-semibold text-red-300">{boostError}</p>
+                {/if}
+            </div>
+            {#if data.serverBoost}
+                <button
+                    type="button"
+                    class="btn-muted"
+                    disabled={removingBoost}
+                    onclick={removeServerBoost}
+                >
+                    {m["profile.boost.remove"]()}
+                </button>
+            {/if}
+        </section>
+    {/if}
 
     {#if data.stats}
         <UserStatsView stats={data.stats} showSecretLinks={true} showLockedAchievements={true} />

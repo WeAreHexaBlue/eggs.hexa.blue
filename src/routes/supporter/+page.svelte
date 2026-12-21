@@ -45,6 +45,11 @@
             emoji: "📌",
             title: m["supporter.perks.showcase.title"](),
             desc: m["supporter.perks.showcase.desc"]()
+        },
+        {
+            emoji: "🚀",
+            title: m["supporter.perks.boost.title"](),
+            desc: m["supporter.perks.boost.desc"]()
         }
     ]);
 </script>

@@ -1,0 +1,357 @@
+import { eq, inArray, isNotNull, and } from "drizzle-orm";
+
+import { ApiError } from "$lib/server/api/http";
+import {
+    BOOST_SWITCH_COOLDOWN_MS,
+    canSwitchBoost,
+    computeBoostTier,
+    effectiveAutoDropInterval,
+    effectiveEggboardEmoji,
+    guildRateLimitMultiplier,
+    isAutoDropDue,
+    type AutoDropIntervalHours,
+    type BoostTier
+} from "$lib/server/boosts";
+import { db } from "$lib/server/db";
+import { duser, guild, guildSupporterBoost } from "$lib/server/db/bot-schema";
+import { getOrCreateGuildRow } from "$lib/server/services/guilds";
+import { getOrCreateUser } from "$lib/server/services/users";
+import { getActiveSupporterIds, isUserSupporter } from "$lib/server/supporter";
+
+export interface GuildBoostSummary {
+    guild_id: string;
+    boost_count: number;
+    boost_tier: BoostTier;
+    rate_limit_multiplier: number;
+    public_booster_ids: string[];
+    private_booster_count: number;
+    eggboard_emoji: string | null;
+    effective_eggboard_emoji: string;
+    auto_drop_channel_id: string | null;
+    auto_drop_interval_hours: number | null;
+    effective_auto_drop_interval_hours: AutoDropIntervalHours | null;
+    auto_drop_last_at: string | null;
+}
+
+export interface UserBoostStatus {
+    user_id: string;
+    guild_id: string;
+    switched_at: string;
+    can_switch_free_at: string;
+    guild_boost_count: number;
+    guild_boost_tier: BoostTier;
+}
+
+export interface DueAutoDropGuild {
+    guild_id: string;
+    channel_id: string;
+    lang: string;
+    boost_count: number;
+    boost_tier: 1 | 2;
+    interval_hours: AutoDropIntervalHours;
+}
+
+export async function getActiveBoostCountsByGuild(
+    supporterIds?: Set<string>,
+    extraActiveUserIds?: Iterable<string>
+): Promise<Map<string, number>> {
+    const activeSet = new Set(supporterIds ?? (await getActiveSupporterIds()));
+    if (extraActiveUserIds) {
+        for (const uid of extraActiveUserIds) {
+            activeSet.add(uid);
+        }
+    }
+    const counts = new Map<string, number>();
+    if (activeSet.size === 0) return counts;
+
+    const rows = await db
+        .select({
+            userId: guildSupporterBoost.userId,
+            guildId: guildSupporterBoost.guildId
+        })
+        .from(guildSupporterBoost);
+
+    for (const row of rows) {
+        if (!activeSet.has(row.userId.toString())) continue;
+        const gid = row.guildId.toString();
+        counts.set(gid, (counts.get(gid) ?? 0) + 1);
+    }
+
+    return counts;
+}
+
+export async function getAllActiveGuildBoostTiers(): Promise<Record<string, 1 | 2>> {
+    const counts = await getActiveBoostCountsByGuild();
+    const out: Record<string, 1 | 2> = {};
+    for (const [gid, count] of counts.entries()) {
+        const tier = computeBoostTier(count);
+        if (tier >= 1) out[gid] = tier as 1 | 2;
+    }
+    return out;
+}
+
+export async function getGuildBoostSummary(
+    guildId: bigint,
+    opts: { viewerUserId?: bigint | null; viewerIsGlobalMod?: boolean } = {}
+): Promise<GuildBoostSummary> {
+    const [[guildRow], boostRows, activeSupporters] = await Promise.all([
+        db
+            .select({
+                eggboardEmoji: guild.eggboardEmoji,
+                autoDropChannelId: guild.autoDropChannelId,
+                autoDropIntervalHours: guild.autoDropIntervalHours,
+                autoDropLastAt: guild.autoDropLastAt
+            })
+            .from(guild)
+            .where(eq(guild.id, guildId))
+            .limit(1),
+        db
+            .select({
+                userId: guildSupporterBoost.userId,
+                isPublic: duser.public
+            })
+            .from(guildSupporterBoost)
+            .leftJoin(duser, eq(duser.id, guildSupporterBoost.userId))
+            .where(eq(guildSupporterBoost.guildId, guildId)),
+        getActiveSupporterIds()
+    ]);
+
+    const publicBoosterIds: string[] = [];
+    let privateBoosterCount = 0;
+    let boostCount = 0;
+
+    for (const row of boostRows) {
+        const uid = row.userId.toString();
+        if (!activeSupporters.has(uid)) continue;
+        boostCount++;
+        const isSelf = opts.viewerUserId !== undefined && opts.viewerUserId === row.userId;
+        if (row.isPublic !== false || isSelf || opts.viewerIsGlobalMod) {
+            publicBoosterIds.push(uid);
+        } else {
+            privateBoosterCount++;
+        }
+    }
+
+    const boostTier = computeBoostTier(boostCount);
+    const savedEmoji = guildRow?.eggboardEmoji ?? null;
+    const savedInterval = guildRow?.autoDropIntervalHours ?? null;
+
+    return {
+        guild_id: guildId.toString(),
+        boost_count: boostCount,
+        boost_tier: boostTier,
+        rate_limit_multiplier: guildRateLimitMultiplier(boostTier),
+        public_booster_ids: publicBoosterIds,
+        private_booster_count: privateBoosterCount,
+        eggboard_emoji: savedEmoji,
+        effective_eggboard_emoji: effectiveEggboardEmoji(savedEmoji, boostTier),
+        auto_drop_channel_id:
+            guildRow?.autoDropChannelId !== null && guildRow?.autoDropChannelId !== undefined
+                ? guildRow.autoDropChannelId.toString()
+                : null,
+        auto_drop_interval_hours: savedInterval,
+        effective_auto_drop_interval_hours: effectiveAutoDropInterval(savedInterval, boostTier),
+        auto_drop_last_at: guildRow?.autoDropLastAt ?? null
+    };
+}
+
+export async function getUserBoostStatus(
+    userId: bigint,
+    opts: { extraActiveUserIds?: Iterable<string> } = {}
+): Promise<UserBoostStatus | null> {
+    const [row] = await db
+        .select()
+        .from(guildSupporterBoost)
+        .where(eq(guildSupporterBoost.userId, userId))
+        .limit(1);
+    if (!row) return null;
+
+    const counts = await getActiveBoostCountsByGuild(undefined, opts.extraActiveUserIds);
+    const gid = row.guildId.toString();
+    const guildBoostCount = counts.get(gid) ?? 0;
+    const switchedMs = new Date(row.switchedAt).getTime();
+    const canSwitchFreeAt = new Date(
+        (Number.isFinite(switchedMs) ? switchedMs : Date.now()) + BOOST_SWITCH_COOLDOWN_MS
+    ).toISOString();
+
+    return {
+        user_id: userId.toString(),
+        guild_id: gid,
+        switched_at: row.switchedAt,
+        can_switch_free_at: canSwitchFreeAt,
+        guild_boost_count: guildBoostCount,
+        guild_boost_tier: computeBoostTier(guildBoostCount)
+    };
+}
+
+export async function setUserServerBoost(
+    userId: bigint,
+    targetGuildId: bigint,
+    opts: { isSupporterOverride?: boolean; botInOldGuild?: boolean } = {}
+): Promise<{ boost: UserBoostStatus; already: boolean; unlocked_tier_2: boolean }> {
+    const isSupporter =
+        opts.isSupporterOverride !== undefined
+            ? opts.isSupporterOverride
+            : await isUserSupporter(userId, { allowSingleFallback: true });
+    if (!isSupporter) {
+        throw new ApiError(
+            403,
+            "supporter_required",
+            "Only active Server Eggs Supporters can boost a server."
+        );
+    }
+
+    if (opts.isSupporterOverride === true) {
+        // Warm the single-user fallback cache for brand-new Discord subscribers.
+        await isUserSupporter(userId, { allowSingleFallback: true }).catch(() => false);
+    }
+    const extraActive = opts.isSupporterOverride === true ? [userId.toString()] : undefined;
+
+    await Promise.all([getOrCreateUser(userId), getOrCreateGuildRow(targetGuildId)]);
+
+    const [existing] = await db
+        .select()
+        .from(guildSupporterBoost)
+        .where(eq(guildSupporterBoost.userId, userId))
+        .limit(1);
+
+    const prevCounts = await getActiveBoostCountsByGuild(undefined, extraActive);
+    const prevTargetCount = prevCounts.get(targetGuildId.toString()) ?? 0;
+
+    if (existing && existing.guildId === targetGuildId) {
+        const status = await getUserBoostStatus(userId, { extraActiveUserIds: extraActive });
+        return {
+            boost: status!,
+            already: true,
+            unlocked_tier_2: false
+        };
+    }
+
+    if (existing) {
+        const check = canSwitchBoost(
+            existing.switchedAt,
+            targetGuildId.toString(),
+            existing.guildId.toString(),
+            opts.botInOldGuild ?? true
+        );
+        if (!check.allowed) {
+            throw new ApiError(
+                409,
+                "boost_cooldown",
+                "You can switch your boosted server once every 7 days.",
+                { next_switch_at: check.next_switch_at }
+            );
+        }
+
+        await db
+            .update(guildSupporterBoost)
+            .set({
+                guildId: targetGuildId,
+                switchedAt: new Date().toISOString()
+            })
+            .where(eq(guildSupporterBoost.userId, userId));
+    } else {
+        const nowIso = new Date().toISOString();
+        await db.insert(guildSupporterBoost).values({
+            userId,
+            guildId: targetGuildId,
+            createdAt: nowIso,
+            switchedAt: nowIso
+        });
+    }
+
+    const updated = await getUserBoostStatus(userId, { extraActiveUserIds: extraActive });
+    const unlockedTier2 = prevTargetCount === 1 && (updated?.guild_boost_count ?? 0) >= 2;
+    return {
+        boost: updated!,
+        already: false,
+        unlocked_tier_2: unlockedTier2
+    };
+}
+
+export async function removeUserServerBoost(userId: bigint): Promise<{
+    removed: boolean;
+    old_guild_id: string | null;
+    old_guild_boost_count: number;
+    old_guild_boost_tier: BoostTier;
+}> {
+    const deleted = await db
+        .delete(guildSupporterBoost)
+        .where(eq(guildSupporterBoost.userId, userId))
+        .returning({ guildId: guildSupporterBoost.guildId });
+
+    if (deleted.length === 0) {
+        return {
+            removed: false,
+            old_guild_id: null,
+            old_guild_boost_count: 0,
+            old_guild_boost_tier: 0
+        };
+    }
+
+    const oldGuildId = deleted[0].guildId.toString();
+    const counts = await getActiveBoostCountsByGuild();
+    const remaining = counts.get(oldGuildId) ?? 0;
+
+    return {
+        removed: true,
+        old_guild_id: oldGuildId,
+        old_guild_boost_count: remaining,
+        old_guild_boost_tier: computeBoostTier(remaining)
+    };
+}
+
+export async function getDueAutoDropGuilds(limit = 20): Promise<DueAutoDropGuild[]> {
+    const counts = await getActiveBoostCountsByGuild();
+    const boostedIds: bigint[] = [];
+    for (const [gid, count] of counts.entries()) {
+        if (count >= 1) boostedIds.push(BigInt(gid));
+    }
+    if (boostedIds.length === 0) return [];
+
+    const rows = await db
+        .select({
+            id: guild.id,
+            lang: guild.lang,
+            channelId: guild.autoDropChannelId,
+            intervalHours: guild.autoDropIntervalHours,
+            lastAt: guild.autoDropLastAt
+        })
+        .from(guild)
+        .where(
+            and(
+                inArray(guild.id, boostedIds),
+                isNotNull(guild.autoDropChannelId),
+                isNotNull(guild.autoDropIntervalHours)
+            )
+        );
+
+    const nowMs = Date.now();
+    const due: DueAutoDropGuild[] = [];
+
+    for (const row of rows) {
+        const gid = row.id.toString();
+        const boostCount = counts.get(gid) ?? 0;
+        const boostTier = computeBoostTier(boostCount);
+        if (boostTier === 0 || !row.channelId) continue;
+        const interval = effectiveAutoDropInterval(row.intervalHours, boostTier);
+        if (!interval || !isAutoDropDue(row.lastAt, interval, nowMs)) continue;
+        due.push({
+            guild_id: gid,
+            channel_id: row.channelId.toString(),
+            lang: row.lang || "en",
+            boost_count: boostCount,
+            boost_tier: boostTier as 1 | 2,
+            interval_hours: interval
+        });
+    }
+
+    return due.slice(0, Math.min(Math.max(limit, 1), 100));
+}
+
+export async function markGuildAutoDropSent(guildId: bigint): Promise<void> {
+    await db
+        .update(guild)
+        .set({ autoDropLastAt: new Date().toISOString() })
+        .where(eq(guild.id, guildId));
+}

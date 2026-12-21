@@ -64,9 +64,10 @@ export function eggTitleMarker(
 
 export function formatEggboardHeader(
     reactionCount: number,
-    sourceChannelId: bigint | string
+    sourceChannelId: bigint | string,
+    emoji = "🥚"
 ): string {
-    return `🥚 **${reactionCount}** · <#${sourceChannelId.toString()}>`;
+    return `${emoji || "🥚"} **${reactionCount}** · <#${sourceChannelId.toString()}>`;
 }
 
 export type EggboardIneligibleReason =

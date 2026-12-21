@@ -47,7 +47,7 @@
         </a>
     </div>
 
-    <header class="server-head">
+    <header class="server-head" class:boosted={data.boost.boost_tier >= 1}>
         <div class="identity">
             {#if data.summary.iconUrl}
                 <img src={data.summary.iconUrl} alt="" class="icon" referrerpolicy="no-referrer" />
@@ -63,9 +63,46 @@
                     {#if data.server.public_rank}
                         <span class="rank-pill">#{data.server.public_rank}</span>
                     {/if}
+                    {#if data.boost.boost_tier >= 1}
+                        <span class="boost-pill">
+                            💎 {data.boost.boost_tier >= 2
+                                ? m["servers.boost_tier_2"]({
+                                      count: String(data.boost.boost_count)
+                                  })
+                                : m["servers.boost_supported"]()}
+                        </span>
+                    {/if}
                 </div>
                 {#if data.server.description}
                     <p class="desc">{data.server.description}</p>
+                {/if}
+                {#if data.boost.boost_count > 0}
+                    <p class="boosters-note">
+                        💎 {m["servers.detail.boosted_by"]()}
+                        {#each data.boost.public_booster_ids as uid, idx (uid)}
+                            {@const prof = data.creatorProfiles[uid]}
+                            {#if idx > 0}<span>, </span>{/if}
+                            {#if prof?.linkable}
+                                <a
+                                    href={resolve(localizedHref(`/users/${uid}`) as "/")}
+                                    class="text-sky-200 hover:underline"
+                                >
+                                    {prof.displayName}
+                                </a>
+                            {:else}
+                                <span>{prof?.displayName ?? m["app.common.private_user"]()}</span>
+                            {/if}
+                        {/each}
+                        {#if data.boost.private_booster_count > 0}
+                            <span
+                                >{data.boost.public_booster_ids.length > 0 ? " + " : ""}{m[
+                                    "servers.detail.private_boosters"
+                                ]({
+                                    count: String(data.boost.private_booster_count)
+                                })}</span
+                            >
+                        {/if}
+                    </p>
                 {/if}
             </div>
         </div>
@@ -205,6 +242,10 @@
     .server-head {
         @apply flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl sm:flex-row sm:flex-wrap sm:justify-between;
 
+        &.boosted {
+            @apply border-sky-400/45;
+        }
+
         h1 {
             @apply text-2xl font-extrabold text-white sm:text-3xl;
         }
@@ -233,6 +274,14 @@
 
     .rank-pill {
         @apply rounded-full border border-blurple-light/40 bg-blurple/20 px-2.5 py-0.5 text-xs font-bold text-blurple-light;
+    }
+
+    .boost-pill {
+        @apply rounded-full border border-sky-400/45 bg-sky-400/15 px-2.5 py-0.5 text-xs font-bold text-sky-200;
+    }
+
+    .boosters-note {
+        @apply mt-1.5 text-xs text-gray-300;
     }
 
     .desc {

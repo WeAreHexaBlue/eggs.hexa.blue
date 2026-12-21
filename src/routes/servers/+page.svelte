@@ -100,6 +100,14 @@
                         <span class="lang-pill">{server.lang.toUpperCase()}</span>
                     </header>
 
+                    {#if (server.boost_count ?? 0) > 0}
+                        <span class="boost-pill">
+                            💎 {(server.boost_count ?? 0) >= 2
+                                ? m["servers.boost_tier_2"]({ count: String(server.boost_count) })
+                                : m["servers.boost_supported"]()}
+                        </span>
+                    {/if}
+
                     {#if server.description}
                         <p class="desc">{server.description}</p>
                     {:else}
@@ -225,6 +233,10 @@
 
     .lang-pill {
         @apply shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-gray-200;
+    }
+
+    .boost-pill {
+        @apply w-fit rounded-full border border-sky-400/45 bg-sky-400/15 px-2.5 py-0.5 text-[11px] font-bold text-sky-200;
     }
 
     .desc {

@@ -9,6 +9,11 @@ import {
     type GuildRatings,
     type Rating
 } from "$lib/server/db/bot-schema";
+import {
+    isValidAutoDropInterval,
+    isValidEggboardEmojiInput,
+    type AutoDropIntervalHours
+} from "$lib/server/boosts";
 import { ApiError, isValidDiscordInviteUrl } from "$lib/server/api/http";
 import { escapeLikePattern } from "$lib/server/search";
 import {
@@ -44,7 +49,11 @@ const GUILD_SELECTION = {
     channelRatingsRaw: sql<string>`${guild.channelRatings}::text`,
     eggboardChannelId: guild.eggboardChannelId,
     eggboardThreshold: guild.eggboardThreshold,
-    eggboardSecretEnabled: guild.eggboardSecretEnabled
+    eggboardSecretEnabled: guild.eggboardSecretEnabled,
+    eggboardEmoji: guild.eggboardEmoji,
+    autoDropChannelId: guild.autoDropChannelId,
+    autoDropIntervalHours: guild.autoDropIntervalHours,
+    autoDropLastAt: guild.autoDropLastAt
 };
 
 export type GuildRow = NonNullable<Awaited<ReturnType<typeof findGuildRow>>>;
@@ -65,6 +74,10 @@ export interface SerializedGuild {
     eggboard_channel_id: string | null;
     eggboard_threshold: number;
     eggboard_secret_enabled: boolean;
+    eggboard_emoji: string | null;
+    auto_drop_channel_id: string | null;
+    auto_drop_interval_hours: number | null;
+    auto_drop_last_at: string | null;
     egg_count?: number;
     filtered_count?: number;
 }
@@ -90,7 +103,12 @@ export function serializeGuild(
         eggboard_channel_id:
             row.eggboardChannelId !== null ? row.eggboardChannelId.toString() : null,
         eggboard_threshold: normalizeEggboardThreshold(row.eggboardThreshold),
-        eggboard_secret_enabled: row.eggboardSecretEnabled
+        eggboard_secret_enabled: row.eggboardSecretEnabled,
+        eggboard_emoji: row.eggboardEmoji ?? null,
+        auto_drop_channel_id:
+            row.autoDropChannelId !== null ? row.autoDropChannelId.toString() : null,
+        auto_drop_interval_hours: row.autoDropIntervalHours ?? null,
+        auto_drop_last_at: row.autoDropLastAt ?? null
     };
 
     if (stats?.egg_count !== undefined) out.egg_count = stats.egg_count;
@@ -161,6 +179,9 @@ export interface GuildPatchInput {
     eggboard_channel_id?: bigint | null;
     eggboard_threshold?: number;
     eggboard_secret_enabled?: boolean;
+    eggboard_emoji?: string | null;
+    auto_drop_channel_id?: bigint | null;
+    auto_drop_interval_hours?: AutoDropIntervalHours | number | null;
 }
 
 export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promise<GuildRow> {
@@ -269,6 +290,34 @@ export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promis
         nextEggboardThreshold = patch.eggboard_threshold;
     }
 
+    let nextEggboardEmoji = current.eggboardEmoji ?? null;
+    if (patch.eggboard_emoji !== undefined) {
+        const cleanEmoji = patch.eggboard_emoji?.trim() || null;
+        if (cleanEmoji && !isValidEggboardEmojiInput(cleanEmoji)) {
+            throw new ApiError(
+                400,
+                "invalid_eggboard_emoji",
+                "Eggboard emoji must be a single Unicode emoji or custom server emoji."
+            );
+        }
+        nextEggboardEmoji = cleanEmoji;
+    }
+
+    let nextAutoDropInterval = current.autoDropIntervalHours ?? null;
+    if (patch.auto_drop_interval_hours !== undefined) {
+        if (patch.auto_drop_interval_hours === null) {
+            nextAutoDropInterval = null;
+        } else if (!isValidAutoDropInterval(patch.auto_drop_interval_hours)) {
+            throw new ApiError(
+                400,
+                "invalid_auto_drop_interval",
+                "Auto-Drop interval must be 3, 6, 12, or 24 hours."
+            );
+        } else {
+            nextAutoDropInterval = patch.auto_drop_interval_hours;
+        }
+    }
+
     await db
         .update(guild)
         .set({
@@ -286,7 +335,13 @@ export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promis
                     ? patch.eggboard_channel_id
                     : current.eggboardChannelId,
             eggboardThreshold: nextEggboardThreshold,
-            eggboardSecretEnabled: patch.eggboard_secret_enabled ?? current.eggboardSecretEnabled
+            eggboardSecretEnabled: patch.eggboard_secret_enabled ?? current.eggboardSecretEnabled,
+            eggboardEmoji: nextEggboardEmoji,
+            autoDropChannelId:
+                patch.auto_drop_channel_id !== undefined
+                    ? patch.auto_drop_channel_id
+                    : current.autoDropChannelId,
+            autoDropIntervalHours: nextAutoDropInterval
         })
         .where(eq(guild.id, id));
 

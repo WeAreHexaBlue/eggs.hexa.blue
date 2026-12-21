@@ -386,10 +386,48 @@ export const guild = pgTable(
             .notNull(),
         eggboardChannelId: bigint("eggboard_channel_id", { mode: "bigint" }),
         eggboardThreshold: integer("eggboard_threshold").default(5).notNull(),
-        eggboardSecretEnabled: boolean("eggboard_secret_enabled").default(true).notNull()
+        eggboardSecretEnabled: boolean("eggboard_secret_enabled").default(true).notNull(),
+        eggboardEmoji: varchar("eggboard_emoji", { length: 64 }),
+        autoDropChannelId: bigint("auto_drop_channel_id", { mode: "bigint" }),
+        autoDropIntervalHours: integer("auto_drop_interval_hours"),
+        autoDropLastAt: timestamp("auto_drop_last_at", { withTimezone: true, mode: "string" })
     },
     (table) => [
-        index("idx_guild_id_b011ce").using("btree", table.id.asc().nullsLast().op("int8_ops"))
+        index("idx_guild_id_b011ce").using("btree", table.id.asc().nullsLast().op("int8_ops")),
+        check(
+            "chk_guild_auto_drop_interval",
+            sql`${table.autoDropIntervalHours} IS NULL OR ${table.autoDropIntervalHours} IN (3, 6, 12, 24)`
+        )
+    ]
+);
+
+export const guildSupporterBoost = pgTable(
+    "guild_supporter_boost",
+    {
+        userId: bigint("user_id", { mode: "bigint" }).primaryKey().notNull(),
+        guildId: bigint("guild_id", { mode: "bigint" }).notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull(),
+        switchedAt: timestamp("switched_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull()
+    },
+    (table) => [
+        index("idx_guild_supporter_boost_guild").using(
+            "btree",
+            table.guildId.asc().nullsLast().op("int8_ops")
+        ),
+        foreignKey({
+            columns: [table.userId],
+            foreignColumns: [duser.id],
+            name: "guild_supporter_boost_user_id_fkey"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.guildId],
+            foreignColumns: [guild.id],
+            name: "guild_supporter_boost_guild_id_fkey"
+        }).onDelete("cascade")
     ]
 );
 

@@ -92,6 +92,13 @@
       "when": 1797855822000,
       "tag": "0012_feat_server_discovery",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797856218607,
+      "tag": "0013_feat_supporter_boosts",
+      "breakpoints": true
     }
   ]
 }

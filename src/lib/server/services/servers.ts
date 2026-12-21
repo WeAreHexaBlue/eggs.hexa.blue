@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 
 import { isValidDiscordInviteUrl } from "$lib/server/api/http";
+import { computeBoostTier, type BoostTier } from "$lib/server/boosts";
 import { db } from "$lib/server/db";
 import { guild } from "$lib/server/db/bot-schema";
 import { langBase } from "$lib/server/languages";
@@ -9,6 +10,7 @@ import {
     isPublicDiscoverableGuild,
     type ServerDirectorySort
 } from "$lib/server/servers";
+import { getActiveBoostCountsByGuild } from "$lib/server/services/boosts";
 import { isCrawlerUserAgent } from "$lib/web-app";
 
 export interface PublicServerEntry {
@@ -23,6 +25,8 @@ export interface PublicServerEntry {
     battle_wins_count: number;
     join_clicks: number;
     latest_egg_at: string | null;
+    boost_count?: number;
+    boost_tier?: BoostTier;
 }
 
 export interface GuildReachStats {
@@ -170,9 +174,18 @@ export async function listPublicServers(opts: {
     ]);
 
     const totalRow = extractRows<{ total: number | string }>(countRes)[0];
+    const boostCounts = await getActiveBoostCountsByGuild();
     const servers = extractRows<RawServerRow>(rowsRes)
         .filter((row) => isValidDiscordInviteUrl(row.invite))
-        .map(serializeServerRow);
+        .map((row) => {
+            const base = serializeServerRow(row);
+            const boostCount = boostCounts.get(base.id) ?? 0;
+            return {
+                ...base,
+                boost_count: boostCount,
+                boost_tier: computeBoostTier(boostCount)
+            };
+        });
 
     return {
         servers,
@@ -255,9 +268,16 @@ export async function getPublicServerShowcase(
         return null;
     }
 
-    const publicRank = await computePublicGuildRank(eggCount);
+    const [publicRank, boostCounts] = await Promise.all([
+        computePublicGuildRank(eggCount),
+        getActiveBoostCountsByGuild()
+    ]);
+    const base = serializeServerRow(row);
+    const boostCount = boostCounts.get(base.id) ?? 0;
     return {
-        ...serializeServerRow(row),
+        ...base,
+        boost_count: boostCount,
+        boost_tier: computeBoostTier(boostCount),
         public_rank: publicRank
     };
 }

@@ -293,6 +293,23 @@ export async function fetchGuildChannels(guildId: string): Promise<DiscordChanne
     return Array.isArray(data) ? (data as DiscordChannel[]) : [];
 }
 
+export async function fetchGuildEmojis(
+    guildId: string
+): Promise<Array<{ id: string; name: string; animated?: boolean }>> {
+    try {
+        const res = await fetch(`${DISCORD_API}/guilds/${guildId}/emojis`, {
+            headers: botHeaders()
+        });
+        if (!res.ok) return [];
+        const data = (await res.json()) as unknown;
+        return Array.isArray(data)
+            ? (data as Array<{ id: string; name: string; animated?: boolean }>)
+            : [];
+    } catch {
+        return [];
+    }
+}
+
 export async function createGuildInvite(channelId: string): Promise<string | null> {
     const res = await fetch(`${DISCORD_API}/channels/${channelId}/invites`, {
         method: "POST",

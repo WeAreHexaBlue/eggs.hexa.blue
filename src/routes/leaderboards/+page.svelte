@@ -172,6 +172,16 @@
                                         <span class="entry-title">
                                             {guildSummary?.name ?? `Server #${entry.id.slice(-4)}`}
                                         </span>
+                                        {#if (entry.boost_count ?? 0) > 0}
+                                            <span
+                                                class="text-xs font-bold text-sky-300"
+                                                title={m["servers.boost_supported"]()}
+                                            >
+                                                💎{(entry.boost_count ?? 0) >= 2
+                                                    ? ` ×${entry.boost_count}`
+                                                    : ""}
+                                            </span>
+                                        {/if}
                                     </a>
                                 {:else if data.isEggCategory}
                                     {#if preview?.linkable}
@@ -277,6 +287,16 @@
                                                 {guildSummary?.name ??
                                                     `Server #${entry.id.slice(-4)}`}
                                             </span>
+                                            {#if (entry.boost_count ?? 0) > 0}
+                                                <span
+                                                    class="text-xs font-bold text-sky-300"
+                                                    title={m["servers.boost_supported"]()}
+                                                >
+                                                    💎{(entry.boost_count ?? 0) >= 2
+                                                        ? ` ×${entry.boost_count}`
+                                                        : ""}
+                                                </span>
+                                            {/if}
                                         </a>
                                         {#if entry.collections_count !== undefined}
                                             <span class="text-xs text-gray-400">

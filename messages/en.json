@@ -176,6 +176,32 @@
                     "desc": "Automatically promote an Eggboard Egg to Secret once it reaches twice the reaction threshold."
                 }
             },
+            "boost": {
+                "title": "Supporter Server Boost Perks",
+                "desc": "Unlocked when at least 1 active 💎 Supporter boosts this server with /boost set.",
+                "tier_0": "No active boosts — perks are paused (saved settings stay intact).",
+                "tier_1": "Tier 1 Active ({count} boost) — 1.5× rate-limits, custom Eggboard emoji, and 6h–24h Auto-Drop unlocked.",
+                "tier_2": "Tier 2 Super-Boosted ({count} boosts) — 2× rate-limits, custom Eggboard emoji, and 3h–24h Auto-Drop unlocked!",
+                "boosted_by": "Boosted by:",
+                "private_boosters": "{count} private booster(s)",
+                "emoji": {
+                    "title": "Custom Eggboard Emoji",
+                    "desc": "Replace 🥚 with a Unicode emoji or custom emoji from this server. Leave blank for 🥚.",
+                    "placeholder": "🥚"
+                },
+                "auto_drop_channel": {
+                    "title": "Auto-Drop Egg Channel",
+                    "desc": "Periodically drop a random Egg into this channel (respects channel NSFW/rating rules).",
+                    "none": "Disabled"
+                },
+                "auto_drop_interval": {
+                    "title": "Auto-Drop Interval",
+                    "desc": "How often to post a random Egg (3h requires Tier 2 — 2+ active boosts).",
+                    "hours": "Every {hours}h",
+                    "tier_2_suffix": "(Tier 2)"
+                },
+                "paused_note": "Saved settings are soft-paused until a 💎 Supporter boosts this server again."
+            },
             "save": "Save changes",
             "reset": "Reset",
             "saving": "Saving…",
@@ -206,6 +232,11 @@
                 "invalid_battle_time": "Battle duration must be a whole number of minutes.",
                 "invalid_eggboard_channel": "Please choose a valid text channel for the Eggboard.",
                 "invalid_eggboard_threshold": "Eggboard reaction threshold must be a whole number between 1 and 1000.",
+                "invalid_eggboard_emoji": "Eggboard emoji must be a single Unicode emoji or a custom emoji from this server.",
+                "invalid_auto_drop_channel": "Please choose a valid text channel for Auto-Drop.",
+                "invalid_auto_drop_interval": "Auto-Drop interval must be 3, 6, 12, or 24 hours.",
+                "boost_required": "This server needs at least 1 active 💎 Supporter Boost to configure this perk.",
+                "boost_tier_2_required": "3-hour Auto-Drop requires Tier 2 (2+ active 💎 Supporter Boosts).",
                 "invite_failed": "Could not create an invite. Make sure Server Eggs can create invites in this server.",
                 "save_failed": "Something went wrong while saving. Please try again.",
                 "unknown": "Something went wrong. Please try again."
@@ -491,6 +522,12 @@
             "view_perks": "View perks",
             "learn_more": "Learn more"
         },
+        "boost": {
+            "title": "Server Boost",
+            "active_desc": "Boosting {name} ({count} active boost(s), Tier {tier}). Use /boost set in another server to switch (7-day cooldown).",
+            "empty_desc": "Run /boost set in any Discord server to unlock a custom Eggboard emoji, Auto-Drop Egg channel, and boosted guild rate-limits!",
+            "remove": "Remove Boost"
+        },
         "notifications": {
             "title": "Notifications",
             "empty": "No creator milestone notifications yet.",
@@ -593,6 +630,8 @@
         "no_description": "No description yet.",
         "view_server": "View Server",
         "join_server": "Join Server",
+        "boost_supported": "Supported Server",
+        "boost_tier_2": "Super-Boosted ×{count}",
         "stats": {
             "eggs": "Eggs",
             "collections": "Collections",
@@ -606,7 +645,9 @@
             "eggboard_highlights": "Eggboard Highlights",
             "public_eggs": "Public Eggs from this Server",
             "sort_label": "Sort server Eggs",
-            "no_public_eggs": "No visible Eggs from this server yet."
+            "no_public_eggs": "No visible Eggs from this server yet.",
+            "boosted_by": "Boosted by:",
+            "private_boosters": "{count} private booster(s)"
         }
     },
     "supporter": {
@@ -648,6 +689,10 @@
             "showcase": {
                 "title": "6 Showcase Egg Slots",
                 "desc": "Pin up to 6 of your favorite collected or created Eggs to your public profile and /stats (double the free limit of 3)."
+            },
+            "boost": {
+                "title": "Boost 1 Server (Stackable!)",
+                "desc": "Use /boost set to give any server a 💎 badge, custom Eggboard emoji, scheduled Auto-Drop Egg channel, and 1.5× guild rate-limits. Two or more Supporters boosting the same server unlock Tier 2 (2× rate-limits + 3h Auto-Drop)!"
             }
         },
         "fair_play_title": "Strictly fair & open source",

@@ -1,8 +1,10 @@
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 
 import { isValidDiscordInviteUrl } from "$lib/server/api/http";
+import { computeBoostTier, type BoostTier } from "$lib/server/boosts";
 import { db } from "$lib/server/db";
 import { battle, duser, egg, userCollectedEggs } from "$lib/server/db/bot-schema";
+import { getActiveBoostCountsByGuild } from "$lib/server/services/boosts";
 
 export type LeaderboardCategory =
     "collections" | "creations" | "battles" | "battlers" | "votes" | "servers";
@@ -16,6 +18,8 @@ export interface LeaderboardEntry {
     creator_public?: boolean;
     collections_count?: number;
     invite?: string | null;
+    boost_count?: number;
+    boost_tier?: BoostTier;
 }
 
 function extractRows<T>(res: unknown): T[] {
@@ -269,14 +273,21 @@ export async function getLeaderboard(
             .filter((row) => Boolean(row.invite && isValidDiscordInviteUrl(row.invite)))
             .slice(0, limit);
 
+        const boostCounts = await getActiveBoostCountsByGuild();
         const entries: LeaderboardEntry[] = assignCompetitionRanks(
-            validRows.map((row, idx) => ({
-                id: String(row.id),
-                count: Number(row.egg_count),
-                rank: idx + 1,
-                collections_count: Number(row.collections_count),
-                invite: row.invite
-            }))
+            validRows.map((row, idx) => {
+                const id = String(row.id);
+                const boostCount = boostCounts.get(id) ?? 0;
+                return {
+                    id,
+                    count: Number(row.egg_count),
+                    rank: idx + 1,
+                    collections_count: Number(row.collections_count),
+                    invite: row.invite,
+                    boost_count: boostCount,
+                    boost_tier: computeBoostTier(boostCount)
+                };
+            })
         );
 
         let self: LeaderboardEntry | null = null;
@@ -329,12 +340,16 @@ export async function getLeaderboard(
                         AND ea.egg_count > ${selfCount}
                 `);
                 const rankRow = extractRows<{ rank: number | string }>(rankRes)[0];
+                const id = String(selfRow.id);
+                const boostCount = boostCounts.get(id) ?? 0;
                 self = {
-                    id: String(selfRow.id),
+                    id,
                     count: selfCount,
                     rank: Number(rankRow?.rank ?? 1),
                     collections_count: Number(selfRow.collections_count),
-                    invite: selfRow.invite
+                    invite: selfRow.invite,
+                    boost_count: boostCount,
+                    boost_tier: computeBoostTier(boostCount)
                 };
             }
         }

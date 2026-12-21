@@ -1,6 +1,7 @@
 import { error } from "@sveltejs/kit";
 
 import { MAX_PG_BIGINT } from "$lib/server/api/http";
+import { getGuildBoostSummary } from "$lib/server/services/boosts";
 import { listEggs, redactEggForViewer } from "$lib/server/services/eggs";
 import { getPublicServerShowcase } from "$lib/server/services/servers";
 import { resolveWebGuildSummaries, resolveWebUserProfiles } from "$lib/server/web-profiles";
@@ -42,7 +43,7 @@ export async function load({ params, url, parent }) {
             viewerUserId
         });
 
-    const [guildSummaries, highlightsRes, initialPage] = await Promise.all([
+    const [guildSummaries, highlightsRes, initialPage, boost] = await Promise.all([
         resolveWebGuildSummaries([guildId]),
         listEggs({
             mode: "all",
@@ -55,7 +56,8 @@ export async function load({ params, url, parent }) {
             offset: 0,
             viewerUserId
         }),
-        fetchPage(pageNum)
+        fetchPage(pageNum),
+        getGuildBoostSummary(guildId, { viewerUserId, viewerIsGlobalMod })
     ]);
 
     let eggsPage = initialPage;
@@ -67,7 +69,8 @@ export async function load({ params, url, parent }) {
 
     const creatorIds = [
         ...highlightsRes.eggs.map((item) => item.creator_id),
-        ...eggsPage.eggs.map((item) => item.creator_id)
+        ...eggsPage.eggs.map((item) => item.creator_id),
+        ...boost.public_booster_ids
     ];
     const creatorProfiles = await resolveWebUserProfiles(creatorIds, {
         viewerUserId,
@@ -79,6 +82,7 @@ export async function load({ params, url, parent }) {
 
     return {
         server,
+        boost,
         summary: guildSummaries[server.id] ?? {
             id: server.id,
             name: `Server #${server.id.slice(-4)}`,

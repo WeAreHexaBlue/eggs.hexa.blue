@@ -16,6 +16,7 @@ import {
     type LogEggPayload
 } from "$lib/server/discord";
 import { getAllBotLocaleData, pickLocale } from "$lib/server/languages";
+import { getGuildBoostSummary } from "$lib/server/services/boosts";
 import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
 import {
     downloadUrlToBuffer,
@@ -445,6 +446,7 @@ export async function finishCsamScan(
             .returning();
         if (!claimed) continue;
 
+        const boostSummary = await getGuildBoostSummary(boardGuildRow.id);
         const boardMsgId = await postEggboardMessage({
             guildId: boardGuildRow.id,
             guildLang: boardGuildRow.lang,
@@ -453,6 +455,7 @@ export async function finishCsamScan(
             sourceChannelId: entry.sourceChannelId,
             sourceMessageId: entry.sourceMessageId,
             reactionCount: entry.reactionCount,
+            emoji: boostSummary.effective_eggboard_emoji,
             egg: logEggPayload
         });
 
