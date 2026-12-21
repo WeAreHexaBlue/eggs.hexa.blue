@@ -687,3 +687,31 @@ export const battleChallenge = pgTable(
         }).onDelete("set null")
     ]
 );
+
+export const seasonalEvent = pgTable(
+    "seasonal_event",
+    {
+        id: bigserial({ mode: "bigint" }).primaryKey().notNull(),
+        key: varchar({ length: 64 }).notNull(),
+        name: varchar({ length: 100 }).notNull(),
+        emoji: varchar({ length: 32 }).notNull(),
+        accentColor: varchar("accent_color", { length: 7 }).default("#f59e0b").notNull(),
+        tag: varchar({ length: 24 }).notNull(),
+        description: text(),
+        startsAt: timestamp("starts_at", { withTimezone: true, mode: "string" }).notNull(),
+        endsAt: timestamp("ends_at", { withTimezone: true, mode: "string" }).notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull()
+    },
+    (table) => [
+        unique("seasonal_event_key_key").on(table.key),
+        index("idx_seasonal_event_window").using(
+            "btree",
+            table.startsAt.asc().nullsLast().op("timestamptz_ops"),
+            table.endsAt.asc().nullsLast().op("timestamptz_ops")
+        ),
+        index("idx_seasonal_event_tag").using("btree", table.tag.asc().nullsLast().op("text_ops")),
+        check("chk_seasonal_event_window", sql`${table.endsAt} > ${table.startsAt}`)
+    ]
+);

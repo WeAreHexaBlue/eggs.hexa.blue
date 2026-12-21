@@ -436,6 +436,11 @@
         return m["eggs.filters.sort_newest"]();
     }
 
+    function eventBadgeFor(tags: string[] | undefined) {
+        if (!tags?.length || !data.activeEvents?.length) return null;
+        return data.activeEvents.find((ev) => tags.includes(ev.tag)) ?? null;
+    }
+
     async function signInHere() {
         await authClient.signIn.social({
             provider: "discord",
@@ -690,6 +695,50 @@
         {/if}
     </section>
 
+    {#if data.activeEvents.length > 0}
+        <section class="grid gap-2.5">
+            {#each data.activeEvents as ev (ev.id)}
+                <div
+                    class="flex flex-col items-center justify-between gap-3 rounded-2xl border border-white/10 bg-mist-800/95 px-4 py-3 shadow-lg sm:flex-row"
+                    style:border-left={`4px solid ${ev.accent_color}`}
+                >
+                    <div class="min-w-0 text-center sm:text-left">
+                        <p class="text-sm font-extrabold text-white">
+                            {ev.emoji}
+                            {ev.name}
+                            <span
+                                class="ml-1.5 rounded-full border bg-black/35 px-2 py-0.5 text-xs font-bold"
+                                style:border-color={ev.accent_color}
+                                style:color={ev.accent_color}
+                            >
+                                #{ev.tag}
+                            </span>
+                        </p>
+                        {#if ev.description}
+                            <p class="mt-0.5 truncate text-xs text-gray-300">{ev.description}</p>
+                        {/if}
+                    </div>
+                    <div class="flex shrink-0 flex-wrap items-center justify-center gap-2">
+                        <a
+                            href={resolve(
+                                localizedHref(`/eggs?tag=${encodeURIComponent(ev.tag)}`) as "/"
+                            )}
+                            class="btn-primary text-xs"
+                        >
+                            {m["events.banner_filter"]({ tag: ev.tag })}
+                        </a>
+                        <a
+                            href={resolve(localizedHref("/events") as "/")}
+                            class="btn-muted text-xs"
+                        >
+                            {m["events.banner_leaderboard"]()} →
+                        </a>
+                    </div>
+                </div>
+            {/each}
+        </section>
+    {/if}
+
     <nav class="tabs" aria-label="Egg views">
         <a href={resolve(tabHref("explore") as "/")} class:active={data.tab === "explore"}>
             {m["eggs.tabs.explore"]()}
@@ -849,6 +898,7 @@
                     egg={item}
                     creatorProfile={data.creatorProfiles[String(item.id)] ?? null}
                     canVote={Boolean(data.viewerDiscordId)}
+                    eventBadge={eventBadgeFor(item.tags)}
                 />
             {/each}
         </div>

@@ -14,9 +14,16 @@
         creatorProfile?: WebUserProfile | null;
         canVote?: boolean;
         compact?: boolean;
+        eventBadge?: { name: string; emoji: string; accent_color: string } | null;
     }
 
-    let { egg, creatorProfile = null, canVote = false, compact = true }: Props = $props();
+    let {
+        egg,
+        creatorProfile = null,
+        canVote = false,
+        compact = true,
+        eventBadge = null
+    }: Props = $props();
 
     let voteOverride = $state<{ id: number; score: number; myVote: -1 | 0 | 1 } | null>(null);
     let voting = $state(false);
@@ -77,6 +84,17 @@
                     <span class="sr-only sm:not-sr-only">{badgeLabel(badge.key)}</span>
                 </span>
             {/each}
+            {#if eventBadge}
+                <span
+                    class="badge badge-event"
+                    style:border-color={eventBadge.accent_color}
+                    style:color={eventBadge.accent_color}
+                    title={eventBadge.name}
+                >
+                    {eventBadge.emoji}
+                    <span class="sr-only sm:not-sr-only">{eventBadge.name}</span>
+                </span>
+            {/if}
         </div>
         <span class="lang-pill">{egg.lang.toUpperCase()}</span>
     </header>
@@ -225,6 +243,10 @@
 
     .badge-explicit {
         @apply bg-red-500/25 text-red-200;
+    }
+
+    .badge-event {
+        @apply border bg-black/35;
     }
 
     .lang-pill {

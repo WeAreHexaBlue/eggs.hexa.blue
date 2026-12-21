@@ -407,6 +407,16 @@
                     {#each badges as badge (badge.key)}
                         <span class="badge">{badge.emoji} {badgeLabel(badge.key)}</span>
                     {/each}
+                    {#if data.eventBadge}
+                        <span
+                            class="badge border bg-black/35"
+                            style:border-color={data.eventBadge.accent_color}
+                            style:color={data.eventBadge.accent_color}
+                        >
+                            {data.eventBadge.emoji}
+                            {data.eventBadge.name}
+                        </span>
+                    {/if}
                 </div>
                 <span class="lang-pill">{ratingLabel(egg.rating)} · {egg.lang.toUpperCase()}</span>
             </header>

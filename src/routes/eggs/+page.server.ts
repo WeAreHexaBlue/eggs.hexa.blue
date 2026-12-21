@@ -6,6 +6,7 @@ import {
     redactEggForViewer,
     type SerializedEgg
 } from "$lib/server/services/eggs";
+import { getActiveEvents } from "$lib/server/services/events";
 import { normalizeTag } from "$lib/server/tags";
 import {
     listLanguagesSafe,
@@ -45,7 +46,7 @@ export async function load({ url, parent, depends }) {
     const pageRaw = Number(url.searchParams.get("page") ?? "1");
     let pageNum = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
 
-    const [languages, daily] = await Promise.all([
+    const [languages, daily, activeEvents] = await Promise.all([
         listLanguagesSafe(),
         viewerUserId
             ? getDailyStatusForUser(viewerUserId, {
@@ -53,7 +54,8 @@ export async function load({ url, parent, depends }) {
                   showExplicit,
                   viewerIsGlobalMod
               })
-            : Promise.resolve(null)
+            : Promise.resolve(null),
+        getActiveEvents()
     ]);
 
     if ((tab === "collected" || tab === "created" || tab === "favorites") && !viewerUserId) {
@@ -75,6 +77,7 @@ export async function load({ url, parent, depends }) {
             creatorProfiles: {} as Record<string, WebUserProfile>,
             languages,
             daily: null,
+            activeEvents,
             needsSignIn: true
         };
     }
@@ -161,6 +164,7 @@ export async function load({ url, parent, depends }) {
         creatorProfiles,
         languages,
         daily,
+        activeEvents,
         needsSignIn: false
     };
 }

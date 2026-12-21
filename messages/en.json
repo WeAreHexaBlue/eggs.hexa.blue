@@ -12,6 +12,7 @@
         "battles": "Battles",
         "leaderboards": "Leaderboards",
         "servers": "Servers",
+        "events": "Events",
         "dash": "Dashboard",
         "supporter": "Supporter",
         "support": "Support",
@@ -708,5 +709,29 @@
         },
         "fair_play_title": "Strictly fair & open source",
         "fair_play_desc": "Server Eggs is free, open-source software under GPL-3.0. Supporter perks never influence battle votes or outcomes, and all billing and payment details are handled directly by Discord."
+    },
+    "events": {
+        "page_title": "Seasonal Events - Server Eggs",
+        "title": "Seasonal Egg Hunts",
+        "subtitle": "Tag your new Eggs with the active event #tag to climb the hunt leaderboard and compete for top spots!",
+        "active_heading": "Active Hunts",
+        "upcoming_heading": "Upcoming Hunts",
+        "past_heading": "Past Hunts",
+        "empty_title": "No seasonal events scheduled right now.",
+        "empty_desc": "Check back soon for the next community Egg Hunt!",
+        "ends_in": "Ends in {time}",
+        "starts_in": "Starts in {time}",
+        "ended_label": "Event ended",
+        "window_dates": "{start} – {end} UTC",
+        "explore_tag": "Explore #{tag}",
+        "battle_tag": "Battle #{tag}",
+        "stats_eggs": "{count} event Eggs",
+        "stats_creators": "{count} participating creators",
+        "top_creators": "Top Hunt Creators",
+        "top_eggs": "Top Voted Event Eggs",
+        "no_entries": "No Eggs tagged #{tag} during this event window yet — be the first!",
+        "creator_score": "{eggs} Egg(s) · {votes} votes",
+        "banner_filter": "Filter #{tag}",
+        "banner_leaderboard": "Leaderboard"
     }
 }
