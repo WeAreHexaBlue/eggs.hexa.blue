@@ -7,6 +7,7 @@ import {
     type SerializedChallenge
 } from "$lib/server/services/challenges";
 import { type SerializedEgg } from "$lib/server/services/eggs";
+import { getOrCreateDailyShowdown } from "$lib/server/services/showdown";
 import { getUserCollectedIds } from "$lib/server/services/users";
 import {
     resolveWebGuildSummaries,
@@ -34,6 +35,8 @@ export async function load({ url, parent, depends }) {
         incoming: []
     };
     let poolEggs: SerializedEgg[] = [];
+
+    const showdownPromise = getOrCreateDailyShowdown({ viewerUserId }).catch(() => null);
 
     if (tab !== "challenges") {
         const status: BattleStatus | undefined =
@@ -78,30 +81,42 @@ export async function load({ url, parent, depends }) {
         userIds.push(c.challenger_id, c.opponent_id);
     }
 
-    const [resolvedProfiles, guilds, collectedEggIds] = await Promise.all([
+    const [resolvedProfiles, guilds, collectedEggIds, rawShowdown] = await Promise.all([
         resolveWebUserProfiles(userIds, { viewerUserId, isGlobalMod: viewerIsGlobalMod }),
         resolveWebGuildSummaries(guildIds),
         viewerUserId && !viewerIsGlobalMod
             ? getUserCollectedIds(viewerUserId).then((ids) => new Set(ids))
-            : Promise.resolve(undefined)
+            : Promise.resolve(undefined),
+        showdownPromise
     ]);
+
+    const showdown = rawShowdown
+        ? redactBattleForViewer(rawShowdown, {
+              viewerUserId,
+              isGlobalMod: viewerIsGlobalMod,
+              collectedEggIds,
+              showExplicit
+          })
+        : null;
 
     // Store battle/challenge display profiles under synthetic keys so private user IDs never leak.
     const profiles: Record<string, WebUserProfile> = {};
-    const battles = rawBattles.map((b) => {
-        if (b.user_a_id && resolvedProfiles[b.user_a_id]) {
-            profiles[`battle:${b.id}:a`] = resolvedProfiles[b.user_a_id];
-        }
-        if (b.user_b_id && resolvedProfiles[b.user_b_id]) {
-            profiles[`battle:${b.id}:b`] = resolvedProfiles[b.user_b_id];
-        }
-        return redactBattleForViewer(b, {
-            viewerUserId,
-            isGlobalMod: viewerIsGlobalMod,
-            collectedEggIds,
-            showExplicit
+    const battles = rawBattles
+        .filter((b) => !(tab === "open" && showdown && b.id === showdown.id))
+        .map((b) => {
+            if (b.user_a_id && resolvedProfiles[b.user_a_id]) {
+                profiles[`battle:${b.id}:a`] = resolvedProfiles[b.user_a_id];
+            }
+            if (b.user_b_id && resolvedProfiles[b.user_b_id]) {
+                profiles[`battle:${b.id}:b`] = resolvedProfiles[b.user_b_id];
+            }
+            return redactBattleForViewer(b, {
+                viewerUserId,
+                isGlobalMod: viewerIsGlobalMod,
+                collectedEggIds,
+                showExplicit
+            });
         });
-    });
 
     for (const c of [...challenges.outgoing, ...challenges.incoming]) {
         if (resolvedProfiles[c.challenger_id]) {
@@ -112,6 +127,7 @@ export async function load({ url, parent, depends }) {
     return {
         tab,
         prefillEggA: /^\d+$/.test(prefillEggA) ? prefillEggA : "",
+        showdown,
         battles,
         challenges,
         poolEggs,

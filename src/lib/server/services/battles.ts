@@ -59,6 +59,7 @@ export interface SerializedBattle {
     egg_b: SerializedEgg | null;
     egg_a_redacted?: "secret" | "pending_scan" | "explicit" | null;
     egg_b_redacted?: "secret" | "pending_scan" | "explicit" | null;
+    showdown_date?: string | null;
     guild_lang?: string;
     my_vote?: number | null;
 }
@@ -471,7 +472,8 @@ export async function serializeBattles(
             votes_a: voteStats.a,
             votes_b: voteStats.b,
             egg_a: row.eggAId !== null ? (eggMap.get(row.eggAId) ?? null) : null,
-            egg_b: row.eggBId !== null ? (eggMap.get(row.eggBId) ?? null) : null
+            egg_b: row.eggBId !== null ? (eggMap.get(row.eggBId) ?? null) : null,
+            showdown_date: row.showdownDate ?? null
         };
 
         if (viewerUserId !== undefined) {

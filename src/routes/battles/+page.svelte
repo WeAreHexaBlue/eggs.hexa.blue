@@ -389,6 +389,32 @@
         </form>
     {/if}
 
+    {#if data.showdown}
+        <section
+            class="grid gap-3 rounded-2xl border border-amber-400/40 bg-amber-400/5 p-4 shadow-lg"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-lg font-extrabold text-amber-200">
+                        🌐 {m["battles.showdown.title"]()}
+                    </h2>
+                    <p class="text-xs text-gray-300">
+                        {m["battles.showdown.desc"]({
+                            date: data.showdown.showdown_date ?? ""
+                        })}
+                    </p>
+                </div>
+                <a
+                    href={resolve(localizedHref(`/battles/${data.showdown.id}`) as "/")}
+                    class="btn-primary text-xs"
+                >
+                    {m["battles.showdown.vote_cta"]()} →
+                </a>
+            </div>
+            <BattleCard battle={data.showdown} />
+        </section>
+    {/if}
+
     <nav class="tabs" aria-label="Battle filters">
         <a href={resolve(tabHref("open") as "/")} class:active={data.tab === "open"}>
             {m["battles.tabs.open"]()}

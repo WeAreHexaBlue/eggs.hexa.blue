@@ -403,6 +403,11 @@
     "battles": {
         "title": "Egg Battles",
         "subtitle": "Vote on live matchups, start public Eggs battles, or send a direct 1v1 Challenge link.",
+        "showdown": {
+            "title": "Daily Global Showdown",
+            "desc": "Today's community-wide featured battle ({date} UTC) — ends at 00:00 UTC.",
+            "vote_cta": "Open & Vote"
+        },
         "tabs": {
             "open": "Open Battles",
             "finished": "Finished",

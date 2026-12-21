@@ -220,13 +220,15 @@ export const battle = pgTable(
         winnerId: integer("winner_id"),
         winnerUserId: bigint("winner_user_id", { mode: "bigint" }),
         stolenEggId: integer("stolen_egg_id"),
-        stolenAt: timestamp("stolen_at", { withTimezone: true, mode: "string" })
+        stolenAt: timestamp("stolen_at", { withTimezone: true, mode: "string" }),
+        showdownDate: varchar("showdown_date", { length: 10 })
     },
     (table) => [
         index("idx_battle_ends_at_447025").using(
             "btree",
             table.endsAt.asc().nullsLast().op("timestamptz_ops")
         ),
+        uniqueIndex("uidx_battle_showdown_date").on(table.showdownDate),
         foreignKey({
             columns: [table.eggAId],
             foreignColumns: [egg.id],
