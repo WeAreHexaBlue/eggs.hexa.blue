@@ -713,6 +713,7 @@ export async function postEggboardMessage(opts: {
     sourceChannelId: bigint;
     sourceMessageId: bigint;
     reactionCount: number;
+    emoji?: string;
     egg: LogEggPayload;
 }): Promise<bigint | null> {
     if (!env.DISCORD_TOKEN) return null;
@@ -732,7 +733,7 @@ export async function postEggboardMessage(opts: {
         {
             type: 10,
             id: EGGBOARD_HEADER_COMPONENT_ID,
-            content: formatEggboardHeader(opts.reactionCount, opts.sourceChannelId)
+            content: formatEggboardHeader(opts.reactionCount, opts.sourceChannelId, opts.emoji)
         },
         container,
         {

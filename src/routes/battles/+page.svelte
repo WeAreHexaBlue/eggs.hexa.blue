@@ -25,17 +25,24 @@
     let publicOpen = $state(false);
     let eggAInput = $state("");
     let eggBInput = $state("");
+    let battleTag = $state("");
     let durationMinutes = $state(10);
     let allowExplicitBattle = $state(false);
     let startingPublic = $state(false);
     let publicError = $state<string | null>(null);
 
-    // Track prefillEggA cleanly if present on navigation
+    // Track prefillEggA / prefillTag cleanly if present on navigation
     let appliedPrefill = $state("");
+    let appliedPrefillTag = $state("");
     $effect(() => {
         if (data.prefillEggA && data.prefillEggA !== appliedPrefill) {
             appliedPrefill = data.prefillEggA;
             eggAInput = data.prefillEggA;
+            publicOpen = true;
+        }
+        if (data.prefillTag && data.prefillTag !== appliedPrefillTag) {
+            appliedPrefillTag = data.prefillTag;
+            battleTag = data.prefillTag;
             publicOpen = true;
         }
     });
@@ -117,6 +124,7 @@
             };
             if (rawA) payload.egg_a_id = Number(rawA);
             if (rawB) payload.egg_b_id = Number(rawB);
+            if (battleTag.trim()) payload.tag = battleTag.trim();
 
             const res = await fetch("/api/v1/battles", {
                 method: "POST",
@@ -292,6 +300,15 @@
                         class="field-input"
                     />
                 </label>
+                <label class="field-label">
+                    <span>{m["battles.start_public.tag"]()}</span>
+                    <input
+                        type="text"
+                        bind:value={battleTag}
+                        placeholder={m["battles.start_public.tag_placeholder"]()}
+                        class="field-input"
+                    />
+                </label>
             </div>
             {#if data.showExplicit}
                 <label class="check-row">
@@ -387,6 +404,32 @@
                 </button>
             </div>
         </form>
+    {/if}
+
+    {#if data.showdown}
+        <section
+            class="grid gap-3 rounded-2xl border border-amber-400/40 bg-amber-400/5 p-4 shadow-lg"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-lg font-extrabold text-amber-200">
+                        🌐 {m["battles.showdown.title"]()}
+                    </h2>
+                    <p class="text-xs text-gray-300">
+                        {m["battles.showdown.desc"]({
+                            date: data.showdown.showdown_date ?? ""
+                        })}
+                    </p>
+                </div>
+                <a
+                    href={resolve(localizedHref(`/battles/${data.showdown.id}`) as "/")}
+                    class="btn-primary text-xs"
+                >
+                    {m["battles.showdown.vote_cta"]()} →
+                </a>
+            </div>
+            <BattleCard battle={data.showdown} />
+        </section>
     {/if}
 
     <nav class="tabs" aria-label="Battle filters">

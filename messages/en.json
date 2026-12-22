@@ -11,6 +11,8 @@
         "explore": "Explore",
         "battles": "Battles",
         "leaderboards": "Leaderboards",
+        "servers": "Servers",
+        "events": "Events",
         "dash": "Dashboard",
         "supporter": "Supporter",
         "support": "Support",
@@ -175,11 +177,50 @@
                     "desc": "Automatically promote an Eggboard Egg to Secret once it reaches twice the reaction threshold."
                 }
             },
+            "boost": {
+                "title": "Supporter Server Boost Perks",
+                "desc": "Unlocked when at least 1 active 💎 Supporter boosts this server with /boost set.",
+                "tier_0": "No active boosts — perks are paused (saved settings stay intact).",
+                "tier_1": "Tier 1 Active ({count} boost) — 1.5× rate-limits, custom Eggboard emoji, and 6h–24h Auto-Drop unlocked.",
+                "tier_2": "Tier 2 Super-Boosted ({count} boosts) — 2× rate-limits, custom Eggboard emoji, and 3h–24h Auto-Drop unlocked!",
+                "boosted_by": "Boosted by:",
+                "private_boosters": "{count} private booster(s)",
+                "emoji": {
+                    "title": "Custom Eggboard Emoji",
+                    "desc": "Replace 🥚 with a Unicode emoji or custom emoji from this server. Leave blank for 🥚.",
+                    "placeholder": "🥚"
+                },
+                "auto_drop_channel": {
+                    "title": "Auto-Drop Egg Channel",
+                    "desc": "Periodically drop a random Egg into this channel (respects channel NSFW/rating rules).",
+                    "none": "Disabled"
+                },
+                "auto_drop_interval": {
+                    "title": "Auto-Drop Interval",
+                    "desc": "How often to post a random Egg (3h requires Tier 2 — 2+ active boosts).",
+                    "hours": "Every {hours}h",
+                    "tier_2_suffix": "(Tier 2)"
+                },
+                "paused_note": "Saved settings are soft-paused until a 💎 Supporter boosts this server again."
+            },
             "save": "Save changes",
             "reset": "Reset",
             "saving": "Saving…",
             "saved": "Settings saved.",
             "unsaved": "You have unsaved changes.",
+            "reach": {
+                "title": "Community Reach",
+                "desc": "How far your server's Eggs are traveling across Server Eggs.",
+                "view_public": "View Public Page",
+                "eggs": "Eggs Created",
+                "eggs_sub": "{secret} secret · {eggboard} Eggboard",
+                "collections": "Times Collected",
+                "collectors_sub": "{count} unique collectors",
+                "votes": "Total Vote Score",
+                "wins": "Egg Battle Wins",
+                "join_clicks": "Web Join Clicks",
+                "private_hint": "Enable Public Server below and create at least 1 Egg to appear in the /servers directory and Top Servers leaderboard."
+            },
             "errors": {
                 "unauthorized": "You need to sign in again.",
                 "not_found": "That server could not be found.",
@@ -192,6 +233,11 @@
                 "invalid_battle_time": "Battle duration must be a whole number of minutes.",
                 "invalid_eggboard_channel": "Please choose a valid text channel for the Eggboard.",
                 "invalid_eggboard_threshold": "Eggboard reaction threshold must be a whole number between 1 and 1000.",
+                "invalid_eggboard_emoji": "Eggboard emoji must be a single Unicode emoji or a custom emoji from this server.",
+                "invalid_auto_drop_channel": "Please choose a valid text channel for Auto-Drop.",
+                "invalid_auto_drop_interval": "Auto-Drop interval must be 3, 6, 12, or 24 hours.",
+                "boost_required": "This server needs at least 1 active 💎 Supporter Boost to configure this perk.",
+                "boost_tier_2_required": "3-hour Auto-Drop requires Tier 2 (2+ active 💎 Supporter Boosts).",
                 "invite_failed": "Could not create an invite. Make sure Server Eggs can create invites in this server.",
                 "save_failed": "Something went wrong while saving. Please try again.",
                 "unknown": "Something went wrong. Please try again."
@@ -287,7 +333,10 @@
             "reset_in": "Next Daily Egg in {time} (00:00 UTC)",
             "explicit_hidden": "Today's Daily Egg (#{id}) is rated Explicit. Enable 18+ content to view it here.",
             "no_eggs": "No matching Eggs are available to claim right now.",
-            "view_egg": "View Egg #{id}"
+            "view_egg": "View Egg #{id}",
+            "collapse": "Hide",
+            "expand": "Show",
+            "claimed_pill": "Claimed today"
         },
         "random": {
             "title": "Get Random Egg",
@@ -312,6 +361,8 @@
             "lang_all": "All languages",
             "eggboard_only": "Eggboard only",
             "secret_only": "Secret only",
+            "tag_placeholder": "#tag filter…",
+            "active_tag": "Tag: #{tag}",
             "sort_newest": "Newest first",
             "sort_oldest": "Oldest first",
             "sort_top_voted": "Top voted",
@@ -342,6 +393,8 @@
             "edit_text": "Egg text",
             "edit_link": "Media URL",
             "edit_credit": "Media credit",
+            "edit_tags": "Tags (up to 3, lowercase/hyphens)",
+            "edit_tags_placeholder": "e.g. meme, winter-2026, art",
             "edit_secret": "Secret Egg",
             "join_server": "Join Origin Server",
             "created_at": "Created",
@@ -358,6 +411,11 @@
     "battles": {
         "title": "Egg Battles",
         "subtitle": "Vote on live matchups, start public Eggs battles, or send a direct 1v1 Challenge link.",
+        "showdown": {
+            "title": "Daily Global Showdown",
+            "desc": "Today's community-wide featured battle ({date} UTC) — ends at 00:00 UTC.",
+            "vote_cta": "Open & Vote"
+        },
         "tabs": {
             "open": "Open Battles",
             "finished": "Finished",
@@ -383,6 +441,8 @@
             "egg_b": "Egg B ID (optional)",
             "egg_placeholder": "Random",
             "duration": "Duration (minutes, 1–1440)",
+            "tag": "Theme Tag (optional)",
+            "tag_placeholder": "#tag (e.g. winter-2026)",
             "allow_explicit": "Include Explicit Eggs",
             "submit": "Start Battle"
         },
@@ -443,11 +503,13 @@
             "creations": "Top Creators",
             "votes": "Top Voted Eggs",
             "battles": "Top Winning Eggs",
-            "battlers": "Top Battlers"
+            "battlers": "Top Battlers",
+            "servers": "Top Servers"
         },
         "your_rank": "Your Rank",
         "rank": "Rank",
         "player": "User",
+        "server": "Server",
         "egg": "Egg",
         "score": "Count / Score",
         "secret_egg": "Secret Egg",
@@ -474,6 +536,12 @@
             "inactive_desc": "Help keep Server Eggs running for $2 USD/mo and unlock a 💎 badge, upgraded Daily Eggs (auto-DM, 1× Reroll, Streak Freezes), 25% Secret odds, and faster cooldowns.",
             "view_perks": "View perks",
             "learn_more": "Learn more"
+        },
+        "boost": {
+            "title": "Server Boost",
+            "active_desc": "Boosting {name} ({count} active boost(s), Tier {tier}). Use /boost set in another server to switch (7-day cooldown).",
+            "empty_desc": "Run /boost set in any Discord server to unlock a custom Eggboard emoji, Auto-Drop Egg channel, and boosted guild rate-limits!",
+            "remove": "Remove Boost"
         },
         "notifications": {
             "title": "Notifications",
@@ -560,6 +628,43 @@
         "showcase_title": "Showcase Eggs",
         "showcase_hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit} (still saved if you resubscribe)."
     },
+    "servers": {
+        "page_title": "Servers - Server Eggs",
+        "title": "Public Servers",
+        "subtitle": "Discover active communities creating and sharing Eggs — jump in and join them on Discord.",
+        "search_placeholder": "Search by server name, description, or ID…",
+        "all_langs": "All languages",
+        "sort": {
+            "eggs": "Most Eggs",
+            "collections": "Most Collected",
+            "votes": "Highest Voted",
+            "newest": "Recently Active"
+        },
+        "apply": "Filter",
+        "empty": "No public servers match your search yet.",
+        "no_description": "No description yet.",
+        "view_server": "View Server",
+        "join_server": "Join Server",
+        "boost_supported": "Supported Server",
+        "boost_tier_2": "Super-Boosted ×{count}",
+        "stats": {
+            "eggs": "Eggs",
+            "collections": "Collections",
+            "votes": "Vote Score",
+            "wins": "Battle Wins",
+            "eggboard": "Eggboard"
+        },
+        "detail": {
+            "page_title": "{name} - Server Eggs",
+            "back_to_servers": "All Servers",
+            "eggboard_highlights": "Eggboard Highlights",
+            "public_eggs": "Public Eggs from this Server",
+            "sort_label": "Sort server Eggs",
+            "no_public_eggs": "No visible Eggs from this server yet.",
+            "boosted_by": "Boosted by:",
+            "private_boosters": "{count} private booster(s)"
+        }
+    },
     "supporter": {
         "page_title": "Supporter - Server Eggs",
         "title": "Server Eggs Supporter",
@@ -599,9 +704,37 @@
             "showcase": {
                 "title": "6 Showcase Egg Slots",
                 "desc": "Pin up to 6 of your favorite collected or created Eggs to your public profile and /stats (double the free limit of 3)."
+            },
+            "boost": {
+                "title": "Boost 1 Server (Stackable!)",
+                "desc": "Use /boost set to give any server a 💎 badge, custom Eggboard emoji, scheduled Auto-Drop Egg channel, and 1.5× guild rate-limits. Two or more Supporters boosting the same server unlock Tier 2 (2× rate-limits + 3h Auto-Drop)!"
             }
         },
         "fair_play_title": "Strictly fair & open source",
         "fair_play_desc": "Server Eggs is free, open-source software under GPL-3.0. Supporter perks never influence battle votes or outcomes, and all billing and payment details are handled directly by Discord."
+    },
+    "events": {
+        "page_title": "Seasonal Events - Server Eggs",
+        "title": "Seasonal Egg Hunts",
+        "subtitle": "Tag your new Eggs with the active event #tag to climb the hunt leaderboard and compete for top spots!",
+        "active_heading": "Active Hunts",
+        "upcoming_heading": "Upcoming Hunts",
+        "past_heading": "Past Hunts",
+        "empty_title": "No seasonal events scheduled right now.",
+        "empty_desc": "Check back soon for the next community Egg Hunt!",
+        "ends_in": "Ends in {time}",
+        "starts_in": "Starts in {time}",
+        "ended_label": "Event ended",
+        "window_dates": "{start} – {end} UTC",
+        "explore_tag": "Explore #{tag}",
+        "battle_tag": "Battle #{tag}",
+        "stats_eggs": "{count} event Eggs",
+        "stats_creators": "{count} participating creators",
+        "top_creators": "Top Hunt Creators",
+        "top_eggs": "Top Voted Event Eggs",
+        "no_entries": "No Eggs tagged #{tag} during this event window yet — be the first!",
+        "creator_score": "{eggs} Egg(s) · {votes} votes",
+        "banner_filter": "Filter #{tag}",
+        "banner_leaderboard": "Leaderboard"
     }
 }

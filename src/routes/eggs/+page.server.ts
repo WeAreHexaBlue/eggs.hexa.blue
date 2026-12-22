@@ -6,6 +6,8 @@ import {
     redactEggForViewer,
     type SerializedEgg
 } from "$lib/server/services/eggs";
+import { getActiveEvents } from "$lib/server/services/events";
+import { normalizeTag } from "$lib/server/tags";
 import {
     listLanguagesSafe,
     resolveWebUserProfiles,
@@ -33,6 +35,7 @@ export async function load({ url, parent, depends }) {
         ? (rawRating as Rating)
         : "";
     const lang = url.searchParams.get("lang")?.trim().toLowerCase() ?? "";
+    const tag = normalizeTag(url.searchParams.get("tag")) ?? "";
     const eggboardOnly =
         url.searchParams.get("eggboard") === "1" || url.searchParams.get("eggboard") === "true";
     const secretOnly =
@@ -43,7 +46,7 @@ export async function load({ url, parent, depends }) {
     const pageRaw = Number(url.searchParams.get("page") ?? "1");
     let pageNum = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
 
-    const [languages, daily] = await Promise.all([
+    const [languages, daily, activeEvents] = await Promise.all([
         listLanguagesSafe(),
         viewerUserId
             ? getDailyStatusForUser(viewerUserId, {
@@ -51,7 +54,8 @@ export async function load({ url, parent, depends }) {
                   showExplicit,
                   viewerIsGlobalMod
               })
-            : Promise.resolve(null)
+            : Promise.resolve(null),
+        getActiveEvents()
     ]);
 
     if ((tab === "collected" || tab === "created" || tab === "favorites") && !viewerUserId) {
@@ -60,6 +64,7 @@ export async function load({ url, parent, depends }) {
             q,
             rating,
             lang,
+            tag,
             eggboardOnly,
             secretOnly: false,
             sort,
@@ -72,6 +77,7 @@ export async function load({ url, parent, depends }) {
             creatorProfiles: {} as Record<string, WebUserProfile>,
             languages,
             daily: null,
+            activeEvents,
             needsSignIn: true
         };
     }
@@ -84,6 +90,7 @@ export async function load({ url, parent, depends }) {
                 isNsfw: showExplicit,
                 rating: rating || null,
                 lang: lang || null,
+                tag: tag || null,
                 eggboardOnly,
                 sort,
                 limit: PAGE_SIZE,
@@ -100,6 +107,7 @@ export async function load({ url, parent, depends }) {
             secretOnly,
             includeSecret: true,
             lang: lang || null,
+            tag: tag || null,
             eggboardOnly,
             sort,
             limit: PAGE_SIZE,
@@ -143,6 +151,7 @@ export async function load({ url, parent, depends }) {
         q,
         rating,
         lang,
+        tag,
         eggboardOnly,
         secretOnly,
         sort,
@@ -155,6 +164,7 @@ export async function load({ url, parent, depends }) {
         creatorProfiles,
         languages,
         daily,
+        activeEvents,
         needsSignIn: false
     };
 }

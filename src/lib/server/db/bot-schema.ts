@@ -95,7 +95,11 @@ export const egg = pgTable(
         lang: varchar({ length: 5 }).default("en").notNull(),
         pendingScan: boolean("pending_scan").default(false).notNull(),
         voteScore: integer("vote_score").default(0).notNull(),
-        eggboard: boolean().default(false).notNull()
+        eggboard: boolean().default(false).notNull(),
+        tags: text()
+            .array()
+            .default(sql`'{}'::text[]`)
+            .notNull()
     },
     (table) => [
         index("idx_egg_attach__91d888").using(
@@ -107,6 +111,7 @@ export const egg = pgTable(
             table.voteScore.desc().nullsLast().op("int4_ops")
         ),
         index("idx_egg_text_trgm").using("gin", table.text.asc().nullsLast().op("gin_trgm_ops")),
+        index("idx_egg_tags_gin").using("gin", table.tags.asc().nullsLast().op("array_ops")),
         foreignKey({
             columns: [table.creatorId],
             foreignColumns: [duser.id],
@@ -220,13 +225,15 @@ export const battle = pgTable(
         winnerId: integer("winner_id"),
         winnerUserId: bigint("winner_user_id", { mode: "bigint" }),
         stolenEggId: integer("stolen_egg_id"),
-        stolenAt: timestamp("stolen_at", { withTimezone: true, mode: "string" })
+        stolenAt: timestamp("stolen_at", { withTimezone: true, mode: "string" }),
+        showdownDate: varchar("showdown_date", { length: 10 })
     },
     (table) => [
         index("idx_battle_ends_at_447025").using(
             "btree",
             table.endsAt.asc().nullsLast().op("timestamptz_ops")
         ),
+        uniqueIndex("uidx_battle_showdown_date").on(table.showdownDate),
         foreignKey({
             columns: [table.eggAId],
             foreignColumns: [egg.id],
@@ -365,6 +372,7 @@ export const guild = pgTable(
         allowExtLang: boolean("allow_ext_lang").default(true).notNull(),
         description: text(),
         invite: text(),
+        joinClicks: integer("join_clicks").default(0).notNull(),
         logch: bigint({ mode: "bigint" }),
         ratings: jsonb()
             .$type<GuildRatings>()
@@ -385,10 +393,48 @@ export const guild = pgTable(
             .notNull(),
         eggboardChannelId: bigint("eggboard_channel_id", { mode: "bigint" }),
         eggboardThreshold: integer("eggboard_threshold").default(5).notNull(),
-        eggboardSecretEnabled: boolean("eggboard_secret_enabled").default(true).notNull()
+        eggboardSecretEnabled: boolean("eggboard_secret_enabled").default(true).notNull(),
+        eggboardEmoji: varchar("eggboard_emoji", { length: 64 }),
+        autoDropChannelId: bigint("auto_drop_channel_id", { mode: "bigint" }),
+        autoDropIntervalHours: integer("auto_drop_interval_hours"),
+        autoDropLastAt: timestamp("auto_drop_last_at", { withTimezone: true, mode: "string" })
     },
     (table) => [
-        index("idx_guild_id_b011ce").using("btree", table.id.asc().nullsLast().op("int8_ops"))
+        index("idx_guild_id_b011ce").using("btree", table.id.asc().nullsLast().op("int8_ops")),
+        check(
+            "chk_guild_auto_drop_interval",
+            sql`${table.autoDropIntervalHours} IS NULL OR ${table.autoDropIntervalHours} IN (3, 6, 12, 24)`
+        )
+    ]
+);
+
+export const guildSupporterBoost = pgTable(
+    "guild_supporter_boost",
+    {
+        userId: bigint("user_id", { mode: "bigint" }).primaryKey().notNull(),
+        guildId: bigint("guild_id", { mode: "bigint" }).notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull(),
+        switchedAt: timestamp("switched_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull()
+    },
+    (table) => [
+        index("idx_guild_supporter_boost_guild").using(
+            "btree",
+            table.guildId.asc().nullsLast().op("int8_ops")
+        ),
+        foreignKey({
+            columns: [table.userId],
+            foreignColumns: [duser.id],
+            name: "guild_supporter_boost_user_id_fkey"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.guildId],
+            foreignColumns: [guild.id],
+            name: "guild_supporter_boost_guild_id_fkey"
+        }).onDelete("cascade")
     ]
 );
 
@@ -639,5 +685,67 @@ export const battleChallenge = pgTable(
             foreignColumns: [battle.id],
             name: "fk_battle_challenge_battle"
         }).onDelete("set null")
+    ]
+);
+
+export const seasonalEvent = pgTable(
+    "seasonal_event",
+    {
+        id: bigserial({ mode: "bigint" }).primaryKey().notNull(),
+        key: varchar({ length: 64 }).notNull(),
+        name: varchar({ length: 100 }).notNull(),
+        emoji: varchar({ length: 32 }).notNull(),
+        accentColor: varchar("accent_color", { length: 7 }).default("#f59e0b").notNull(),
+        tag: varchar({ length: 24 }).notNull(),
+        description: text(),
+        startsAt: timestamp("starts_at", { withTimezone: true, mode: "string" }).notNull(),
+        endsAt: timestamp("ends_at", { withTimezone: true, mode: "string" }).notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull()
+    },
+    (table) => [
+        unique("seasonal_event_key_key").on(table.key),
+        index("idx_seasonal_event_window").using(
+            "btree",
+            table.startsAt.asc().nullsLast().op("timestamptz_ops"),
+            table.endsAt.asc().nullsLast().op("timestamptz_ops")
+        ),
+        index("idx_seasonal_event_tag").using("btree", table.tag.asc().nullsLast().op("text_ops")),
+        check("chk_seasonal_event_window", sql`${table.endsAt} > ${table.startsAt}`)
+    ]
+);
+
+export const autoDropClaim = pgTable(
+    "auto_drop_claim",
+    {
+        messageId: bigint("message_id", { mode: "bigint" }).primaryKey().notNull(),
+        guildId: bigint("guild_id", { mode: "bigint" }).notNull(),
+        eggId: integer("egg_id").notNull(),
+        claimedByUserId: bigint("claimed_by_user_id", { mode: "bigint" }).notNull(),
+        claimedAt: timestamp("claimed_at", { withTimezone: true, mode: "string" })
+            .defaultNow()
+            .notNull()
+    },
+    (table) => [
+        index("idx_auto_drop_claim_guild").using(
+            "btree",
+            table.guildId.asc().nullsLast().op("int8_ops")
+        ),
+        foreignKey({
+            columns: [table.guildId],
+            foreignColumns: [guild.id],
+            name: "auto_drop_claim_guild_id_fkey"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.eggId],
+            foreignColumns: [egg.id],
+            name: "auto_drop_claim_egg_id_fkey"
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.claimedByUserId],
+            foreignColumns: [duser.id],
+            name: "auto_drop_claim_user_id_fkey"
+        }).onDelete("cascade")
     ]
 );

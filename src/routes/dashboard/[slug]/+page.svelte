@@ -2,7 +2,9 @@
     import { enhance } from "$app/forms";
     import { tick } from "svelte";
 
+    import { resolve } from "$app/paths";
     import { RATINGS } from "$lib";
+    import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { GuildChannelRatings, GuildRatings, Rating } from "$lib/server/db/bot-schema";
     import type { ChannelRatingKey } from "$lib/server/guild-settings";
@@ -38,6 +40,11 @@
         invalid_battle_time: m["dashboard.slug.errors.invalid_battle_time"],
         invalid_eggboard_channel: m["dashboard.slug.errors.invalid_eggboard_channel"],
         invalid_eggboard_threshold: m["dashboard.slug.errors.invalid_eggboard_threshold"],
+        invalid_eggboard_emoji: m["dashboard.slug.errors.invalid_eggboard_emoji"],
+        invalid_auto_drop_channel: m["dashboard.slug.errors.invalid_auto_drop_channel"],
+        invalid_auto_drop_interval: m["dashboard.slug.errors.invalid_auto_drop_interval"],
+        boost_required: m["dashboard.slug.errors.boost_required"],
+        boost_tier_2_required: m["dashboard.slug.errors.boost_tier_2_required"],
         invite_failed: m["dashboard.slug.errors.invite_failed"],
         save_failed: m["dashboard.slug.errors.save_failed"],
         unknown: m["dashboard.slug.errors.unknown"]
@@ -96,7 +103,10 @@
             formState.battleTime !== data.settings.battleTime ||
             formState.eggboardChannelId !== data.settings.eggboardChannelId ||
             formState.eggboardThreshold !== data.settings.eggboardThreshold ||
-            formState.eggboardSecretEnabled !== data.settings.eggboardSecretEnabled
+            formState.eggboardSecretEnabled !== data.settings.eggboardSecretEnabled ||
+            formState.eggboardEmoji.trim() !== data.settings.eggboardEmoji.trim() ||
+            formState.autoDropChannelId !== data.settings.autoDropChannelId ||
+            formState.autoDropIntervalHours !== data.settings.autoDropIntervalHours
     );
 
     function initForm() {
@@ -112,7 +122,10 @@
             battleTime: data.settings.battleTime,
             eggboardChannelId: data.settings.eggboardChannelId,
             eggboardThreshold: data.settings.eggboardThreshold,
-            eggboardSecretEnabled: data.settings.eggboardSecretEnabled
+            eggboardSecretEnabled: data.settings.eggboardSecretEnabled,
+            eggboardEmoji: data.settings.eggboardEmoji,
+            autoDropChannelId: data.settings.autoDropChannelId,
+            autoDropIntervalHours: data.settings.autoDropIntervalHours
         };
     }
 
@@ -246,6 +259,64 @@
             <span class="text-blurple-light">{data.guild.name}</span>
         </h1>
     </header>
+
+    <section class="sect reach-card">
+        <div class="reach-head">
+            <div>
+                <h2>📈 {m["dashboard.slug.reach.title"]()}</h2>
+                <p>{m["dashboard.slug.reach.desc"]()}</p>
+            </div>
+            {#if data.reach.is_public}
+                <div class="reach-actions">
+                    {#if data.reach.public_rank}
+                        <span class="rank-pill">#{data.reach.public_rank}</span>
+                    {/if}
+                    <a
+                        href={resolve(localizedHref(`/servers/${data.guild.id}`) as "/")}
+                        class="reach-link"
+                    >
+                        {m["dashboard.slug.reach.view_public"]()} ↗
+                    </a>
+                </div>
+            {/if}
+        </div>
+        <div class="reach-grid">
+            <div class="reach-stat">
+                <span class="reach-label">🥚 {m["dashboard.slug.reach.eggs"]()}</span>
+                <span class="reach-value">{data.reach.egg_count}</span>
+                <span class="reach-sub">
+                    {m["dashboard.slug.reach.eggs_sub"]({
+                        secret: String(data.reach.secret_egg_count),
+                        eggboard: String(data.reach.eggboard_count)
+                    })}
+                </span>
+            </div>
+            <div class="reach-stat">
+                <span class="reach-label">🧺 {m["dashboard.slug.reach.collections"]()}</span>
+                <span class="reach-value">{data.reach.collections_count}</span>
+                <span class="reach-sub">
+                    {m["dashboard.slug.reach.collectors_sub"]({
+                        count: String(data.reach.unique_collectors)
+                    })}
+                </span>
+            </div>
+            <div class="reach-stat">
+                <span class="reach-label">▲ {m["dashboard.slug.reach.votes"]()}</span>
+                <span class="reach-value">{data.reach.total_vote_score}</span>
+            </div>
+            <div class="reach-stat">
+                <span class="reach-label">⚔️ {m["dashboard.slug.reach.wins"]()}</span>
+                <span class="reach-value">{data.reach.battle_wins_count}</span>
+            </div>
+            <div class="reach-stat">
+                <span class="reach-label">↗ {m["dashboard.slug.reach.join_clicks"]()}</span>
+                <span class="reach-value">{data.reach.join_clicks}</span>
+            </div>
+        </div>
+        {#if !data.reach.is_public}
+            <p class="hint mt-3">{m["dashboard.slug.reach.private_hint"]()}</p>
+        {/if}
+    </section>
 
     <form
         method="POST"
@@ -639,6 +710,135 @@
             </div>
         </section>
 
+        <section class="section">
+            <div class="section-label">
+                <h2>💎 {m["dashboard.slug.boost.title"]()}</h2>
+                <p class="section-desc">{m["dashboard.slug.boost.desc"]()}</p>
+            </div>
+
+            <div class="settings-list">
+                <p class="text-xs font-semibold text-sky-200">
+                    {#if data.boost.boost_tier >= 2}
+                        {m["dashboard.slug.boost.tier_2"]({
+                            count: String(data.boost.boost_count)
+                        })}
+                    {:else if data.boost.boost_tier === 1}
+                        {m["dashboard.slug.boost.tier_1"]({
+                            count: String(data.boost.boost_count)
+                        })}
+                    {:else}
+                        {m["dashboard.slug.boost.tier_0"]()}
+                    {/if}
+                </p>
+
+                {#if data.boost.boost_count > 0}
+                    <p class="hint">
+                        {m["dashboard.slug.boost.boosted_by"]()}
+                        {#each data.boost.public_booster_ids as uid, idx (uid)}
+                            {@const prof = data.boosterProfiles[uid]}
+                            {#if idx > 0}<span>, </span>{/if}
+                            <span>{prof?.displayName ?? uid}</span>
+                        {/each}
+                        {#if data.boost.private_booster_count > 0}
+                            <span
+                                >{data.boost.public_booster_ids.length > 0 ? " + " : ""}{m[
+                                    "dashboard.slug.boost.private_boosters"
+                                ]({
+                                    count: String(data.boost.private_booster_count)
+                                })}</span
+                            >
+                        {/if}
+                    </p>
+                {/if}
+
+                <div class="setting-row">
+                    <div class="setting-info">
+                        <label for="eggboardEmoji">
+                            {m["dashboard.slug.boost.emoji.title"]()}
+                        </label>
+                        <p>{m["dashboard.slug.boost.emoji.desc"]()}</p>
+                    </div>
+                    <input
+                        id="eggboardEmoji"
+                        name="eggboardEmoji"
+                        type="text"
+                        maxlength="64"
+                        placeholder={m["dashboard.slug.boost.emoji.placeholder"]()}
+                        disabled={data.boost.boost_tier < 1}
+                        bind:value={formState.eggboardEmoji}
+                        class="rounded-xl border border-white/10 bg-mist-950 p-2.5 text-sm text-white disabled:opacity-50"
+                    />
+                </div>
+
+                <div class="setting-row">
+                    <div class="setting-info">
+                        <label for="autoDropChannelId">
+                            {m["dashboard.slug.boost.auto_drop_channel.title"]()}
+                        </label>
+                        <p>{m["dashboard.slug.boost.auto_drop_channel.desc"]()}</p>
+                    </div>
+                    <select
+                        id="autoDropChannelId"
+                        name="autoDropChannelId"
+                        disabled={data.boost.boost_tier < 1}
+                        bind:value={formState.autoDropChannelId}
+                    >
+                        <option value=""
+                            >{m["dashboard.slug.boost.auto_drop_channel.none"]()}</option
+                        >
+                        {#if formState.autoDropChannelId && !textChannels.some((channel) => channel.id === formState.autoDropChannelId)}
+                            <option value={formState.autoDropChannelId}>
+                                {m["dashboard.slug.channels.unknown"]({
+                                    id: formState.autoDropChannelId
+                                })}
+                            </option>
+                        {/if}
+                        {#each textChannels as channel (channel.id)}
+                            <option value={channel.id}>{channelName(channel)}</option>
+                        {/each}
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div class="setting-info">
+                        <label for="autoDropIntervalHours">
+                            {m["dashboard.slug.boost.auto_drop_interval.title"]()}
+                        </label>
+                        <p>{m["dashboard.slug.boost.auto_drop_interval.desc"]()}</p>
+                    </div>
+                    <select
+                        id="autoDropIntervalHours"
+                        name="autoDropIntervalHours"
+                        disabled={data.boost.boost_tier < 1}
+                        bind:value={formState.autoDropIntervalHours}
+                    >
+                        <option value=""
+                            >{m["dashboard.slug.boost.auto_drop_channel.none"]()}</option
+                        >
+                        <option value="24">
+                            {m["dashboard.slug.boost.auto_drop_interval.hours"]({ hours: "24" })}
+                        </option>
+                        <option value="12">
+                            {m["dashboard.slug.boost.auto_drop_interval.hours"]({ hours: "12" })}
+                        </option>
+                        <option value="6">
+                            {m["dashboard.slug.boost.auto_drop_interval.hours"]({ hours: "6" })}
+                        </option>
+                        <option value="3" disabled={data.boost.boost_tier < 2}>
+                            {m["dashboard.slug.boost.auto_drop_interval.hours"]({ hours: "3" })}
+                            {data.boost.boost_tier < 2
+                                ? ` ${m["dashboard.slug.boost.auto_drop_interval.tier_2_suffix"]()}`
+                                : ""}
+                        </option>
+                    </select>
+                </div>
+
+                {#if data.boost.boost_tier < 1 && (formState.eggboardEmoji || formState.autoDropChannelId || formState.autoDropIntervalHours)}
+                    <p class="hint">{m["dashboard.slug.boost.paused_note"]()}</p>
+                {/if}
+            </div>
+        </section>
+
         <input
             type="hidden"
             name="channelRatings"
@@ -840,6 +1040,54 @@
 
     .hint {
         @apply text-xs text-mist-400;
+    }
+
+    .reach-card {
+        @apply mb-4 w-full max-w-7xl justify-stretch rounded-2xl border border-white/10 bg-mist-800/95 p-5 text-center shadow-lg sm:text-left;
+    }
+
+    .reach-head {
+        @apply mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between;
+
+        h2 {
+            @apply text-lg font-extrabold text-white;
+        }
+
+        p {
+            @apply mx-auto text-xs text-gray-300 sm:mx-0;
+        }
+    }
+
+    .reach-actions {
+        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
+    }
+
+    .rank-pill {
+        @apply rounded-full border border-blurple-light/40 bg-blurple/20 px-2.5 py-0.5 text-xs font-bold text-blurple-light;
+    }
+
+    .reach-link {
+        @apply rounded-xl bg-mist-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-mist-600;
+    }
+
+    .reach-grid {
+        @apply grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5;
+    }
+
+    .reach-stat {
+        @apply flex flex-col items-center gap-0.5 rounded-xl border border-white/10 bg-mist-950 p-3 sm:items-start;
+    }
+
+    .reach-label {
+        @apply text-[11px] font-semibold text-gray-400;
+    }
+
+    .reach-value {
+        @apply text-xl font-extrabold text-white;
+    }
+
+    .reach-sub {
+        @apply text-[11px] text-gray-400;
     }
 
     .alert {

@@ -85,6 +85,48 @@
       "when": 1797809715280,
       "tag": "0011_feat_achievements",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797855822000,
+      "tag": "0012_feat_server_discovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797856218607,
+      "tag": "0013_feat_supporter_boosts",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797856743444,
+      "tag": "0014_feat_daily_showdown",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797857050917,
+      "tag": "0015_feat_egg_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797863498658,
+      "tag": "0016_feat_seasonal_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797872078207,
+      "tag": "0017_feat_auto_drop_claims",
+      "breakpoints": true
     }
   ]
 }

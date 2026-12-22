@@ -89,6 +89,12 @@
             >{m["nav.leaderboards"]()}</a
         >
         <a
+            href={resolve(localizedHref("/servers") as "/")}
+            onclick={closeMenu}
+            aria-current={page.route.id?.startsWith("/servers") ? "page" : undefined}
+            >{m["nav.servers"]()}</a
+        >
+        <a
             href={resolve(localizedHref("/dashboard"))}
             onclick={closeMenu}
             aria-current={page.route.id?.startsWith("/dashboard") ? "page" : undefined}
@@ -99,12 +105,6 @@
             target="_blank"
             rel="noopener noreferrer"
             onclick={closeMenu}>{m["nav.support"]()}</a
-        >
-        <a
-            href="https://github.com/WeAreHexaBlue/ServerEggs"
-            target="_blank"
-            rel="noopener noreferrer"
-            onclick={closeMenu}>{m["nav.source"]()}</a
         >
     </span>
 {/snippet}

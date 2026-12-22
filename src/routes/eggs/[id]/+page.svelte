@@ -141,6 +141,7 @@
     let editRating = $state<Rating>("SAFE");
     let editSecret = $state(false);
     let editLang = $state("en");
+    let editTags = $state("");
     let clearAttachment = $state(false);
     let saving = $state(false);
     let deleting = $state(false);
@@ -163,6 +164,7 @@
         editRating = egg.rating;
         editSecret = egg.secret;
         editLang = egg.lang;
+        editTags = (egg.tags ?? []).join(", ");
         clearAttachment = false;
         manageError = null;
         editOpen = !editOpen;
@@ -321,6 +323,7 @@
                     rating: editRating,
                     secret: editSecret,
                     lang: editLang,
+                    tags: editTags,
                     is_nsfw: data.showExplicit || editRating === "EXPLICIT"
                 })
             });
@@ -404,6 +407,16 @@
                     {#each badges as badge (badge.key)}
                         <span class="badge">{badge.emoji} {badgeLabel(badge.key)}</span>
                     {/each}
+                    {#if data.eventBadge}
+                        <span
+                            class="badge border bg-black/35"
+                            style:border-color={data.eventBadge.accent_color}
+                            style:color={data.eventBadge.accent_color}
+                        >
+                            {data.eventBadge.emoji}
+                            {data.eventBadge.name}
+                        </span>
+                    {/if}
                 </div>
                 <span class="lang-pill">{ratingLabel(egg.rating)} · {egg.lang.toUpperCase()}</span>
             </header>
@@ -415,6 +428,21 @@
             {/if}
 
             <EggMedia {egg} />
+
+            {#if egg.tags?.length}
+                <div class="flex flex-wrap items-center justify-center gap-1.5 sm:justify-start">
+                    {#each egg.tags as tag (tag)}
+                        <a
+                            href={resolve(
+                                localizedHref(`/eggs?tag=${encodeURIComponent(tag)}`) as "/"
+                            )}
+                            class="inline-flex items-center rounded-full border border-white/10 bg-black/35 px-2.5 py-0.5 text-xs font-semibold text-gray-200 transition hover:border-blurple-light/60 hover:text-white"
+                        >
+                            #{tag}
+                        </a>
+                    {/each}
+                </div>
+            {/if}
 
             <div class="actions-bar">
                 <div class="vote-box">
@@ -570,6 +598,15 @@
                                 {/each}
                             </select>
                         </label>
+                        <label class="field-label sm:col-span-2">
+                            <span>{m["eggs.detail.edit_tags"]()}</span>
+                            <input
+                                type="text"
+                                bind:value={editTags}
+                                placeholder={m["eggs.detail.edit_tags_placeholder"]()}
+                                class="field-input"
+                            />
+                        </label>
                     </div>
                     {#if egg.media_filename || egg.attach_link}
                         <label class="check-row">
@@ -623,17 +660,29 @@
                 {#if egg.origin_id}
                     <div class="meta-box">
                         <h3>{m["app.common.origin"]()}</h3>
-                        <p class="font-semibold text-white">
-                            {data.originGuild?.name ?? `Server #${egg.origin_id.slice(-4)}`}
-                        </p>
+                        {#if egg.origin_invite && isSafeHttpUrl(egg.origin_invite)}
+                            <a
+                                href={resolve(localizedHref(`/servers/${egg.origin_id}`) as "/")}
+                                class="font-semibold text-white hover:text-blurple-light hover:underline"
+                            >
+                                {data.originGuild?.name ?? `Server #${egg.origin_id.slice(-4)}`}
+                            </a>
+                        {:else}
+                            <p class="font-semibold text-white">
+                                {data.originGuild?.name ?? `Server #${egg.origin_id.slice(-4)}`}
+                            </p>
+                        {/if}
                         {#if egg.origin_description}
                             <p class="muted mt-1 text-xs">{egg.origin_description}</p>
                         {/if}
                         {#if egg.origin_invite && isSafeHttpUrl(egg.origin_invite)}
                             <a
-                                href={egg.origin_invite}
+                                href={resolve(
+                                    localizedHref(`/servers/${egg.origin_id}/join`) as "/"
+                                )}
                                 target="_blank"
                                 rel="noopener noreferrer"
+                                data-sveltekit-reload
                                 class="mt-2 inline-block text-xs font-bold text-blurple-light hover:underline"
                             >
                                 {m["eggs.detail.join_server"]()} ↗

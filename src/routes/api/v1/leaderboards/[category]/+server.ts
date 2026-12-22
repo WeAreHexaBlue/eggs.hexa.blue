@@ -8,7 +8,8 @@ const VALID_CATEGORIES = new Set<LeaderboardCategory>([
     "creations",
     "battles",
     "battlers",
-    "votes"
+    "votes",
+    "servers"
 ]);
 
 export async function GET(event) {
@@ -34,7 +35,7 @@ export async function GET(event) {
 
         const result = await getLeaderboard(category, { limit, selfId });
 
-        if (isBot || isMod) {
+        if (isBot || isMod || category === "servers") {
             return jsonOk(result);
         }
 

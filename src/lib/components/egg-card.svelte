@@ -14,9 +14,16 @@
         creatorProfile?: WebUserProfile | null;
         canVote?: boolean;
         compact?: boolean;
+        eventBadge?: { name: string; emoji: string; accent_color: string } | null;
     }
 
-    let { egg, creatorProfile = null, canVote = false, compact = true }: Props = $props();
+    let {
+        egg,
+        creatorProfile = null,
+        canVote = false,
+        compact = true,
+        eventBadge = null
+    }: Props = $props();
 
     let voteOverride = $state<{ id: number; score: number; myVote: -1 | 0 | 1 } | null>(null);
     let voting = $state(false);
@@ -77,6 +84,17 @@
                     <span class="sr-only sm:not-sr-only">{badgeLabel(badge.key)}</span>
                 </span>
             {/each}
+            {#if eventBadge}
+                <span
+                    class="badge badge-event"
+                    style:border-color={eventBadge.accent_color}
+                    style:color={eventBadge.accent_color}
+                    title={eventBadge.name}
+                >
+                    {eventBadge.emoji}
+                    <span class="sr-only sm:not-sr-only">{eventBadge.name}</span>
+                </span>
+            {/if}
         </div>
         <span class="lang-pill">{egg.lang.toUpperCase()}</span>
     </header>
@@ -88,6 +106,19 @@
     {/if}
 
     <EggMedia {egg} {compact} />
+
+    {#if egg.tags?.length}
+        <div class="tag-row">
+            {#each egg.tags as tag (tag)}
+                <a
+                    href={resolve(localizedHref(`/eggs?tag=${encodeURIComponent(tag)}`) as "/")}
+                    class="tag-link"
+                >
+                    #{tag}
+                </a>
+            {/each}
+        </div>
+    {/if}
 
     <footer class="card-foot">
         <div class="creator">
@@ -214,6 +245,10 @@
         @apply bg-red-500/25 text-red-200;
     }
 
+    .badge-event {
+        @apply border bg-black/35;
+    }
+
     .lang-pill {
         @apply rounded-md bg-black/35 px-2 py-0.5 text-xs font-bold text-gray-300;
     }
@@ -224,6 +259,14 @@
 
     .egg-text.compact {
         @apply max-h-36 overflow-hidden;
+    }
+
+    .tag-row {
+        @apply flex flex-wrap items-center gap-1.5;
+    }
+
+    .tag-link {
+        @apply relative z-10 inline-flex items-center rounded-full border border-white/10 bg-black/30 px-2 py-0.5 text-xs font-semibold text-gray-200 transition hover:border-blurple-light/60 hover:text-white;
     }
 
     .card-foot {

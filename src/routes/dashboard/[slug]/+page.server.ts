@@ -3,6 +3,11 @@ import { fail, redirect } from "@sveltejs/kit";
 import { RATINGS } from "$lib";
 import { localizedHref } from "$lib/i18n";
 import { ApiError } from "$lib/server/api/http";
+import {
+    isValidAutoDropInterval,
+    isValidEggboardEmojiInput,
+    parseCustomDiscordEmojiId
+} from "$lib/server/boosts";
 import { isValidEggboardThreshold, normalizeEggboardThreshold } from "$lib/server/eggboard";
 import { getBotLanguages } from "$lib/server/languages";
 import {
@@ -14,17 +19,21 @@ import {
     normalizeRatings,
     parseChannelRatingsJson
 } from "$lib/server/guild-settings";
+import { getGuildBoostSummary } from "$lib/server/services/boosts";
 import { getOrCreateGuildRow, updateGuildRow } from "$lib/server/services/guilds";
+import { getGuildReachStats } from "$lib/server/services/servers";
 import {
     botOAuthUrl,
     createGuildInvite,
     fetchBotGuild,
     fetchGuildChannels,
+    fetchGuildEmojis,
     getGuild,
     guildIconUrl,
     manageCheck,
     protect
 } from "$lib/server/utils";
+import { resolveWebUserProfiles } from "$lib/server/web-profiles";
 
 function textChannels(channels: DiscordChannel[]): DiscordChannel[] {
     return channels.filter((channel) => channel.type === 0 || channel.type === 5);
@@ -85,12 +94,15 @@ function parseChannelRatingsInput(
     return normalizedCount === inputCount ? normalized : null;
 }
 
-export async function load({ locals, request, params }) {
+export async function load({ locals, request, params, parent }) {
     if (!/^\d+$/.test(params.slug)) redirect(303, localizedHref("/dashboard"));
     if (!locals.user) await protect(request, localizedHref(`/dashboard/${params.slug}`));
 
     const userGuild = await getGuild(locals, request, params);
     manageCheck(userGuild);
+
+    const { viewerDiscordId, viewerIsGlobalMod } = await parent();
+    const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
 
     const languages = await getBotLanguages();
     const botGuild = await fetchBotGuild(params.slug);
@@ -108,7 +120,19 @@ export async function load({ locals, request, params }) {
         }))
         .sort((a, b) => a.position - b.position);
 
-    const row = await getOrCreateGuildRow(BigInt(params.slug));
+    const guildIdBig = BigInt(params.slug);
+    const [row, reach, boost] = await Promise.all([
+        getOrCreateGuildRow(guildIdBig),
+        getGuildReachStats(guildIdBig),
+        getGuildBoostSummary(guildIdBig, { viewerUserId, viewerIsGlobalMod })
+    ]);
+    const boosterProfiles =
+        boost.public_booster_ids.length > 0
+            ? await resolveWebUserProfiles(boost.public_booster_ids, {
+                  viewerUserId,
+                  isGlobalMod: viewerIsGlobalMod
+              })
+            : {};
 
     return {
         guild: {
@@ -116,6 +140,9 @@ export async function load({ locals, request, params }) {
             name: botGuild.name ?? userGuild.name,
             icon: guildIconUrl(params.slug, botGuild.icon ?? userGuild.icon, 256)
         },
+        reach,
+        boost,
+        boosterProfiles,
         settings: {
             lang: row.lang,
             allowExtLang: row.allowExtLang,
@@ -128,7 +155,12 @@ export async function load({ locals, request, params }) {
             battleTime: microsecondsToMinutes(Number(row.battleTime)),
             eggboardChannelId: row.eggboardChannelId?.toString() ?? "",
             eggboardThreshold: normalizeEggboardThreshold(row.eggboardThreshold),
-            eggboardSecretEnabled: row.eggboardSecretEnabled
+            eggboardSecretEnabled: row.eggboardSecretEnabled,
+            eggboardEmoji: row.eggboardEmoji ?? "",
+            autoDropChannelId: row.autoDropChannelId?.toString() ?? "",
+            autoDropIntervalHours: row.autoDropIntervalHours
+                ? String(row.autoDropIntervalHours)
+                : ""
         },
         languages,
         channels
@@ -246,6 +278,63 @@ export const actions = {
             return fail(400, { error: "invalid_eggboard_threshold" });
         }
 
+        const boost = await getGuildBoostSummary(BigInt(params.slug));
+        let nextEggboardEmoji = current.eggboardEmoji ?? null;
+        let nextAutoDropChannelId = current.autoDropChannelId ?? null;
+        let nextAutoDropInterval = current.autoDropIntervalHours ?? null;
+
+        if (boost.boost_tier >= 1) {
+            if (data.has("eggboardEmoji")) {
+                const rawEmoji = String(data.get("eggboardEmoji") ?? "").trim();
+                if (!rawEmoji) {
+                    nextEggboardEmoji = null;
+                } else {
+                    if (!isValidEggboardEmojiInput(rawEmoji)) {
+                        return fail(400, { error: "invalid_eggboard_emoji" });
+                    }
+                    const customId = parseCustomDiscordEmojiId(rawEmoji);
+                    if (customId) {
+                        const emojis = await fetchGuildEmojis(params.slug);
+                        if (!emojis.some((e) => e.id === customId)) {
+                            return fail(400, { error: "invalid_eggboard_emoji" });
+                        }
+                    }
+                    nextEggboardEmoji = rawEmoji;
+                }
+            }
+
+            if (data.has("autoDropChannelId")) {
+                const rawCh = String(data.get("autoDropChannelId") ?? "").trim();
+                if (!rawCh) {
+                    nextAutoDropChannelId = null;
+                } else if (
+                    !/^\d+$/.test(rawCh) ||
+                    (!validTextChannelIds.has(rawCh) &&
+                        rawCh !== current.autoDropChannelId?.toString())
+                ) {
+                    return fail(400, { error: "invalid_auto_drop_channel" });
+                } else {
+                    nextAutoDropChannelId = BigInt(rawCh);
+                }
+            }
+
+            if (data.has("autoDropIntervalHours")) {
+                const rawInt = String(data.get("autoDropIntervalHours") ?? "").trim();
+                if (!rawInt) {
+                    nextAutoDropInterval = null;
+                } else {
+                    const parsedInt = Number(rawInt);
+                    if (!isValidAutoDropInterval(parsedInt)) {
+                        return fail(400, { error: "invalid_auto_drop_interval" });
+                    }
+                    if (parsedInt === 3 && boost.boost_tier < 2) {
+                        return fail(403, { error: "boost_tier_2_required" });
+                    }
+                    nextAutoDropInterval = parsedInt;
+                }
+            }
+        }
+
         const isPublic = data.get("public") === "on";
         let invite = current.invite;
 
@@ -274,7 +363,10 @@ export const actions = {
                 channel_ratings: channelRatings,
                 eggboard_channel_id: eggboardChannelValue ? BigInt(eggboardChannelValue) : null,
                 eggboard_threshold: eggboardThreshold,
-                eggboard_secret_enabled: data.get("eggboardSecretEnabled") === "on"
+                eggboard_secret_enabled: data.get("eggboardSecretEnabled") === "on",
+                eggboard_emoji: nextEggboardEmoji,
+                auto_drop_channel_id: nextAutoDropChannelId,
+                auto_drop_interval_hours: nextAutoDropInterval
             });
         } catch (error) {
             if (error instanceof ApiError) {

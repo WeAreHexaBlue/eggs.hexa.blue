@@ -46,6 +46,7 @@ export async function GET(event) {
         const rating = ratingRaw ? parseRating(ratingRaw) : null;
         const secretOnly = params.get("secret") === "true";
         const lang = params.get("lang")?.trim() || null;
+        const tag = params.get("tag")?.trim() || null;
         const eggboardOnly = params.get("eggboard") === "true";
         const sort = normalizeEggSort(params.get("sort"));
         const q = params.get("q")?.trim() ?? "";
@@ -95,6 +96,7 @@ export async function GET(event) {
                 isNsfw,
                 rating,
                 lang,
+                tag,
                 eggboardOnly,
                 sort,
                 limit,
@@ -120,6 +122,7 @@ export async function GET(event) {
             secretOnly,
             includeSecret,
             lang,
+            tag,
             eggboardOnly,
             sort,
             limit,
@@ -184,6 +187,8 @@ export async function POST(event) {
             fields.secret !== undefined && fields.secret !== null ? Boolean(fields.secret) : null;
         const eggboard = Boolean(fields.eggboard);
         const lang = typeof fields.lang === "string" ? fields.lang : null;
+        const tags =
+            Array.isArray(fields.tags) || typeof fields.tags === "string" ? fields.tags : undefined;
 
         const result = await createEgg({
             creatorId,
@@ -197,7 +202,8 @@ export async function POST(event) {
             rating,
             secret,
             eggboard,
-            lang
+            lang,
+            tags
         });
 
         return jsonOk(result, 201);
