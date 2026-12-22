@@ -52,6 +52,7 @@
     schemas={[softwareApplication]}
     primaryButton={{ label: m["home.embed.add"](), url: DISCOVERY_URL }}
     buttons={[
+        { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") },
         { label: m["home.embed.dashboard"](), url: resolve(localizedHref("/dashboard")) },
         { label: m["home.embed.support"](), url: "https://discord.gg/G9vfEZGZnT" },
         { label: m["home.embed.source"](), url: "https://github.com/WeAreHexaBlue/ServerEggs" }
@@ -60,9 +61,14 @@
 
 <main>
     {#snippet ctabtn()}
-        <a class="cta" href={DISCOVERY_URL} target="_blank" rel="noopener">
-            {@html m["home.cta.button"]()}
-        </a>
+        <div class="cta-row">
+            <a class="cta" href={DISCOVERY_URL} target="_blank" rel="noopener">
+                {@html m["home.cta.button"]()}
+            </a>
+            <a class="cta cta-secondary" href={resolve(localizedHref("/eggs") as "/")}>
+                {m["home.cta.explore"]()}
+            </a>
+        </div>
     {/snippet}
 
     <section class="intro">
@@ -133,6 +139,9 @@
             <span>
                 <h3>{m["home.features.premium.title"]()}</h3>
                 <p>{@html m["home.features.premium.desc"]()}</p>
+                <a class="premium-link" href={resolve(localizedHref("/supporter") as "/")}>
+                    {m["home.features.premium.cta"]()} →
+                </a>
             </span>
         </span>
     </section>
@@ -219,11 +228,27 @@
         }
     }
 
+    .cta-row {
+        @apply mt-3 flex flex-wrap items-center justify-center gap-3 md:mt-6;
+    }
+
     .cta {
-        @apply mt-3 w-fit justify-self-center bg-blurple p-4 hover:bg-blurple-dark sm:p-6 md:mt-6;
+        @apply w-fit justify-self-center bg-blurple p-4 hover:bg-blurple-dark sm:p-6;
         @apply rounded-2xl border border-transparent hover:border-white;
         @apply text-2xl;
         @apply transition-transform duration-200 hover:scale-105;
         @apply cursor-pointer;
+    }
+
+    .cta-secondary {
+        @apply border-white/25 bg-mist-800/85 hover:bg-mist-700;
+    }
+
+    .herosect .cta-secondary {
+        @apply border-white/50 bg-blurple-dark/10 hover:bg-blurple-dark;
+    }
+
+    .premium-link {
+        @apply mt-2 inline-block text-sm font-bold text-sky-300 hover:underline;
     }
 </style>

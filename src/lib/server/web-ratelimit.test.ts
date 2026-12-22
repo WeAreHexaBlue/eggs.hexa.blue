@@ -1,0 +1,94 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+    createCooldownTracker,
+    WEB_ANON_RANDOM_COOLDOWN_MS,
+    WEB_BATTLE_COOLDOWN_MS,
+    WEB_CHALLENGE_COOLDOWN_MS,
+    WEB_RANDOM_COOLDOWN_MS,
+    WEB_RANDOM_SECRET_CHANCE,
+    WEB_REPORT_COOLDOWN_MS,
+    WEB_SUPPORTER_BATTLE_COOLDOWN_MS,
+    WEB_SUPPORTER_CHALLENGE_COOLDOWN_MS,
+    WEB_SUPPORTER_RANDOM_COOLDOWN_MS,
+    WEB_SUPPORTER_RANDOM_SECRET_CHANCE,
+    WEB_SUPPORTER_REPORT_COOLDOWN_MS,
+    webBattleCooldownMs,
+    webChallengeCooldownMs,
+    webRandomCooldownMs,
+    webRandomSecretChance,
+    webReportCooldownMs
+} from "./web-ratelimit";
+
+describe("web random cooldown tracker", () => {
+    it("exposes expected web roll rate-limit and secret constants", () => {
+        assert.equal(WEB_RANDOM_COOLDOWN_MS, 5000);
+        assert.equal(WEB_SUPPORTER_RANDOM_COOLDOWN_MS, 2500);
+        assert.equal(WEB_ANON_RANDOM_COOLDOWN_MS, 2000);
+        assert.equal(WEB_RANDOM_SECRET_CHANCE, 0.02);
+        assert.equal(WEB_SUPPORTER_RANDOM_SECRET_CHANCE, 0.25);
+        assert.equal(WEB_BATTLE_COOLDOWN_MS, 5000);
+        assert.equal(WEB_SUPPORTER_BATTLE_COOLDOWN_MS, 2500);
+        assert.equal(WEB_CHALLENGE_COOLDOWN_MS, 5000);
+        assert.equal(WEB_SUPPORTER_CHALLENGE_COOLDOWN_MS, 2500);
+        assert.equal(WEB_REPORT_COOLDOWN_MS, 15000);
+        assert.equal(WEB_SUPPORTER_REPORT_COOLDOWN_MS, 7500);
+    });
+
+    it("selects normal vs Supporter cooldowns and secret chances", () => {
+        assert.equal(webRandomCooldownMs(false), 5000);
+        assert.equal(webRandomCooldownMs(true), 2500);
+        assert.equal(webRandomSecretChance(false), 0.02);
+        assert.equal(webRandomSecretChance(true), 0.25);
+        assert.equal(webBattleCooldownMs(false), 5000);
+        assert.equal(webBattleCooldownMs(true), 2500);
+        assert.equal(webChallengeCooldownMs(false), 5000);
+        assert.equal(webChallengeCooldownMs(true), 2500);
+        assert.equal(webReportCooldownMs(false), 15000);
+        assert.equal(webReportCooldownMs(true), 7500);
+    });
+
+    it("enforces per-key cooldowns and expires entries accurately", () => {
+        const tracker = createCooldownTracker(5000, 3);
+        assert.deepEqual(tracker.checkAndConsume("user:1", 10_000), {
+            allowed: true,
+            retryAfterMs: 0
+        });
+        assert.deepEqual(tracker.checkAndConsume("user:1", 12_000), {
+            allowed: false,
+            retryAfterMs: 3000
+        });
+        assert.deepEqual(tracker.checkAndConsume("user:2", 12_000), {
+            allowed: true,
+            retryAfterMs: 0
+        });
+        assert.deepEqual(tracker.checkAndConsume("user:1", 15_000), {
+            allowed: true,
+            retryAfterMs: 0
+        });
+
+        tracker.checkAndConsume("user:3", 15_100);
+        tracker.checkAndConsume("user:4", 25_000);
+        assert.ok(tracker.size() <= 3);
+
+        tracker.reset();
+        assert.equal(tracker.size(), 0);
+    });
+
+    it("supports overrideCooldownMs for Supporter halved cooldowns", () => {
+        const tracker = createCooldownTracker(5000);
+        assert.deepEqual(tracker.checkAndConsume("sup:1", 10_000, 2500), {
+            allowed: true,
+            retryAfterMs: 0
+        });
+        assert.deepEqual(tracker.checkAndConsume("sup:1", 11_000, 2500), {
+            allowed: false,
+            retryAfterMs: 1500
+        });
+        assert.deepEqual(tracker.checkAndConsume("sup:1", 12_500, 2500), {
+            allowed: true,
+            retryAfterMs: 0
+        });
+    });
+});

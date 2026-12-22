@@ -1,13 +1,55 @@
 import { sequence } from "@sveltejs/kit/hooks";
 import { building } from "$app/environment";
 import { auth } from "$lib/server/auth";
+import { isBotRequest } from "$lib/server/api/auth";
 import { svelteKitHandler } from "better-auth/svelte-kit";
 import type { Handle } from "@sveltejs/kit";
+import { jsonError } from "$lib/server/api/http";
 import { getTextDirection } from "$lib/paraglide/runtime";
 import { paraglideMiddleware } from "$lib/paraglide/server";
 
-const handleParaglide: Handle = ({ event, resolve }) =>
-    paraglideMiddleware(event.request, ({ request, locale }) => {
+const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+function applySecurityHeaders(response: Response): Response {
+    if (!response.headers.has("X-Content-Type-Options")) {
+        response.headers.set("X-Content-Type-Options", "nosniff");
+    }
+    if (!response.headers.has("Referrer-Policy")) {
+        response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    }
+    if (!response.headers.has("X-Frame-Options")) {
+        response.headers.set("X-Frame-Options", "DENY");
+    }
+    return response;
+}
+
+const handleSecurityAndCsrf: Handle = async ({ event, resolve }) => {
+    if (
+        event.url.pathname.startsWith("/api/v1/") &&
+        STATE_CHANGING_METHODS.has(event.request.method) &&
+        !isBotRequest(event.request)
+    ) {
+        const origin = event.request.headers.get("origin");
+        const fetchSite = event.request.headers.get("sec-fetch-site");
+        const allowed = origin ? origin === event.url.origin : fetchSite === "same-origin";
+
+        if (!allowed) {
+            return applySecurityHeaders(
+                jsonError(403, "csrf_forbidden", "Cross-origin API requests are not allowed.")
+            );
+        }
+    }
+
+    const response = await resolve(event);
+    return applySecurityHeaders(response);
+};
+
+const handleParaglide: Handle = ({ event, resolve }) => {
+    if (event.url.pathname === "/api" || event.url.pathname.startsWith("/api/")) {
+        return resolve(event);
+    }
+
+    return paraglideMiddleware(event.request, ({ request, locale }) => {
         event.request = request;
 
         return resolve(event, {
@@ -17,16 +59,19 @@ const handleParaglide: Handle = ({ event, resolve }) =>
                     .replace("%paraglide.dir%", getTextDirection(locale))
         });
     });
+};
 
 const handleBetterAuth: Handle = async ({ event, resolve }) => {
-    const session = await auth.api.getSession({ headers: event.request.headers });
+    if (!isBotRequest(event.request)) {
+        const session = await auth.api.getSession({ headers: event.request.headers });
 
-    if (session) {
-        event.locals.session = session.session;
-        event.locals.user = session.user;
+        if (session) {
+            event.locals.session = session.session;
+            event.locals.user = session.user;
+        }
     }
 
     return svelteKitHandler({ event, resolve, auth, building });
 };
 
-export const handle: Handle = sequence(handleParaglide, handleBetterAuth);
+export const handle: Handle = sequence(handleSecurityAndCsrf, handleParaglide, handleBetterAuth);

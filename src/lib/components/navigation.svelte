@@ -15,11 +15,13 @@
     import { getLocale, locales, setLocale, type Locale } from "$lib/paraglide/runtime";
 
     const session = authClient.useSession();
+    const unreadCount = $derived(Number(page.data.unreadNotifications ?? 0));
 
     async function login() {
+        const returnTo = `${page.url.pathname}${page.url.search}` || resolve(localizedHref("/"));
         await authClient.signIn.social({
             provider: "discord",
-            callbackURL: resolve(localizedHref("/"))
+            callbackURL: returnTo
         });
     }
 
@@ -69,15 +71,40 @@
 {#snippet links(vertical = false)}
     <span class="links" class:vertical>
         <a
+            href={resolve(localizedHref("/eggs") as "/")}
+            onclick={closeMenu}
+            aria-current={page.route.id?.startsWith("/eggs") ? "page" : undefined}
+            >{m["nav.explore"]()}</a
+        >
+        <a
+            href={resolve(localizedHref("/battles") as "/")}
+            onclick={closeMenu}
+            aria-current={page.route.id?.startsWith("/battles") ? "page" : undefined}
+            >{m["nav.battles"]()}</a
+        >
+        <a
+            href={resolve(localizedHref("/leaderboards") as "/")}
+            onclick={closeMenu}
+            aria-current={page.route.id?.startsWith("/leaderboards") ? "page" : undefined}
+            >{m["nav.leaderboards"]()}</a
+        >
+        <a
+            href={resolve(localizedHref("/servers") as "/")}
+            onclick={closeMenu}
+            aria-current={page.route.id?.startsWith("/servers") ? "page" : undefined}
+            >{m["nav.servers"]()}</a
+        >
+        <a
             href={resolve(localizedHref("/dashboard"))}
             onclick={closeMenu}
-            aria-current={page.route.id === "/dashboard" ? "page" : undefined}>{m["nav.dash"]()}</a
+            aria-current={page.route.id?.startsWith("/dashboard") ? "page" : undefined}
+            >{m["nav.dash"]()}</a
         >
-        <a href="https://discord.gg/G9vfEZGZnT" target="_blank" onclick={closeMenu}
-            >{m["nav.support"]()}</a
-        >
-        <a href="https://github.com/WeAreHexaBlue/ServerEggs" target="_blank" onclick={closeMenu}
-            >{m["nav.source"]()}</a
+        <a
+            href="https://discord.gg/G9vfEZGZnT"
+            target="_blank"
+            rel="noopener noreferrer"
+            onclick={closeMenu}>{m["nav.support"]()}</a
         >
     </span>
 {/snippet}
@@ -99,11 +126,56 @@
                     {($session.data.user.name ?? "?").slice(0, 1).toUpperCase()}
                 </span>
             {/if}
+            {#if unreadCount > 0}
+                <span
+                    class="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-red-500 ring-2 ring-mist-900"
+                    aria-label={m["nav.actions.unread_notifications"]({
+                        count: String(unreadCount)
+                    })}
+                ></span>
+            {/if}
         </button>
 
         <div popover id="acc-actions">
-            <button class="cursor-pointer text-red-400 hover:text-red-500" onclick={logout}
-                >{m["nav.actions.signout"]()}</button
+            <a
+                href={resolve(localizedHref("/profile") as "/")}
+                class="acc-link flex items-center justify-between gap-2"
+                onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
+            >
+                <span>{m["nav.actions.profile"]()}</span>
+                {#if unreadCount > 0}
+                    <span
+                        class="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white"
+                    >
+                        {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                {/if}
+            </a>
+            <a
+                href={resolve(localizedHref("/eggs?tab=collected") as "/")}
+                class="acc-link"
+                onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
+                >{m["nav.actions.collection"]()}</a
+            >
+            <a
+                href={resolve(localizedHref("/eggs?tab=created") as "/")}
+                class="acc-link"
+                onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
+                >{m["nav.actions.my_eggs"]()}</a
+            >
+            <a
+                href={resolve(localizedHref("/supporter") as "/")}
+                class="acc-link"
+                onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
+                >{m["nav.actions.supporter"]()}</a
+            >
+            <hr class="w-full border-white/15" />
+            <button
+                class="cursor-pointer text-left text-red-400 hover:text-red-500"
+                onclick={() => {
+                    document.getElementById("acc-actions")?.hidePopover?.();
+                    logout();
+                }}>{m["nav.actions.signout"]()}</button
             >
         </div>
     {:else}
@@ -159,7 +231,7 @@
             <!-- Hamburger icon (or X) -->
             <button
                 class="hamburger"
-                aria-label={menuOpen ? "Close menu" : "Open menu"}
+                aria-label={menuOpen ? m["app.common.close_menu"]() : m["app.common.open_menu"]()}
                 aria-expanded={menuOpen}
                 aria-controls="mobile-menu"
                 onclick={toggleMenu}
@@ -226,7 +298,7 @@
     }
 
     .links {
-        @apply flex items-center gap-6 text-2xl font-semibold;
+        @apply flex items-center gap-5 text-lg font-semibold lg:text-xl;
 
         :hover {
             @apply underline;
@@ -264,13 +336,29 @@
 
     #acc-actions {
         @apply m-0 mt-7 md:mt-8;
-        @apply px-8 py-4;
+        @apply min-w-44 px-6 py-4;
         @apply bg-mist-800 text-white;
-        @apply rounded-xl;
+        @apply rounded-xl border border-white/15 shadow-xl;
 
         position-anchor: --acc-actions;
         position-area: bottom span-left;
         position-try-fallbacks: flip-block;
+
+        &:popover-open {
+            @apply flex flex-col items-start gap-2.5;
+        }
+    }
+
+    @supports not (position-anchor: --acc-actions) {
+        #acc-actions {
+            position: fixed;
+            inset: 5rem 1.5rem auto auto;
+            margin: 0;
+        }
+    }
+
+    .acc-link {
+        @apply text-sm font-medium text-gray-200 hover:text-white hover:underline;
     }
 
     .hamburger {

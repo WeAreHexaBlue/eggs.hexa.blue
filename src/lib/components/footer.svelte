@@ -21,6 +21,23 @@
             <span class="hidden font-inter title font-black md:block">{m.hexablue()}</span>
         </a>
     </span>
+    <nav class="footer-links" aria-label={m["footer.links_label"]()}>
+        <a href={resolve(localizedHref("/eggs") as "/")}>{m["nav.explore"]()}</a>
+        <a href={resolve(localizedHref("/battles") as "/")}>{m["nav.battles"]()}</a>
+        <a href={resolve(localizedHref("/leaderboards") as "/")}>{m["nav.leaderboards"]()}</a>
+        <a href={resolve(localizedHref("/servers") as "/")}>{m["nav.servers"]()}</a>
+        <a href={resolve(localizedHref("/events") as "/")}>{m["nav.events"]()}</a>
+        <a href={resolve(localizedHref("/dashboard"))}>{m["nav.dash"]()}</a>
+        <a href={resolve(localizedHref("/supporter") as "/")}>{m["nav.supporter"]()}</a>
+        <a href="https://discord.gg/G9vfEZGZnT" target="_blank" rel="noopener noreferrer"
+            >{m["nav.support"]()}</a
+        >
+        <a
+            href="https://github.com/WeAreHexaBlue/ServerEggs"
+            target="_blank"
+            rel="noopener noreferrer">{m["nav.source"]()}</a
+        >
+    </nav>
     <p class="text-gray-300">{@html m["footer.desc"]()}</p>
 </footer>
 
@@ -31,6 +48,14 @@
         @apply mx-auto mt-auto grid w-full;
         @apply justify-items-center gap-y-4;
         @apply rounded-t-4xl bg-mist-800 px-6 py-6 md:px-0;
+    }
+
+    .footer-links {
+        @apply flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-semibold text-gray-200;
+
+        a:hover {
+            @apply text-white underline;
+        }
     }
 
     .separator {
