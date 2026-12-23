@@ -486,7 +486,13 @@
                                         <span class="status-tag">{ch.status}</span>
                                     </div>
                                     <p class="truncate text-xs text-gray-300">
-                                        {#if !ch.egg_a}
+                                        {#if ch.egg_a_redacted === "explicit"}
+                                            🌶️ {m["explicit.badge"]()}
+                                        {:else if ch.egg_a_redacted === "secret"}
+                                            ⭐ {m["app.common.secret_hidden"]()}
+                                        {:else if ch.egg_a_redacted === "pending_scan"}
+                                            🛡️ {m["app.common.pending_scan"]()}
+                                        {:else if !ch.egg_a}
                                             {m["app.common.deleted_egg"]()}
                                         {:else if ch.egg_a.text}
                                             <EggMarkdown

@@ -146,16 +146,6 @@ export async function getReportById(reportId: bigint) {
     };
 }
 
-export async function updateReportLogMessage(reportId: bigint, logMessageId: bigint) {
-    const [updated] = await db
-        .update(report)
-        .set({ logMessageId })
-        .where(eq(report.id, reportId))
-        .returning();
-
-    return updated ?? null;
-}
-
 export async function getOldestReport() {
     const [oldest] = await db.select().from(report).orderBy(asc(report.createdAt)).limit(1);
     if (!oldest) return null;

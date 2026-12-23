@@ -191,9 +191,22 @@
     function changeOverrideChannel(oldId: string, newId: string, rating: ChannelRatingKey) {
         if (oldId === newId || usedOverrides.has(newId)) return;
 
-        formState.channelRatings[rating] = formState.channelRatings[rating].map((entry) =>
-            entry === oldId ? newId : entry
-        );
+        const targetChannel = textChannels.find((channel) => channel.id === newId);
+        if (rating === "explicit" && !targetChannel?.nsfw) {
+            formState.channelRatings.explicit = formState.channelRatings.explicit.filter(
+                (entry) => entry !== oldId
+            );
+            if (!formState.channelRatings.questionable.includes(newId)) {
+                formState.channelRatings.questionable = [
+                    ...formState.channelRatings.questionable,
+                    newId
+                ];
+            }
+        } else {
+            formState.channelRatings[rating] = formState.channelRatings[rating].map((entry) =>
+                entry === oldId ? newId : entry
+            );
+        }
         overrideOrder = overrideOrder.map((entry) => (entry === oldId ? newId : entry));
     }
 

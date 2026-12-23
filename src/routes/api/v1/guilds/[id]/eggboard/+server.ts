@@ -7,6 +7,7 @@ import {
     parseOptionalSnowflake,
     parseSnowflake
 } from "$lib/server/api/http";
+import { UPLOAD_LIMIT } from "$lib/server/media";
 import { recordEggboardMessage } from "$lib/server/services/eggboard";
 
 function parseReactionCount(value: unknown): number {
@@ -56,6 +57,9 @@ export async function POST(event) {
 
             const uploaded = form.get("file");
             if (uploaded instanceof File) {
+                if (uploaded.size > UPLOAD_LIMIT) {
+                    throw new ApiError(400, "too_big", "Attachment exceeds 20 MB limit.");
+                }
                 fileInput = {
                     bytes: Buffer.from(await uploaded.arrayBuffer()),
                     filename: uploaded.name || "upload.bin",

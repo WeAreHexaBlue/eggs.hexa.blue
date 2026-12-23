@@ -7,7 +7,6 @@ import {
     duser,
     egg,
     eggVote,
-    guild,
     userCollectedEggs,
     type Rating
 } from "$lib/server/db/bot-schema";
@@ -471,16 +470,6 @@ export async function getUserCollectedIds(userId: bigint): Promise<number[]> {
         .where(eq(userCollectedEggs.userId, userId));
 
     return rows.map((r) => r.eggId);
-}
-
-export async function ensureGuildForUserCheck(guildId: bigint | null): Promise<string | null> {
-    if (!guildId) return null;
-    const [row] = await db
-        .select({ lang: guild.lang })
-        .from(guild)
-        .where(eq(guild.id, guildId))
-        .limit(1);
-    return row?.lang ?? null;
 }
 
 export function allowedDailyRatings(user: UserRow): Rating[] {

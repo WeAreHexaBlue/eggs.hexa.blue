@@ -10,6 +10,7 @@ import {
     parseSnowflake
 } from "$lib/server/api/http";
 import { isGlobalMod } from "$lib/server/discord";
+import { UPLOAD_LIMIT } from "$lib/server/media";
 import { browseEggs, createEgg, listEggs, redactEggForViewer } from "$lib/server/services/eggs";
 import { findUser } from "$lib/server/services/users";
 import { createCooldownTracker } from "$lib/server/web-ratelimit";
@@ -213,6 +214,9 @@ export async function POST(event) {
 
             const uploaded = form.get("file");
             if (uploaded instanceof File) {
+                if (uploaded.size > UPLOAD_LIMIT) {
+                    throw new ApiError(400, "too_big", "Attachment exceeds 20 MB limit.");
+                }
                 fileInput = {
                     bytes: Buffer.from(await uploaded.arrayBuffer()),
                     filename: uploaded.name || "upload.bin",

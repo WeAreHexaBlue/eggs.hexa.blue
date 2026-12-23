@@ -336,21 +336,6 @@ export async function pickUserFighterEgg(opts: {
     return hydrated;
 }
 
-export async function countBattleVotes(
-    battleId: bigint
-): Promise<{ votes_a: number; votes_b: number }> {
-    const rows = await db
-        .select({ choice: battleVote.choice })
-        .from(battleVote)
-        .where(eq(battleVote.battleId, battleId));
-
-    let votesA = 0;
-    for (const r of rows) {
-        if (r.choice === 0) votesA++;
-    }
-    return { votes_a: votesA, votes_b: rows.length - votesA };
-}
-
 export async function serializeBattles(
     rows: BattleRow[],
     viewerUserId?: bigint | null

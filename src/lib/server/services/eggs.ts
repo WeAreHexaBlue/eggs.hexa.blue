@@ -86,11 +86,7 @@ import {
     findGuildRow,
     getOrCreateGuildRow
 } from "$lib/server/services/guilds";
-import {
-    allowedDailyRatings,
-    getOrCreateUser,
-    getUserCollectedIds
-} from "$lib/server/services/users";
+import { getOrCreateUser } from "$lib/server/services/users";
 import { parseChannelRatingsJson } from "$lib/server/guild-settings";
 
 export type EggRow = typeof egg.$inferSelect;
@@ -1896,41 +1892,6 @@ export async function voteEgg(
         my_vote: txResult.nextVote,
         action: txResult.action
     };
-}
-
-export async function rollDailyEgg(userId: bigint): Promise<{
-    egg: SerializedEgg | null;
-    collected: boolean;
-}> {
-    const userRow = await getOrCreateUser(userId);
-    const collectedIds = await getUserCollectedIds(userId);
-    const allowed = allowedDailyRatings(userRow);
-
-    let result = await pickRandomEgg({
-        excludeIds: collectedIds,
-        secretChance: 0.25,
-        allowedRatings: allowed,
-        collectForUserId: userId
-    });
-
-    if (!result.egg) {
-        result = await pickRandomEgg({
-            excludeIds: collectedIds,
-            secretChance: 1.0,
-            allowedRatings: allowed,
-            collectForUserId: userId
-        });
-    }
-
-    if (!result.egg) {
-        result = await pickRandomEgg({
-            secretChance: 0.25,
-            allowedRatings: allowed,
-            collectForUserId: userId
-        });
-    }
-
-    return result;
 }
 
 export async function claimAutoDropEgg(opts: {

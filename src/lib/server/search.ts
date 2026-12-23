@@ -142,7 +142,11 @@ function sequenceSimilarity(a: string, b: string): number {
 }
 
 export function fuzzyWordScore(query: string, text: string): number {
-    const qwords = (query.toLowerCase().match(/[a-z0-9']+/g) ?? [])
+    const qwords = (
+        foldAccents(query)
+            .toLowerCase()
+            .match(/[a-z0-9']+/g) ?? []
+    )
         .filter((w) => w.length >= FUZZY_MIN_WORD)
         .slice(0, MAX_FUZZY_QUERY_WORDS)
         .map((w) => w.slice(0, 64));

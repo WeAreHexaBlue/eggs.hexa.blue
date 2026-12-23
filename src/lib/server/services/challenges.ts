@@ -43,6 +43,7 @@ export interface SerializedChallenge {
     opponent_id: string | null;
     egg_a_id: number;
     egg_a: SerializedEgg | null;
+    egg_a_redacted?: "secret" | "pending_scan" | "explicit" | null;
     duration_minutes: number;
     battle_id: string | null;
     created_at: string;
@@ -76,15 +77,20 @@ async function serializeChallengeRows(
 
     return rows.map((row) => {
         const eggA = eggMap.get(row.eggAId) ?? null;
-        const canView =
-            eggA !== null &&
-            !eggA.pending_scan &&
-            canViewChallengeEggA({
+        let eggARedacted: "secret" | "pending_scan" | "explicit" | null = null;
+        if (eggA?.pending_scan) {
+            eggARedacted = "pending_scan";
+        } else if (
+            eggA &&
+            !canViewChallengeEggA({
                 eggASecret: eggA.secret,
                 viewerUserId,
                 challengerId: row.challengerId,
                 acceptorId: row.opponentId
-            });
+            })
+        ) {
+            eggARedacted = "secret";
+        }
 
         const effectiveStatus: ChallengeStatus =
             row.status === "OPEN" && new Date(row.expiresAt).getTime() <= nowMs
@@ -98,7 +104,8 @@ async function serializeChallengeRows(
             challenger_id: row.challengerId.toString(),
             opponent_id: row.opponentId !== null ? row.opponentId.toString() : null,
             egg_a_id: row.eggAId,
-            egg_a: canView ? eggA : null,
+            egg_a: eggA && !eggARedacted ? eggA : null,
+            egg_a_redacted: eggARedacted,
             duration_minutes: row.durationMinutes,
             battle_id: row.battleId !== null ? row.battleId.toString() : null,
             created_at: row.createdAt,
@@ -508,6 +515,7 @@ export async function redactChallengeForWebViewer(
     });
     if (opts.showExplicit === false && redacted.egg_a?.rating === "EXPLICIT") {
         redacted.egg_a = null;
+        redacted.egg_a_redacted = "explicit";
     }
     if (!opts.isGlobalMod) {
         const viewerStr = opts.viewerUserId?.toString() ?? null;

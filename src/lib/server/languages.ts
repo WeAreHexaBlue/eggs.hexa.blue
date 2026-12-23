@@ -171,6 +171,8 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const FORBIDDEN_MERGE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 function deepMerge(
     base: Record<string, unknown>,
     override: Record<string, unknown>
@@ -178,7 +180,7 @@ function deepMerge(
     const merged: Record<string, unknown> = structuredClone(base);
 
     for (const [key, value] of Object.entries(override)) {
-        if (value === "") continue;
+        if (FORBIDDEN_MERGE_KEYS.has(key) || value === "") continue;
         if (isPlainObject(merged[key]) && isPlainObject(value)) {
             merged[key] = deepMerge(merged[key], value);
         } else {
