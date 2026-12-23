@@ -1,26 +1,23 @@
-import { createHash, randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { lookup as dnsLookupCallback } from "node:dns";
 import { existsSync } from "node:fs";
-import { mkdir, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
-import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
 import { embedhost } from "$lib/server/db/bot-schema";
 import { extractHtmlMediaAndMeta, SUPPORTED_FILETYPE_REGEX } from "$lib/server/embed-preview-parse";
-import { averageHashFromGray8x8 } from "$lib/server/pdq";
 import {
-    countMediaPackets,
+    detectMediaFormat,
     getStreamInfo,
     MediaTooBigError,
     NATIVE_AUDIO_CODECS,
     NATIVE_VIDEO_CODECS,
-    probeMediaInfoFromPath,
+    processAttachmentToDir,
     runMediaCommand,
     SUPPORTED_MEDIA_EXTS,
     supportedMediaExt,
@@ -28,13 +25,15 @@ import {
     UPLOAD_LIMIT,
     wrapAudioBufferToMp4,
     wrapAudioFileToMp4,
+    type DetectedMediaFormat,
     type MediaContentType,
+    type ProcessedAttachment,
     type StreamInfo
 } from "./media-ffmpeg";
 import {
     audioWrapperSourceFilename,
     eggAudioLinkFilename,
-    EXT_TO_MIME,
+    getContentType,
     isAudioFilename,
     isAudioUrl,
     mediaFilenameFromPath,
@@ -52,10 +51,12 @@ export const TELEGRAMBOT_USER_AGENT = "TelegramBot (like TwitterBot)";
 export const BROWSER_USER_AGENT =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 export {
+    detectMediaFormat,
     getStreamInfo,
     MediaTooBigError,
     NATIVE_AUDIO_CODECS,
     NATIVE_VIDEO_CODECS,
+    runMediaCommand,
     SUPPORTED_FILETYPE_REGEX,
     SUPPORTED_MEDIA_EXTS,
     supportedMediaExt,
@@ -63,7 +64,9 @@ export {
     UPLOAD_LIMIT,
     wrapAudioBufferToMp4,
     wrapAudioFileToMp4,
+    type DetectedMediaFormat,
     type MediaContentType,
+    type ProcessedAttachment,
     type StreamInfo
 };
 
@@ -84,29 +87,7 @@ const MIME_TO_EXT: Record<string, string> = {
     "audio/x-m4a": ".m4a"
 };
 
-export { mediaFilenameFromPath, mimeForFilename };
-
-export function getContentType(
-    filenameOrUrl: string,
-    mimeType?: string | null
-): MediaContentType | null {
-    if (mimeType) {
-        const base = mimeType.split(";", 1)[0].trim().toLowerCase();
-        if (base.startsWith("image/")) return "image";
-        if (base.startsWith("video/")) return "video";
-        if (base.startsWith("audio/")) return "audio";
-    }
-
-    const clean = filenameOrUrl.split("?")[0].split("#")[0].toLowerCase();
-    const ext = path.extname(clean);
-    const mime = EXT_TO_MIME[ext];
-    if (!mime) return null;
-
-    if (mime.startsWith("image/")) return "image";
-    if (mime.startsWith("video/")) return "video";
-    if (mime.startsWith("audio/")) return "audio";
-    return null;
-}
+export { getContentType, mediaFilenameFromPath, mimeForFilename };
 
 import { isPrivateOrReservedIp } from "./media-ip";
 
@@ -431,149 +412,15 @@ export function mediaDirectory(): string {
     return dir;
 }
 
-const MAX_IMAGE_DIM = 16_384;
-const MAX_IMAGE_PIXELS = 64_000_000;
-const MAX_ANIM_FRAMES = 300;
-
 export async function processAttachment(
     attachBytes: Buffer,
     filename: string,
     mimeType?: string | null
-): Promise<{ attachPath: string; attachHash: string } | null> {
+): Promise<ProcessedAttachment | null> {
     if (attachBytes.byteLength > UPLOAD_LIMIT) {
         throw new MediaTooBigError();
     }
-
-    const contentType = getContentType(filename, mimeType);
-    if (!contentType) return null;
-
-    const mediaDir = mediaDirectory();
-    await mkdir(mediaDir, { recursive: true });
-    const fileId = randomUUID();
-
-    if (contentType === "image") {
-        const outPath = path.join(mediaDir, `${fileId}.webp`);
-        const ext = path.extname(filename).toLowerCase() || ".img";
-        const tmpPath = path.join(tmpdir(), `seggs-img-${fileId}${ext}`);
-
-        try {
-            await writeFile(tmpPath, attachBytes);
-
-            const info = await probeMediaInfoFromPath(tmpPath);
-            const vStream = info.streams.find((s) => s.codec_type === "video");
-            if (
-                vStream &&
-                ((vStream.width ?? 0) > MAX_IMAGE_DIM ||
-                    (vStream.height ?? 0) > MAX_IMAGE_DIM ||
-                    (vStream.width ?? 0) * (vStream.height ?? 0) > MAX_IMAGE_PIXELS)
-            ) {
-                throw new UnsupportedMediaError("Image dimensions exceed safety limits.");
-            }
-
-            const hashRes = await runMediaCommand("ffmpeg", [
-                "-v",
-                "error",
-                "-i",
-                tmpPath,
-                "-frames:v",
-                "1",
-                "-vf",
-                "format=gray,scale=8:8:flags=lanczos",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "gray",
-                "pipe:1"
-            ]);
-
-            if (hashRes.code !== 0 || hashRes.stdout.length !== 64) {
-                throw new UnsupportedMediaError("Failed to decode image.");
-            }
-
-            const attachHash = averageHashFromGray8x8(hashRes.stdout);
-            const packets =
-                ext === ".gif" || ext === ".webp" || ext === ".png" || ext === ".apng"
-                    ? await countMediaPackets(tmpPath)
-                    : 1;
-
-            const webpArgs =
-                packets > 1
-                    ? [
-                          "-y",
-                          "-v",
-                          "error",
-                          "-i",
-                          tmpPath,
-                          "-frames:v",
-                          String(MAX_ANIM_FRAMES),
-                          "-c:v",
-                          "libwebp_anim",
-                          "-quality",
-                          "80",
-                          "-loop",
-                          "0",
-                          "-preset",
-                          "default",
-                          "-f",
-                          "webp",
-                          outPath
-                      ]
-                    : [
-                          "-y",
-                          "-v",
-                          "error",
-                          "-i",
-                          tmpPath,
-                          "-frames:v",
-                          "1",
-                          "-c:v",
-                          "libwebp",
-                          "-quality",
-                          "80",
-                          "-f",
-                          "webp",
-                          outPath
-                      ];
-
-            const encRes = await runMediaCommand("ffmpeg", webpArgs);
-            if (encRes.code !== 0 || !existsSync(outPath)) {
-                await rm(outPath, { force: true });
-                return null;
-            }
-
-            const outStat = await stat(outPath);
-            if (outStat.size > UPLOAD_LIMIT) {
-                await rm(outPath, { force: true });
-                throw new MediaTooBigError();
-            }
-
-            return { attachPath: outPath, attachHash };
-        } finally {
-            await unlink(tmpPath).catch(() => {});
-        }
-    }
-
-    const streams = await getStreamInfo(attachBytes);
-    if (streams.length === 0) return null;
-
-    const ext = supportedMediaExt(filename, contentType, streams);
-    if (!ext) {
-        throw new UnsupportedMediaError();
-    }
-
-    const attachHash = createHash("sha256").update(attachBytes).digest("hex");
-
-    if (contentType === "audio") {
-        const outPath = path.join(mediaDir, `${fileId}.mp4`);
-        const wrapped = await wrapAudioBufferToMp4(attachBytes, filename, outPath, streams);
-        if (!wrapped) return null;
-        return { attachPath: outPath, attachHash };
-    }
-
-    const outPath = path.join(mediaDir, `${fileId}.${ext}`);
-    await writeFile(outPath, attachBytes);
-
-    return { attachPath: outPath, attachHash };
+    return processAttachmentToDir(attachBytes, filename, mimeType, mediaDirectory());
 }
 
 export function optionalMediaDirectory(): string | null {

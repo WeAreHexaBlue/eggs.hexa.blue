@@ -47,6 +47,7 @@ import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
 import { checkCollectionMilestone, checkVoteMilestone } from "$lib/server/services/notifications";
 import { getBotLanguages, langBase } from "$lib/server/languages";
 import {
+    detectMediaFormat,
     downloadUrlToBuffer,
     getContentType,
     MediaTooBigError,
@@ -55,7 +56,8 @@ import {
     resolveMediaUrl,
     safeRemoveMedia,
     UnsupportedMediaError,
-    UPLOAD_LIMIT
+    UPLOAD_LIMIT,
+    type MediaContentType
 } from "$lib/server/media";
 import { playableMediaFilename } from "$lib/server/media-files";
 import { csamScanNeeded, scheduleCsamScan } from "$lib/server/scan";
@@ -1133,6 +1135,8 @@ async function prepareEggMedia(opts: {
     embedPreview: EggEmbedPreview | null;
     scanBytes: Buffer | null;
     scanFilename: string | null;
+    scanContentType: MediaContentType | null;
+    scanMimeType: string | null;
     needsScan: boolean;
 }> {
     if (opts.file && opts.link) {
@@ -1145,6 +1149,8 @@ async function prepareEggMedia(opts: {
     let embedPreview: EggEmbedPreview | null = null;
     let scanBytes: Buffer | null = null;
     let scanFilename: string | null = null;
+    let scanContentType: MediaContentType | null = null;
+    let scanMimeType: string | null = null;
 
     if (opts.file) {
         const contentType = getContentType(opts.file.filename, opts.file.mimeType);
@@ -1156,7 +1162,6 @@ async function prepareEggMedia(opts: {
         }
 
         scanBytes = opts.file.bytes;
-        scanFilename = opts.file.filename;
 
         try {
             const processed = await processAttachment(
@@ -1169,6 +1174,9 @@ async function prepareEggMedia(opts: {
             }
             attachPath = processed.attachPath;
             attachHash = processed.attachHash;
+            scanContentType = processed.contentType;
+            scanMimeType = processed.detectedMime;
+            scanFilename = `upload${processed.detectedExt}`;
         } catch (err) {
             if (err instanceof ApiError) throw err;
             if (err instanceof MediaTooBigError) {
@@ -1235,18 +1243,43 @@ async function prepareEggMedia(opts: {
             if (!downloaded) {
                 throw new ApiError(400, "could_not_scan", "Could not download URL media.");
             }
-            if (downloaded.bytes.byteLength > UPLOAD_LIMIT) {
-                throw new ApiError(400, "too_big", "Attachment exceeds 20 MB limit.");
+            const detected = detectMediaFormat(downloaded.bytes);
+            if (
+                !detected ||
+                (detected.contentType !== "image" && detected.contentType !== "video")
+            ) {
+                throw new ApiError(
+                    400,
+                    "supported_only",
+                    "URL does not resolve to supported image or video media."
+                );
             }
             scanBytes = downloaded.bytes;
-            scanFilename = downloaded.filename;
+            scanContentType = detected.contentType;
+            scanMimeType = detected.mime;
+            scanFilename = `media${detected.ext}`;
         } else {
             embedPreview = await fetchEmbedPreview(attachLink).catch(() => null);
         }
     }
 
-    const needsScan = Boolean(scanBytes && scanFilename && csamScanNeeded(scanFilename));
-    return { attachPath, attachHash, attachLink, embedPreview, scanBytes, scanFilename, needsScan };
+    const needsScan = Boolean(
+        scanBytes &&
+        scanFilename &&
+        scanContentType &&
+        csamScanNeeded(scanFilename, scanMimeType, scanContentType)
+    );
+    return {
+        attachPath,
+        attachHash,
+        attachLink,
+        embedPreview,
+        scanBytes,
+        scanFilename,
+        scanContentType,
+        scanMimeType,
+        needsScan
+    };
 }
 
 async function findDuplicateEgg(opts: {
@@ -1409,7 +1442,9 @@ export async function createEggWithScanHandle(input: CreateEggInput): Promise<{
                     actorId: input.creatorId,
                     creatorId: input.creatorId,
                     originId: input.originId,
-                    isEdit: false
+                    isEdit: false,
+                    contentType: media.scanContentType,
+                    mimeType: media.scanMimeType
                 });
         } else if (guildRow.logch) {
             void postGuildModLog(
@@ -1654,7 +1689,9 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                 actorId: input.actorId,
                 creatorId: updated.creatorId,
                 originId: updated.originId,
-                isEdit: true
+                isEdit: true,
+                contentType: media.scanContentType,
+                mimeType: media.scanMimeType
             });
         } else if (!updated.pendingScan && logGuildIds.size > 0) {
             const logEggPayload = {

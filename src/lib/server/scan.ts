@@ -1,9 +1,8 @@
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, count, eq, isNull } from "drizzle-orm";
+import { and, count, eq, isNull, type SQL } from "drizzle-orm";
 
 import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
@@ -19,36 +18,48 @@ import { getAllBotLocaleData, pickLocale } from "$lib/server/languages";
 import { getGuildBoostSummary } from "$lib/server/services/boosts";
 import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
 import {
+    detectMediaFormat,
     downloadUrlToBuffer,
     getContentType,
     mediaFilenameFromPath,
     mimeForFilename,
     readMediaFile,
+    removeCachedEggAudioLink,
+    runMediaCommand,
     safeRemoveMedia,
-    UPLOAD_LIMIT
+    UPLOAD_LIMIT,
+    type MediaContentType
 } from "$lib/server/media";
+import { shouldScanMediaForCsam } from "$lib/server/media-files";
 import { pdqHash256FromRgb } from "$lib/server/pdq";
 
 const HARMFUL_CLASSIFICATIONS = new Set(["csam", "harmful-abusive-material"]);
 const VIDEO_FRAME_BYTES = 256 * 256 * 3;
+const MAX_VIDEO_FRAME_STDOUT_BYTES = 30 * VIDEO_FRAME_BYTES + 1024;
 
 export function hasArachnidCredentials(): boolean {
     return Boolean(env.ARACHNID_USER?.trim() && env.ARACHNID_PASSWORD?.trim());
 }
 
-export function csamScanNeeded(filename: string | null | undefined): boolean {
-    if (!filename || !hasArachnidCredentials()) return false;
-    const type = getContentType(filename);
-    return type === "image" || type === "video";
+export function csamScanNeeded(
+    filename: string | null | undefined,
+    mimeType?: string | null,
+    contentType?: MediaContentType | null
+): boolean {
+    if (!hasArachnidCredentials()) return false;
+    return shouldScanMediaForCsam(filename, mimeType, contentType);
 }
 
-function extractVideoRawFrames(tmpPath: string): Promise<Buffer> {
-    return new Promise((resolve) => {
-        const child = spawn(
+async function extractVideoRawFrames(tmpPath: string): Promise<Buffer> {
+    try {
+        const { code, stdout, stderr } = await runMediaCommand(
             "ffmpeg",
             [
+                "-nostdin",
                 "-v",
                 "error",
+                "-protocol_whitelist",
+                "file,pipe",
                 "-i",
                 tmpPath,
                 "-vf",
@@ -61,33 +72,18 @@ function extractVideoRawFrames(tmpPath: string): Promise<Buffer> {
                 "rgb24",
                 "pipe:1"
             ],
-            { stdio: ["ignore", "pipe", "pipe"] }
+            60_000,
+            { maxStdoutBytes: MAX_VIDEO_FRAME_STDOUT_BYTES }
         );
-
-        const stdout: Buffer[] = [];
-        const stderr: Buffer[] = [];
-        const timer = setTimeout(() => {
-            child.kill("SIGKILL");
-            resolve(Buffer.alloc(0));
-        }, 60_000);
-
-        child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-        child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
-        child.on("error", () => {
-            clearTimeout(timer);
-            resolve(Buffer.alloc(0));
-        });
-        child.on("close", async (code) => {
-            clearTimeout(timer);
-            if (code !== 0) {
-                const msg = Buffer.concat(stderr).toString("utf8").trim();
-                if (msg) await logDevError(`ERROR: FFmpeg extraction failed: ${msg}`);
-                resolve(Buffer.alloc(0));
-                return;
-            }
-            resolve(Buffer.concat(stdout));
-        });
-    });
+        if (code !== 0) {
+            const msg = stderr.toString("utf8").trim();
+            if (msg) await logDevError(`ERROR: FFmpeg extraction failed: ${msg}`);
+            return Buffer.alloc(0);
+        }
+        return stdout;
+    } catch {
+        return Buffer.alloc(0);
+    }
 }
 
 export async function extractVideoPdqHashes(vidBytes: Buffer): Promise<string[]> {
@@ -156,8 +152,25 @@ async function runCsamRequest(
     }
 }
 
-export async function scanCsam(scanBytes: Buffer, filename: string): Promise<CsamScanResult> {
-    const contentType = getContentType(filename);
+export async function scanCsam(
+    scanBytes: Buffer,
+    filename: string,
+    opts?: { contentType?: MediaContentType | null; mimeType?: string | null }
+): Promise<CsamScanResult> {
+    const detected = detectMediaFormat(scanBytes);
+    let contentType =
+        opts?.contentType ?? detected?.contentType ?? getContentType(filename, opts?.mimeType);
+
+    if (contentType === "audio" && detected?.contentType === "image") {
+        contentType = "image";
+    }
+
+    if (!contentType) {
+        await logDevError(
+            "ERROR: Could not determine media content type for CSAM scan; failing closed."
+        );
+        return { status: "error" };
+    }
 
     if (
         (contentType === "audio" || contentType === "video") &&
@@ -211,6 +224,12 @@ export async function scanCsam(scanBytes: Buffer, filename: string): Promise<Csa
         );
     }
 
+    const imageContentType =
+        detected?.mime ??
+        (opts?.mimeType && getContentType("x", opts.mimeType) === "image"
+            ? opts.mimeType.split(";", 1)[0].trim().toLowerCase()
+            : mimeForFilename(filename));
+
     return runCsamRequest(
         "https://shield.projectarachnid.com/v1/media",
         authHeader,
@@ -219,7 +238,7 @@ export async function scanCsam(scanBytes: Buffer, filename: string): Promise<Csa
         {
             timeoutMs: 20_000,
             body: Uint8Array.from(scanBytes),
-            headers: { "Content-Type": mimeForFilename(filename) }
+            headers: { "Content-Type": imageContentType }
         }
     );
 }
@@ -263,6 +282,27 @@ export interface ScanFinishOptions {
     creatorId?: bigint | null;
     originId?: bigint | null;
     isEdit?: boolean;
+    contentType?: MediaContentType | null;
+    mimeType?: string | null;
+}
+
+function buildScanMatchConditions(eggId: number, opts: ScanFinishOptions): SQL[] {
+    const conditions: SQL[] = [eq(egg.id, eggId), eq(egg.pendingScan, true)];
+    if (opts.expectedHash !== undefined) {
+        conditions.push(
+            opts.expectedHash === null
+                ? isNull(egg.attachHash)
+                : eq(egg.attachHash, opts.expectedHash)
+        );
+    }
+    if (opts.expectedLink !== undefined) {
+        conditions.push(
+            opts.expectedLink === null
+                ? isNull(egg.attachLink)
+                : eq(egg.attachLink, opts.expectedLink)
+        );
+    }
+    return conditions;
 }
 
 export async function finishCsamScan(
@@ -273,7 +313,10 @@ export async function finishCsamScan(
 ): Promise<void> {
     let result: CsamScanResult;
     try {
-        result = await scanCsam(scanBytes, filename);
+        result = await scanCsam(scanBytes, filename, {
+            contentType: opts.contentType,
+            mimeType: opts.mimeType
+        });
     } catch (error) {
         await logDevError(`ERROR: Background CSAM scan failed for Egg #${eggId}: ${String(error)}`);
         return;
@@ -287,6 +330,7 @@ export async function finishCsamScan(
     }
 
     const [eggRow] = await db.select().from(egg).where(eq(egg.id, eggId)).limit(1);
+    const matchWhere = and(...buildScanMatchConditions(eggId, opts));
 
     if (result.status === "harmful") {
         const offenderId = opts.actorId ?? eggRow?.creatorId ?? opts.creatorId ?? null;
@@ -297,15 +341,22 @@ export async function finishCsamScan(
             `CRITICAL: Harmful media rejected on Egg #${eggId} (uploader=${offenderId?.toString() ?? "unknown"}).`
         );
 
-        if (
-            eggRow &&
-            eggRow.pendingScan &&
-            (opts.expectedHash === undefined || eggRow.attachHash === opts.expectedHash) &&
-            (opts.expectedLink === undefined || eggRow.attachLink === opts.expectedLink)
-        ) {
-            safeRemoveMedia(eggRow.attachPath);
-            await db.delete(eggboardEntry).where(eq(eggboardEntry.eggId, eggId));
-            await db.delete(egg).where(eq(egg.id, eggId));
+        const deleted = await db.transaction(async (tx) => {
+            const [locked] = await tx
+                .select({ id: egg.id, attachPath: egg.attachPath })
+                .from(egg)
+                .where(matchWhere)
+                .limit(1)
+                .for("update");
+            if (!locked) return null;
+            await tx.delete(eggboardEntry).where(eq(eggboardEntry.eggId, eggId));
+            await tx.delete(egg).where(eq(egg.id, eggId));
+            return locked;
+        });
+
+        if (deleted) {
+            safeRemoveMedia(deleted.attachPath);
+            removeCachedEggAudioLink(eggId);
         }
 
         await notifyScanUploader(offenderId, eggRow?.originId ?? opts.originId ?? null, "illegal");
@@ -318,18 +369,31 @@ export async function finishCsamScan(
     if (opts.expectedLink !== undefined && eggRow.attachLink !== opts.expectedLink) return;
 
     if (result.status === "too_big") {
-        safeRemoveMedia(eggRow.attachPath);
-        await db.delete(eggboardEntry).where(eq(eggboardEntry.eggId, eggId));
-        await db.delete(egg).where(eq(egg.id, eggId));
+        const deleted = await db.transaction(async (tx) => {
+            const [locked] = await tx
+                .select({ id: egg.id, attachPath: egg.attachPath })
+                .from(egg)
+                .where(matchWhere)
+                .limit(1)
+                .for("update");
+            if (!locked) return null;
+            await tx.delete(eggboardEntry).where(eq(eggboardEntry.eggId, eggId));
+            await tx.delete(egg).where(eq(egg.id, eggId));
+            return locked;
+        });
 
-        await notifyScanUploader(eggRow.creatorId, eggRow.originId, "too_big");
+        if (deleted) {
+            safeRemoveMedia(deleted.attachPath);
+            removeCachedEggAudioLink(eggId);
+            await notifyScanUploader(eggRow.creatorId, eggRow.originId, "too_big");
+        }
         return;
     }
 
     const [clearedEgg] = await db
         .update(egg)
         .set({ pendingScan: false })
-        .where(and(eq(egg.id, eggId), eq(egg.pendingScan, true)))
+        .where(matchWhere)
         .returning();
     if (!clearedEgg) return;
 
@@ -497,18 +561,29 @@ export async function resumePendingScans(): Promise<{ processed: number }> {
             try {
                 let scanBytes: Buffer | null = null;
                 let filename = "media";
+                let scanContentType: MediaContentType | null = null;
+                let scanMimeType: string | null = null;
 
                 if (row.attachPath) {
                     const resolvedBytes = await readMediaFile(row.attachPath);
                     if (resolvedBytes) {
                         filename = mediaFilenameFromPath(row.attachPath) ?? "media";
                         scanBytes = resolvedBytes;
+                        scanContentType = getContentType(filename);
                     }
                 } else if (row.attachLink) {
+                    const declaredKind = getContentType(row.attachLink);
                     const fetched = await downloadUrlToBuffer(row.attachLink);
                     if (fetched) {
+                        const detected = detectMediaFormat(fetched.bytes);
                         scanBytes = fetched.bytes;
-                        filename = fetched.filename;
+                        scanContentType =
+                            declaredKind === "image" || declaredKind === "video"
+                                ? declaredKind
+                                : (detected?.contentType ??
+                                  getContentType(fetched.filename, fetched.mimeType));
+                        scanMimeType = detected?.mime ?? fetched.mimeType;
+                        filename = detected ? `media${detected.ext}` : fetched.filename;
                     }
                 }
 
@@ -524,7 +599,9 @@ export async function resumePendingScans(): Promise<{ processed: number }> {
                     expectedLink: row.attachLink,
                     guildId: row.originId,
                     actorId: row.creatorId,
-                    isEdit: false
+                    isEdit: false,
+                    contentType: scanContentType,
+                    mimeType: scanMimeType
                 });
                 processed++;
             } catch (error) {

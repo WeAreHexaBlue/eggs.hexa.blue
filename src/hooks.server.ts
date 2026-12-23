@@ -5,7 +5,7 @@ import { isBotRequest } from "$lib/server/api/auth";
 import { svelteKitHandler } from "better-auth/svelte-kit";
 import type { Handle } from "@sveltejs/kit";
 import { jsonError } from "$lib/server/api/http";
-import { getTextDirection } from "$lib/paraglide/runtime";
+import { getTextDirection, deLocalizeUrl } from "$lib/paraglide/runtime";
 import { paraglideMiddleware } from "$lib/paraglide/server";
 
 const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -23,9 +23,15 @@ function applySecurityHeaders(response: Response): Response {
     return response;
 }
 
+function isApiV1Request(event: Parameters<Handle>[0]["event"]): boolean {
+    if (event.url.pathname.startsWith("/api/v1/")) return true;
+    if (deLocalizeUrl(event.url).pathname.startsWith("/api/v1/")) return true;
+    return Boolean(event.route.id?.startsWith("/api/v1/"));
+}
+
 const handleSecurityAndCsrf: Handle = async ({ event, resolve }) => {
     if (
-        event.url.pathname.startsWith("/api/v1/") &&
+        isApiV1Request(event) &&
         STATE_CHANGING_METHODS.has(event.request.method) &&
         !isBotRequest(event.request)
     ) {

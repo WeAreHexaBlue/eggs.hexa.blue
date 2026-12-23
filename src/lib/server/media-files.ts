@@ -2,6 +2,8 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import type { MediaContentType } from "./media-ffmpeg";
+
 export const EXT_TO_MIME: Record<string, string> = {
     ".webp": "image/webp",
     ".png": "image/png",
@@ -18,6 +20,59 @@ export const EXT_TO_MIME: Record<string, string> = {
 };
 
 export const AUDIO_EXTS = new Set([".mp3", ".ogg", ".wav", ".opus", ".m4a"]);
+
+const SAFE_IMAGE_MIMES = new Set([
+    "image/webp",
+    "image/png",
+    "image/apng",
+    "image/jpeg",
+    "image/jpg",
+    "image/gif"
+]);
+const SAFE_VIDEO_MIMES = new Set(["video/mp4", "video/webm"]);
+const SAFE_AUDIO_MIMES = new Set([
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/ogg",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/wave",
+    "audio/opus",
+    "audio/mp4",
+    "audio/x-m4a",
+    "audio/aac"
+]);
+
+export function getContentType(
+    filenameOrUrl: string,
+    mimeType?: string | null
+): MediaContentType | null {
+    if (mimeType) {
+        const base = mimeType.split(";", 1)[0].trim().toLowerCase();
+        if (SAFE_IMAGE_MIMES.has(base)) return "image";
+        if (SAFE_VIDEO_MIMES.has(base)) return "video";
+        if (SAFE_AUDIO_MIMES.has(base)) return "audio";
+    }
+
+    const clean = filenameOrUrl.split("?")[0].split("#")[0].toLowerCase();
+    const ext = path.extname(clean);
+    const mime = EXT_TO_MIME[ext];
+    if (!mime) return null;
+
+    if (SAFE_IMAGE_MIMES.has(mime)) return "image";
+    if (SAFE_VIDEO_MIMES.has(mime)) return "video";
+    if (SAFE_AUDIO_MIMES.has(mime)) return "audio";
+    return null;
+}
+
+export function shouldScanMediaForCsam(
+    filename: string | null | undefined,
+    mimeType?: string | null,
+    contentType?: MediaContentType | null
+): boolean {
+    const type = contentType ?? (filename ? getContentType(filename, mimeType) : null);
+    return type === "image" || type === "video";
+}
 
 export function mimeForFilename(filename: string): string {
     const ext = path.extname(filename).toLowerCase();
