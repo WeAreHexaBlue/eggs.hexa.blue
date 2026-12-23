@@ -53,9 +53,15 @@ export async function GET(event) {
         const guildId = isBot ? parseOptionalSnowflake(rawGuildId, "guild_id") : null;
         const userId = parseOptionalSnowflake(params.get("user_id"), "user_id");
         const limitRaw = params.get("limit");
+        const parsedLimit = limitRaw !== null ? Number(limitRaw) : NaN;
+        const limit = Number.isFinite(parsedLimit)
+            ? Math.min(Math.max(Math.trunc(parsedLimit), 1), 100)
+            : 30;
         const offsetRaw = params.get("offset");
-        const limit = limitRaw ? Math.min(Math.max(Number(limitRaw) || 30, 1), 100) : 30;
-        const offset = offsetRaw ? Math.max(Number(offsetRaw) || 0, 0) : 0;
+        const parsedOffset = offsetRaw !== null ? Number(offsetRaw) : NaN;
+        const offset = Number.isFinite(parsedOffset)
+            ? Math.min(Math.max(Math.trunc(parsedOffset), 0), 1_000_000)
+            : 0;
 
         const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
         if (userId !== null && !isBot && !isMod && viewerUserId !== userId) {

@@ -185,9 +185,6 @@ export interface GuildPatchInput {
 }
 
 export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promise<GuildRow> {
-    const current = await getOrCreateGuildRow(id);
-
-    const nextLang = patch.lang ?? current.lang;
     if (patch.lang !== undefined) {
         try {
             const languages = await getBotLanguages();
@@ -203,151 +200,165 @@ export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promis
         }
     }
 
-    let nextRatings = normalizeRatings(current.ratings);
-    if (patch.ratings !== undefined) {
-        const normal = [...new Set(patch.ratings.normal)];
-        const nsfw = [...new Set(patch.ratings.nsfw)];
-        if (normal.length === 0 || nsfw.length === 0) {
-            throw new ApiError(
-                400,
-                "invalid_ratings",
-                "Keep at least one rating enabled for each channel type."
-            );
-        }
-        if (normal.includes("EXPLICIT")) {
-            throw new ApiError(
-                400,
-                "explicit_normal",
-                "Explicit content is not allowed in normal channels."
-            );
-        }
-        nextRatings = { normal, nsfw };
-    }
+    await getOrCreateGuildRow(id);
 
-    let nextBattleTimeUs = Number(current.battleTime);
-    if (patch.battle_time_minutes !== undefined) {
-        if (
-            !Number.isSafeInteger(patch.battle_time_minutes) ||
-            patch.battle_time_minutes < 1 ||
-            patch.battle_time_minutes > 1_000_000
-        ) {
-            throw new ApiError(400, "invalid_battle_time", "Invalid battle duration.");
+    return db.transaction(async (tx) => {
+        const [current] = await tx
+            .select(GUILD_SELECTION)
+            .from(guild)
+            .where(eq(guild.id, id))
+            .for("update")
+            .limit(1);
+        if (!current) throw new Error("Guild row disappeared before update.");
+
+        const nextLang = patch.lang ?? current.lang;
+
+        let nextRatings = normalizeRatings(current.ratings);
+        if (patch.ratings !== undefined) {
+            const normal = [...new Set(patch.ratings.normal)];
+            const nsfw = [...new Set(patch.ratings.nsfw)];
+            if (normal.length === 0 || nsfw.length === 0) {
+                throw new ApiError(
+                    400,
+                    "invalid_ratings",
+                    "Keep at least one rating enabled for each channel type."
+                );
+            }
+            if (normal.includes("EXPLICIT")) {
+                throw new ApiError(
+                    400,
+                    "explicit_normal",
+                    "Explicit content is not allowed in normal channels."
+                );
+            }
+            nextRatings = { normal, nsfw };
         }
-        nextBattleTimeUs = minutesToMicroseconds(patch.battle_time_minutes);
-    } else if (patch.battle_time_us !== undefined) {
-        if (
-            !Number.isSafeInteger(patch.battle_time_us) ||
-            patch.battle_time_us < 60_000_000 ||
-            patch.battle_time_us > minutesToMicroseconds(1_000_000)
-        ) {
-            throw new ApiError(400, "invalid_battle_time", "Invalid battle duration.");
+
+        let nextBattleTimeUs = Number(current.battleTime);
+        if (patch.battle_time_minutes !== undefined) {
+            if (
+                !Number.isSafeInteger(patch.battle_time_minutes) ||
+                patch.battle_time_minutes < 1 ||
+                patch.battle_time_minutes > 1_000_000
+            ) {
+                throw new ApiError(400, "invalid_battle_time", "Invalid battle duration.");
+            }
+            nextBattleTimeUs = minutesToMicroseconds(patch.battle_time_minutes);
+        } else if (patch.battle_time_us !== undefined) {
+            if (
+                !Number.isSafeInteger(patch.battle_time_us) ||
+                patch.battle_time_us < 60_000_000 ||
+                patch.battle_time_us > minutesToMicroseconds(1_000_000)
+            ) {
+                throw new ApiError(400, "invalid_battle_time", "Invalid battle duration.");
+            }
+            nextBattleTimeUs = patch.battle_time_us;
         }
-        nextBattleTimeUs = patch.battle_time_us;
-    }
 
-    let nextInvite = current.invite;
-    if (patch.invite !== undefined) {
-        const trimmed = patch.invite?.trim() || null;
-        if (trimmed && !isValidDiscordInviteUrl(trimmed)) {
-            throw new ApiError(
-                400,
-                "invalid_invite",
-                "Invite must be a valid https://discord.gg/ or https://discord.com/invite/ link."
-            );
+        let nextInvite = current.invite;
+        if (patch.invite !== undefined) {
+            const trimmed = patch.invite?.trim() || null;
+            if (trimmed && !isValidDiscordInviteUrl(trimmed)) {
+                throw new ApiError(
+                    400,
+                    "invalid_invite",
+                    "Invite must be a valid https://discord.gg/ or https://discord.com/invite/ link."
+                );
+            }
+            nextInvite = trimmed;
         }
-        nextInvite = trimmed;
-    }
 
-    let nextChannelRatings = parseChannelRatingsJson(current.channelRatingsRaw);
-    if (patch.channel_ratings !== undefined) {
-        const normalized = normalizeChannelRatings(patch.channel_ratings);
-        // Ensure a channel isn't duplicated across categories
-        const seen = new Set<string>();
-        for (const key of CHANNEL_RATING_KEYS) {
-            normalized[key] = normalized[key].filter((chId) => {
-                if (seen.has(chId)) return false;
-                seen.add(chId);
-                return true;
-            });
+        let nextChannelRatings = parseChannelRatingsJson(current.channelRatingsRaw);
+        if (patch.channel_ratings !== undefined) {
+            const normalized = normalizeChannelRatings(patch.channel_ratings);
+            const seen = new Set<string>();
+            for (const key of CHANNEL_RATING_KEYS) {
+                normalized[key] = normalized[key].filter((chId) => {
+                    if (seen.has(chId)) return false;
+                    seen.add(chId);
+                    return true;
+                });
+            }
+            nextChannelRatings = normalized;
         }
-        nextChannelRatings = normalized;
-    }
 
-    const nextDescription =
-        patch.description !== undefined
-            ? patch.description?.trim().slice(0, 300) || null
-            : current.description;
+        const nextDescription =
+            patch.description !== undefined
+                ? patch.description?.trim().slice(0, 300) || null
+                : current.description;
 
-    let nextEggboardThreshold = normalizeEggboardThreshold(current.eggboardThreshold);
-    if (patch.eggboard_threshold !== undefined) {
-        if (!isValidEggboardThreshold(patch.eggboard_threshold)) {
-            throw new ApiError(
-                400,
-                "invalid_eggboard_threshold",
-                "Eggboard threshold must be between 1 and 1000."
-            );
+        let nextEggboardThreshold = normalizeEggboardThreshold(current.eggboardThreshold);
+        if (patch.eggboard_threshold !== undefined) {
+            if (!isValidEggboardThreshold(patch.eggboard_threshold)) {
+                throw new ApiError(
+                    400,
+                    "invalid_eggboard_threshold",
+                    "Eggboard threshold must be between 1 and 1000."
+                );
+            }
+            nextEggboardThreshold = patch.eggboard_threshold;
         }
-        nextEggboardThreshold = patch.eggboard_threshold;
-    }
 
-    let nextEggboardEmoji = current.eggboardEmoji ?? null;
-    if (patch.eggboard_emoji !== undefined) {
-        const cleanEmoji = patch.eggboard_emoji?.trim() || null;
-        if (cleanEmoji && !isValidEggboardEmojiInput(cleanEmoji)) {
-            throw new ApiError(
-                400,
-                "invalid_eggboard_emoji",
-                "Eggboard emoji must be a single Unicode emoji or custom server emoji."
-            );
+        let nextEggboardEmoji = current.eggboardEmoji ?? null;
+        if (patch.eggboard_emoji !== undefined) {
+            const cleanEmoji = patch.eggboard_emoji?.trim() || null;
+            if (cleanEmoji && !isValidEggboardEmojiInput(cleanEmoji)) {
+                throw new ApiError(
+                    400,
+                    "invalid_eggboard_emoji",
+                    "Eggboard emoji must be a single Unicode emoji or custom server emoji."
+                );
+            }
+            nextEggboardEmoji = cleanEmoji;
         }
-        nextEggboardEmoji = cleanEmoji;
-    }
 
-    let nextAutoDropInterval = current.autoDropIntervalHours ?? null;
-    if (patch.auto_drop_interval_hours !== undefined) {
-        if (patch.auto_drop_interval_hours === null) {
-            nextAutoDropInterval = null;
-        } else if (!isValidAutoDropInterval(patch.auto_drop_interval_hours)) {
-            throw new ApiError(
-                400,
-                "invalid_auto_drop_interval",
-                "Auto-Drop interval must be 3, 6, 12, or 24 hours."
-            );
-        } else {
-            nextAutoDropInterval = patch.auto_drop_interval_hours;
+        let nextAutoDropInterval = current.autoDropIntervalHours ?? null;
+        if (patch.auto_drop_interval_hours !== undefined) {
+            if (patch.auto_drop_interval_hours === null) {
+                nextAutoDropInterval = null;
+            } else if (!isValidAutoDropInterval(patch.auto_drop_interval_hours)) {
+                throw new ApiError(
+                    400,
+                    "invalid_auto_drop_interval",
+                    "Auto-Drop interval must be 3, 6, 12, or 24 hours."
+                );
+            } else {
+                nextAutoDropInterval = patch.auto_drop_interval_hours;
+            }
         }
-    }
 
-    await db
-        .update(guild)
-        .set({
-            lang: nextLang,
-            allowExtLang: patch.allow_ext_lang ?? current.allowExtLang,
-            description: nextDescription,
-            invite: nextInvite,
-            logch: patch.logch !== undefined ? patch.logch : current.logch,
-            ratings: nextRatings,
-            viewJoinButton: patch.view_join_button ?? current.viewJoinButton,
-            battleTime: nextBattleTimeUs,
-            channelRatings: sql`${serializeChannelRatings(nextChannelRatings)}::jsonb`,
-            eggboardChannelId:
-                patch.eggboard_channel_id !== undefined
-                    ? patch.eggboard_channel_id
-                    : current.eggboardChannelId,
-            eggboardThreshold: nextEggboardThreshold,
-            eggboardSecretEnabled: patch.eggboard_secret_enabled ?? current.eggboardSecretEnabled,
-            eggboardEmoji: nextEggboardEmoji,
-            autoDropChannelId:
-                patch.auto_drop_channel_id !== undefined
-                    ? patch.auto_drop_channel_id
-                    : current.autoDropChannelId,
-            autoDropIntervalHours: nextAutoDropInterval
-        })
-        .where(eq(guild.id, id));
+        const [updated] = await tx
+            .update(guild)
+            .set({
+                lang: nextLang,
+                allowExtLang: patch.allow_ext_lang ?? current.allowExtLang,
+                description: nextDescription,
+                invite: nextInvite,
+                logch: patch.logch !== undefined ? patch.logch : current.logch,
+                ratings: nextRatings,
+                viewJoinButton: patch.view_join_button ?? current.viewJoinButton,
+                battleTime: nextBattleTimeUs,
+                channelRatings: sql`${serializeChannelRatings(nextChannelRatings)}::jsonb`,
+                eggboardChannelId:
+                    patch.eggboard_channel_id !== undefined
+                        ? patch.eggboard_channel_id
+                        : current.eggboardChannelId,
+                eggboardThreshold: nextEggboardThreshold,
+                eggboardSecretEnabled:
+                    patch.eggboard_secret_enabled ?? current.eggboardSecretEnabled,
+                eggboardEmoji: nextEggboardEmoji,
+                autoDropChannelId:
+                    patch.auto_drop_channel_id !== undefined
+                        ? patch.auto_drop_channel_id
+                        : current.autoDropChannelId,
+                autoDropIntervalHours: nextAutoDropInterval
+            })
+            .where(eq(guild.id, id))
+            .returning(GUILD_SELECTION);
 
-    const updated = await findGuildRow(id);
-    if (!updated) throw new Error("Guild row disappeared after update.");
-    return updated;
+        if (!updated) throw new Error("Guild row disappeared after update.");
+        return updated;
+    });
 }
 
 export async function deleteGuildRow(id: bigint): Promise<boolean> {
@@ -389,21 +400,18 @@ export async function toggleGuildFilter(
 
     await getOrCreateGuildRow(guildId);
 
-    const [existing] = await db
-        .select({ eggId: guildFilteredEggs.eggId })
-        .from(guildFilteredEggs)
-        .where(and(eq(guildFilteredEggs.guildId, guildId), eq(guildFilteredEggs.eggId, eggId)))
-        .limit(1);
-
-    if (existing) {
-        await db
+    const filtered = await db.transaction(async (tx) => {
+        const deleted = await tx
             .delete(guildFilteredEggs)
-            .where(and(eq(guildFilteredEggs.guildId, guildId), eq(guildFilteredEggs.eggId, eggId)));
-        return { filtered: false, egg_id: eggId };
-    }
+            .where(and(eq(guildFilteredEggs.guildId, guildId), eq(guildFilteredEggs.eggId, eggId)))
+            .returning({ eggId: guildFilteredEggs.eggId });
+        if (deleted.length > 0) return false;
 
-    await db.insert(guildFilteredEggs).values({ guildId, eggId }).onConflictDoNothing();
-    return { filtered: true, egg_id: eggId };
+        await tx.insert(guildFilteredEggs).values({ guildId, eggId }).onConflictDoNothing();
+        return true;
+    });
+
+    return { filtered, egg_id: eggId };
 }
 
 export function channelRatingsFor(

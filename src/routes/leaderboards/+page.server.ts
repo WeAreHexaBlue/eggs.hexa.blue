@@ -39,7 +39,7 @@ export async function load({ url, parent }) {
 
     const leaderboard = await getLeaderboard(category, {
         limit: 25,
-        selfId: viewerUserId
+        selfId: category === "servers" ? null : viewerUserId
     });
 
     const isEggCategory = category === "votes" || category === "battles";
@@ -130,7 +130,9 @@ export async function load({ url, parent }) {
             secret: row.secret,
             rating: row.rating,
             eggboard: row.eggboard,
-            snippet: hiddenText ? null : (row.text?.slice(0, 240) ?? null),
+            snippet: hiddenText
+                ? null
+                : (row.text?.replace(/\|\|[\s\S]*?\|\|/g, "[spoiler]").slice(0, 240) ?? null),
             linkable: !row.secret && !hiddenByExplicit
         };
     }

@@ -511,25 +511,33 @@ export async function finishCsamScan(
         if (!claimed) continue;
 
         const boostSummary = await getGuildBoostSummary(boardGuildRow.id);
-        const boardMsgId = await postEggboardMessage({
-            guildId: boardGuildRow.id,
-            guildLang: boardGuildRow.lang,
-            viewJoinButton: boardGuildRow.viewJoinButton,
-            boardChannelId: boardGuildRow.eggboardChannelId,
-            sourceChannelId: entry.sourceChannelId,
-            sourceMessageId: entry.sourceMessageId,
-            reactionCount: entry.reactionCount,
-            emoji: boostSummary.effective_eggboard_emoji,
-            egg: logEggPayload
-        });
-
-        await db
-            .update(eggboardEntry)
-            .set({
+        try {
+            const boardMsgId = await postEggboardMessage({
+                guildId: boardGuildRow.id,
+                guildLang: boardGuildRow.lang,
+                viewJoinButton: boardGuildRow.viewJoinButton,
                 boardChannelId: boardGuildRow.eggboardChannelId,
-                boardMessageId: boardMsgId
-            })
-            .where(eq(eggboardEntry.id, entry.id));
+                sourceChannelId: entry.sourceChannelId,
+                sourceMessageId: entry.sourceMessageId,
+                reactionCount: entry.reactionCount,
+                emoji: boostSummary.effective_eggboard_emoji,
+                egg: logEggPayload
+            });
+
+            await db
+                .update(eggboardEntry)
+                .set({
+                    boardChannelId: boardGuildRow.eggboardChannelId,
+                    boardMessageId: boardMsgId
+                })
+                .where(eq(eggboardEntry.id, entry.id));
+        } catch (err) {
+            await db
+                .update(eggboardEntry)
+                .set({ boardMessageId: null })
+                .where(and(eq(eggboardEntry.id, entry.id), eq(eggboardEntry.boardMessageId, -1n)));
+            throw err;
+        }
     }
 }
 

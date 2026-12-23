@@ -71,7 +71,10 @@ const handleSecurityAndCsrf: Handle = async ({ event, resolve }) => {
 
 const handleParaglide: Handle = ({ event, resolve }) => {
     if (event.url.pathname === "/api" || event.url.pathname.startsWith("/api/")) {
-        return resolve(event);
+        return resolve(event, {
+            transformPageChunk: ({ html }) =>
+                html.replace("%paraglide.lang%", "en").replace("%paraglide.dir%", "ltr")
+        });
     }
 
     return paraglideMiddleware(event.request, ({ request, locale }) => {

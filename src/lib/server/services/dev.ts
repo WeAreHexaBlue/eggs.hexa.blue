@@ -81,10 +81,21 @@ export async function addEmbedHost(rawHost: string) {
         });
     }
 
-    const [created] = await db
-        .insert(embedhost)
-        .values({ host, createdAt: new Date().toISOString() })
-        .returning();
+    let created: typeof embedhost.$inferSelect;
+    try {
+        [created] = await db
+            .insert(embedhost)
+            .values({ host, createdAt: new Date().toISOString() })
+            .returning();
+    } catch (err) {
+        const code =
+            (err as { code?: unknown; cause?: { code?: unknown } })?.code ??
+            (err as { cause?: { code?: unknown } })?.cause?.code;
+        if (String(code) === "23505") {
+            throw new ApiError(409, "already", `${host} is already an embeddable host.`, { host });
+        }
+        throw err;
+    }
 
     invalidateEmbedHostCache();
 
@@ -257,19 +268,30 @@ export async function createAchievement(input: {
         sortOrder = Number(maxRow?.next ?? 10);
     }
 
-    const [created] = await db
-        .insert(achievement)
-        .values({
-            key,
-            name,
-            emoji,
-            description,
-            metric,
-            threshold,
-            sortOrder,
-            createdAt: new Date().toISOString()
-        })
-        .returning();
+    let created: typeof achievement.$inferSelect;
+    try {
+        [created] = await db
+            .insert(achievement)
+            .values({
+                key,
+                name,
+                emoji,
+                description,
+                metric,
+                threshold,
+                sortOrder,
+                createdAt: new Date().toISOString()
+            })
+            .returning();
+    } catch (err) {
+        const code =
+            (err as { code?: unknown; cause?: { code?: unknown } })?.code ??
+            (err as { cause?: { code?: unknown } })?.cause?.code;
+        if (String(code) === "23505") {
+            throw new ApiError(409, "already_exists", `Achievement key "${key}" already exists.`);
+        }
+        throw err;
+    }
 
     invalidateAchievementCache();
     return serializeAchievement(created);

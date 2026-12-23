@@ -10,7 +10,9 @@ export async function GET(event) {
         }
 
         const rawLimit = Number(event.url.searchParams.get("limit") ?? "30");
-        const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.trunc(rawLimit) : 30;
+        const limit = Number.isFinite(rawLimit)
+            ? Math.min(Math.max(Math.trunc(rawLimit), 1), 100)
+            : 30;
         return jsonOk(await listUserNotifications(actor.discordUserId, limit));
     });
 }

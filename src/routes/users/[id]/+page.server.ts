@@ -10,7 +10,7 @@ import { resolveWebUserProfiles } from "$lib/server/web-profiles";
 const PAGE_SIZE = 24;
 
 export async function load({ params, url, parent }) {
-    if (!/^\d{1,19}$/.test(params.id)) {
+    if (!/^[1-9]\d{0,18}$/.test(params.id)) {
         error(404, "User not found");
     }
 
@@ -34,7 +34,8 @@ export async function load({ params, url, parent }) {
     }
 
     const pageRaw = Number(url.searchParams.get("page") ?? "1");
-    let pageNum = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
+    let pageNum =
+        Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.min(Math.trunc(pageRaw), 1_000_000) : 1;
 
     const fetchCreated = (targetPage: number) =>
         listEggs({

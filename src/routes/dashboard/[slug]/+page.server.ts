@@ -2,7 +2,7 @@ import { fail, redirect } from "@sveltejs/kit";
 
 import { RATINGS } from "$lib";
 import { localizedHref } from "$lib/i18n";
-import { ApiError } from "$lib/server/api/http";
+import { ApiError, MAX_PG_BIGINT } from "$lib/server/api/http";
 import {
     isValidAutoDropInterval,
     isValidEggboardEmojiInput,
@@ -95,7 +95,9 @@ function parseChannelRatingsInput(
 }
 
 export async function load({ locals, request, params, parent }) {
-    if (!/^\d+$/.test(params.slug)) redirect(303, localizedHref("/dashboard"));
+    if (!/^[1-9]\d{0,18}$/.test(params.slug) || BigInt(params.slug) > MAX_PG_BIGINT) {
+        redirect(303, localizedHref("/dashboard"));
+    }
     if (!locals.user) await protect(request, localizedHref(`/dashboard/${params.slug}`));
 
     const userGuild = await getGuild(locals, request, params);
@@ -170,7 +172,9 @@ export async function load({ locals, request, params, parent }) {
 export const actions = {
     default: async ({ locals, request, params }) => {
         if (!locals.user) return fail(401, { error: "unauthorized" });
-        if (!/^\d+$/.test(params.slug)) return fail(404, { error: "not_found" });
+        if (!/^[1-9]\d{0,18}$/.test(params.slug) || BigInt(params.slug) > MAX_PG_BIGINT) {
+            return fail(404, { error: "not_found" });
+        }
 
         const userGuild = await getGuild(locals, request, params);
         manageCheck(userGuild);
@@ -222,7 +226,10 @@ export const actions = {
 
         const logchValue = String(data.get("logch") ?? "");
 
-        if (logchValue && !/^\d+$/.test(logchValue)) {
+        if (
+            logchValue &&
+            (!/^[1-9]\d{0,18}$/.test(logchValue) || BigInt(logchValue) > MAX_PG_BIGINT)
+        ) {
             return fail(400, { error: "invalid_logch" });
         }
 
@@ -261,7 +268,11 @@ export const actions = {
 
         const eggboardChannelValue = String(data.get("eggboardChannelId") ?? "");
 
-        if (eggboardChannelValue && !/^\d+$/.test(eggboardChannelValue)) {
+        if (
+            eggboardChannelValue &&
+            (!/^[1-9]\d{0,18}$/.test(eggboardChannelValue) ||
+                BigInt(eggboardChannelValue) > MAX_PG_BIGINT)
+        ) {
             return fail(400, { error: "invalid_eggboard_channel" });
         }
 
@@ -294,7 +305,12 @@ export const actions = {
                     }
                     const customId = parseCustomDiscordEmojiId(rawEmoji);
                     if (customId) {
-                        const emojis = await fetchGuildEmojis(params.slug);
+                        let emojis: Awaited<ReturnType<typeof fetchGuildEmojis>>;
+                        try {
+                            emojis = await fetchGuildEmojis(params.slug);
+                        } catch {
+                            return fail(502, { error: "save_failed" });
+                        }
                         if (!emojis.some((e) => e.id === customId)) {
                             return fail(400, { error: "invalid_eggboard_emoji" });
                         }
@@ -308,7 +324,8 @@ export const actions = {
                 if (!rawCh) {
                     nextAutoDropChannelId = null;
                 } else if (
-                    !/^\d+$/.test(rawCh) ||
+                    !/^[1-9]\d{0,18}$/.test(rawCh) ||
+                    BigInt(rawCh) > MAX_PG_BIGINT ||
                     (!validTextChannelIds.has(rawCh) &&
                         rawCh !== current.autoDropChannelId?.toString())
                 ) {

@@ -45,6 +45,7 @@ export interface SupporterResolver {
 interface CachedSet {
     ids: Set<string>;
     fetchedAt: number;
+    retryAfter?: number;
     truncated: boolean;
     stale: boolean;
     configKey: string;
@@ -228,7 +229,7 @@ export function createSupporterResolver(opts: SupporterResolverOptions): Support
                     cachedSet.configKey === configKey &&
                     now() - cachedSet.fetchedAt <= staleGraceMs
                 ) {
-                    cachedSet = { ...cachedSet, stale: true };
+                    cachedSet = { ...cachedSet, stale: true, retryAfter: now() + 30_000 };
                     return cachedSet;
                 }
                 cachedSet = null;
@@ -245,13 +246,14 @@ export function createSupporterResolver(opts: SupporterResolverOptions): Support
     }
 
     async function ensureSet(cfg: SupporterConfig, configKey: string): Promise<CachedSet | null> {
-        if (
-            cachedSet &&
-            cachedSet.configKey === configKey &&
-            !cachedSet.stale &&
-            now() - cachedSet.fetchedAt < setTtlMs
-        ) {
-            return cachedSet;
+        const currentMs = now();
+        if (cachedSet && cachedSet.configKey === configKey) {
+            if (!cachedSet.stale && currentMs - cachedSet.fetchedAt < setTtlMs) {
+                return cachedSet;
+            }
+            if (cachedSet.stale && cachedSet.retryAfter && currentMs < cachedSet.retryAfter) {
+                return cachedSet;
+            }
         }
         return refreshSet(cfg, configKey);
     }

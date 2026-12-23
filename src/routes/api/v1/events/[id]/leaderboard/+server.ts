@@ -16,7 +16,10 @@ export async function GET(event) {
         const id = parseSnowflake(event.params.id, "event_id");
         const params = event.url.searchParams;
         const limitRaw = params.get("limit");
-        const limit = limitRaw ? Math.min(Math.max(Number(limitRaw) || 10, 1), 25) : 10;
+        const parsedLimit = limitRaw !== null ? Number(limitRaw) : NaN;
+        const limit = Number.isFinite(parsedLimit)
+            ? Math.min(Math.max(Math.trunc(parsedLimit), 1), 25)
+            : 10;
         const includeExplicit =
             isBot ||
             (params.get("is_nsfw") === "true" &&

@@ -4,8 +4,10 @@ import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
 import { duser, egg, report, type Rating } from "$lib/server/db/bot-schema";
 import { hasGuildManagePermission, postReportLog, sendUserDm } from "$lib/server/discord";
+import { escapeDiscordMarkdown } from "$lib/server/discord-egg-blocks";
 import { formatTemplate, getAllBotLocaleData, pickLocale } from "$lib/server/languages";
-import { deleteEggById, getHydratedEggById, hasUserCollectedEgg } from "$lib/server/services/eggs";
+import { removeCachedEggAudioLink, safeRemoveMedia } from "$lib/server/media";
+import { getHydratedEggById, hasUserCollectedEgg } from "$lib/server/services/eggs";
 import { getOrCreateUser } from "$lib/server/services/users";
 import { ApiError } from "$lib/server/api/http";
 
@@ -237,7 +239,7 @@ export async function resolveReports(opts: {
         });
     }
 
-    const deletedReports = await db.transaction(async (tx) => {
+    const { deletedReports, deletedEggAttachPath } = await db.transaction(async (tx) => {
         const deleted = await tx.delete(report).where(eq(report.eggId, targetEggId)).returning({
             id: report.id,
             reporterId: report.reporterId,
@@ -245,20 +247,34 @@ export async function resolveReports(opts: {
             logMessageId: report.logMessageId
         });
 
+        if (deleted.length === 0) {
+            return { deletedReports: deleted, deletedEggAttachPath: null };
+        }
+
+        let attachPath: string | null = null;
         if (opts.action === "rating" && opts.rating) {
             await tx.update(egg).set({ rating: opts.rating }).where(eq(egg.id, targetEggId));
         } else if (opts.action === "lang" && opts.lang) {
             await tx.update(egg).set({ lang: opts.lang }).where(eq(egg.id, targetEggId));
-        } else if (opts.action === "delete_ban") {
-            if (targetEgg?.creatorId !== null && targetEgg?.creatorId !== undefined) {
+        } else if (opts.action === "delete" || opts.action === "delete_ban") {
+            if (
+                opts.action === "delete_ban" &&
+                targetEgg?.creatorId !== null &&
+                targetEgg?.creatorId !== undefined
+            ) {
                 await tx
                     .update(duser)
                     .set({ banned: true })
                     .where(eq(duser.id, targetEgg.creatorId));
             }
+            const [removedEgg] = await tx
+                .delete(egg)
+                .where(eq(egg.id, targetEggId))
+                .returning({ attachPath: egg.attachPath });
+            attachPath = removedEgg?.attachPath ?? null;
         }
 
-        return deleted;
+        return { deletedReports: deleted, deletedEggAttachPath: attachPath };
     });
 
     if (deletedReports.length === 0) {
@@ -266,13 +282,16 @@ export async function resolveReports(opts: {
     }
 
     let creatorIdStr = "unknown";
-    if (opts.action === "delete") {
-        await deleteEggById(targetEggId);
-    } else if (opts.action === "delete_ban") {
-        if (targetEgg?.creatorId !== null && targetEgg?.creatorId !== undefined) {
+    if (opts.action === "delete" || opts.action === "delete_ban") {
+        if (
+            opts.action === "delete_ban" &&
+            targetEgg?.creatorId !== null &&
+            targetEgg?.creatorId !== undefined
+        ) {
             creatorIdStr = targetEgg.creatorId.toString();
         }
-        await deleteEggById(targetEggId);
+        safeRemoveMedia(deletedEggAttachPath);
+        removeCachedEggAudioLink(targetEggId);
     }
 
     const reporterIds = [...new Set(deletedReports.map((r) => r.reporterId))];
@@ -311,7 +330,7 @@ export async function resolveReports(opts: {
                 `**Resolved** report \`${r.id.toString()}\`.\n` +
                 `**Reporter**: \`${r.reporterId.toString()}\`\n` +
                 `**Egg**: \`${targetEggId}\`\n` +
-                `**Reason**: ${r.reason ?? ""}\n` +
+                `**Reason**: ${escapeDiscordMarkdown(r.reason ?? "")}\n` +
                 `**Action**: ${enActionText}`;
             sideEffects.push(editReportDiscordMessage(r.logMessageId, resolvedText));
         }

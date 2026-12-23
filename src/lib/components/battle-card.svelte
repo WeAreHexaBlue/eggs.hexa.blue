@@ -36,8 +36,9 @@
     $effect(() => {
         if (battle.status !== "OPEN") return;
         const endMs = new Date(battle.ends_at).getTime();
-        nowMs = Date.now();
-        if (!Number.isFinite(endMs) || nowMs >= endMs) return;
+        const initialNow = Date.now();
+        nowMs = initialNow;
+        if (!Number.isFinite(endMs) || initialNow >= endMs) return;
         const timer = setInterval(() => {
             const now = Date.now();
             nowMs = now;

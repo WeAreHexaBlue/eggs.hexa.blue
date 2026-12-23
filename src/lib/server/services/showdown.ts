@@ -55,7 +55,7 @@ export async function getOrCreateDailyShowdown(
     );
     if (!pair) return null;
 
-    const endsAtIso = nextUtcMidnightIso(now);
+    const endsAtIso = nextUtcMidnightIso(new Date(`${todayUtc}T00:00:00.000Z`));
 
     await db
         .insert(battle)

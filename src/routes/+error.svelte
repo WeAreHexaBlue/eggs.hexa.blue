@@ -2,9 +2,11 @@
     import { page } from "$app/state";
     import { resolve } from "$app/paths";
     import { m } from "$lib/paraglide/messages";
+    import { isPlainPrimaryClick } from "$lib/back-nav";
     import { localizedHref } from "$lib/i18n";
 
     function back(e: MouseEvent) {
+        if (!isPlainPrimaryClick(e)) return;
         e.preventDefault();
         if (window.history.length > 1) window.history.back();
         else window.location.href = resolve(localizedHref("/"));

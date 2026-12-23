@@ -259,7 +259,7 @@ export async function getLeaderboard(
             FROM guild g
             INNER JOIN egg_agg ea ON ea.guild_id = g.id
             LEFT JOIN col_agg ca ON ca.guild_id = g.id
-            WHERE g.invite IS NOT NULL AND btrim(g.invite) <> ''
+            WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
             ORDER BY ea.egg_count DESC, COALESCE(ca.collections_count, 0) DESC, g.id ASC
             LIMIT ${Math.min(limit + 20, 200)}
         `);
@@ -315,7 +315,7 @@ export async function getLeaderboard(
                 INNER JOIN egg_agg ea ON ea.guild_id = g.id
                 LEFT JOIN col_agg ca ON ca.guild_id = g.id
                 WHERE g.id = ${opts.selfId}
-                    AND g.invite IS NOT NULL AND btrim(g.invite) <> ''
+                    AND g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
             `);
             const selfRow = extractRows<{
                 id: string;
@@ -336,7 +336,7 @@ export async function getLeaderboard(
                     SELECT (count(*) + 1)::int AS rank
                     FROM guild g
                     INNER JOIN egg_agg ea ON ea.guild_id = g.id
-                    WHERE g.invite IS NOT NULL AND btrim(g.invite) <> ''
+                    WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
                         AND ea.egg_count > ${selfCount}
                 `);
                 const rankRow = extractRows<{ rank: number | string }>(rankRes)[0];

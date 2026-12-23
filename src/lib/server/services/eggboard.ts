@@ -148,7 +148,14 @@ export async function recordEggboardMessage(opts: RecordEggboardInput): Promise<
             existing.egg.eggboard &&
             existing.egg.origin_id === opts.guildId.toString()
         ) {
-            await db.update(egg).set({ secret: true }).where(eq(egg.id, existing.egg.id));
+            const promoted = await db
+                .update(egg)
+                .set({ secret: true })
+                .where(and(eq(egg.id, existing.egg.id), eq(egg.secret, false)))
+                .returning({ id: egg.id });
+            if (promoted.length > 0) {
+                void checkEggboardSecretMilestone(existing.egg.id);
+            }
             existing.egg = (await getHydratedEggById(existing.egg.id, { skipPreview: true })) ?? {
                 ...existing.egg,
                 secret: true
@@ -349,16 +356,24 @@ export async function updateEggboardEntry(
         throw new ApiError(404, "not_found", "Eggboard entry not found.");
     }
 
-    const [updated] = await db
-        .update(eggboardEntry)
-        .set({
-            boardMessageId:
-                patch.boardMessageId !== undefined ? patch.boardMessageId : existing.boardMessageId,
-            reactionCount:
-                patch.reactionCount !== undefined ? patch.reactionCount : existing.reactionCount
-        })
-        .where(eq(eggboardEntry.id, existing.id))
-        .returning();
+    const entrySet: { boardMessageId?: bigint | null; reactionCount?: number } = {};
+    if (patch.boardMessageId !== undefined) {
+        entrySet.boardMessageId = patch.boardMessageId;
+    }
+    if (patch.reactionCount !== undefined) {
+        entrySet.reactionCount = patch.reactionCount;
+    }
+
+    const updated =
+        Object.keys(entrySet).length > 0
+            ? (
+                  await db
+                      .update(eggboardEntry)
+                      .set(entrySet)
+                      .where(eq(eggboardEntry.id, existing.id))
+                      .returning()
+              )[0]
+            : existing;
 
     let promotedSecret = false;
     if (patch.reactionCount !== undefined && existing.eggId !== null) {
@@ -371,16 +386,21 @@ export async function updateEggboardEntry(
                 guildRow.eggboardSecretEnabled
             )
         ) {
-            const targetEgg = await getEggRowById(existing.eggId);
-            if (
-                targetEgg &&
-                !targetEgg.secret &&
-                targetEgg.eggboard &&
-                targetEgg.originId === guildId
-            ) {
-                await db.update(egg).set({ secret: true }).where(eq(egg.id, targetEgg.id));
+            const promoted = await db
+                .update(egg)
+                .set({ secret: true })
+                .where(
+                    and(
+                        eq(egg.id, existing.eggId),
+                        eq(egg.secret, false),
+                        eq(egg.eggboard, true),
+                        eq(egg.originId, guildId)
+                    )
+                )
+                .returning({ id: egg.id });
+            if (promoted.length > 0) {
                 promotedSecret = true;
-                void checkEggboardSecretMilestone(targetEgg.id);
+                void checkEggboardSecretMilestone(existing.eggId);
             }
         }
     }

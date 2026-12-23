@@ -487,7 +487,7 @@
                                     </div>
                                     <p class="truncate text-xs text-gray-300">
                                         {#if !ch.egg_a}
-                                            🌶️ {m["explicit.badge"]()}
+                                            {m["app.common.deleted_egg"]()}
                                         {:else if ch.egg_a.text}
                                             <EggMarkdown
                                                 text={ch.egg_a.text}

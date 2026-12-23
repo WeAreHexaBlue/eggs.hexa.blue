@@ -120,7 +120,7 @@ export async function listPublicServers(opts: {
             SELECT count(*)::int AS total
             FROM guild g
             INNER JOIN egg_agg ea ON ea.guild_id = g.id
-            WHERE g.invite IS NOT NULL AND btrim(g.invite) <> ''
+            WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
             ${langCondition}
         `),
         db.execute(sql`
@@ -165,7 +165,7 @@ export async function listPublicServers(opts: {
             INNER JOIN egg_agg ea ON ea.guild_id = g.id
             LEFT JOIN col_agg ca ON ca.guild_id = g.id
             LEFT JOIN win_agg wa ON wa.guild_id = g.id
-            WHERE g.invite IS NOT NULL AND btrim(g.invite) <> ''
+            WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
             ${langCondition}
             ORDER BY ${orderClause}
             LIMIT ${limit}
@@ -204,7 +204,7 @@ async function computePublicGuildRank(eggCount: number): Promise<number> {
         SELECT (count(*) + 1)::int AS rank
         FROM guild g
         INNER JOIN egg_agg ea ON ea.guild_id = g.id
-        WHERE g.invite IS NOT NULL AND btrim(g.invite) <> ''
+        WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
             AND ea.egg_count > ${eggCount}
     `);
     const row = extractRows<{ rank: number | string }>(rankRes)[0];
@@ -351,13 +351,21 @@ export async function resolveAndCountGuildJoin(
     guildId: bigint,
     opts: { ip?: string | null; userAgent?: string | null }
 ): Promise<string | null> {
-    const [row] = await db
-        .select({ invite: guild.invite })
-        .from(guild)
-        .where(eq(guild.id, guildId))
-        .limit(1);
+    const res = await db.execute(sql`
+        SELECT g.invite AS invite, count(e.id)::int AS egg_count
+        FROM guild g
+        LEFT JOIN egg e ON e.origin_id = g.id AND e.pending_scan = false
+        WHERE g.id = ${guildId}
+        GROUP BY g.id, g.invite
+        LIMIT 1
+    `);
+    const row = extractRows<{ invite: string | null; egg_count: number | string }>(res)[0];
 
-    if (!row?.invite || !isValidDiscordInviteUrl(row.invite)) {
+    if (
+        !row?.invite ||
+        !isValidDiscordInviteUrl(row.invite) ||
+        !isPublicDiscoverableGuild(row.invite, Number(row.egg_count ?? 0))
+    ) {
         return null;
     }
 

@@ -26,7 +26,10 @@ export async function GET(event) {
         }
 
         const limitRaw = url.searchParams.get("limit");
-        const limit = limitRaw ? Math.min(Math.max(Number(limitRaw) || 15, 1), 100) : 15;
+        const parsedLimit = limitRaw !== null ? Number(limitRaw) : NaN;
+        const limit = Number.isFinite(parsedLimit)
+            ? Math.min(Math.max(Math.trunc(parsedLimit), 1), 100)
+            : 15;
         const selfId = canQueryArbitrarySelf
             ? parseOptionalSnowflake(url.searchParams.get("self_id"), "self_id")
             : actor.kind === "user"

@@ -309,23 +309,27 @@
         manageError = null;
         try {
             const trimmedLink = editLink.trim();
+            const linkChanged = trimmedLink !== (egg.attach_link ?? "");
             const shouldClearAttachment =
                 clearAttachment ||
                 (Boolean(egg.attach_link) && !trimmedLink && !egg.media_filename);
+            const payload: Record<string, unknown> = {
+                text: editText.trim() || null,
+                clear_attachment: shouldClearAttachment,
+                media_credit: editCredit.trim() || null,
+                rating: editRating,
+                secret: editSecret,
+                lang: editLang,
+                tags: editTags,
+                is_nsfw: data.showExplicit || editRating === "EXPLICIT"
+            };
+            if (trimmedLink && linkChanged && !shouldClearAttachment) {
+                payload.link = trimmedLink;
+            }
             const res = await fetch(`/api/v1/eggs/${egg.id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    text: editText.trim() || null,
-                    link: trimmedLink || null,
-                    clear_attachment: shouldClearAttachment,
-                    media_credit: editCredit.trim() || null,
-                    rating: editRating,
-                    secret: editSecret,
-                    lang: editLang,
-                    tags: editTags,
-                    is_nsfw: data.showExplicit || editRating === "EXPLICIT"
-                })
+                body: JSON.stringify(payload)
             });
             if (!res.ok) {
                 const err = await readApiError(res, "Could not save changes.");

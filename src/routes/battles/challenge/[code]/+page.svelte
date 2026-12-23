@@ -37,6 +37,13 @@
     let errorMsg = $state<string | null>(null);
     let nowMs = $state(Date.now());
 
+    $effect(() => {
+        void ch.code;
+        selectedEggB = "";
+        errorMsg = null;
+        copied = false;
+    });
+
     let returnTarget = $state<string | null>(null);
     let canHistoryBack = $state(false);
     const backHref = $derived(returnTarget ?? localizedHref("/battles"));

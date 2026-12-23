@@ -141,16 +141,30 @@ export async function PATCH(event) {
         let fileInput: { bytes: Buffer; filename: string; mimeType?: string | null } | null = null;
 
         if (contentType.includes("multipart/form-data")) {
-            const form = await event.request.formData();
+            let form: FormData;
+            try {
+                form = await event.request.formData();
+            } catch {
+                throw new ApiError(400, "invalid_payload", "Invalid multipart form data.");
+            }
             const payloadRaw = form.get("payload");
             if (typeof payloadRaw !== "string") {
                 throw new ApiError(400, "invalid_payload", "Missing JSON payload field.");
             }
+            let parsedPayload: unknown;
             try {
-                fields = JSON.parse(payloadRaw) as Record<string, unknown>;
+                parsedPayload = JSON.parse(payloadRaw);
             } catch {
                 throw new ApiError(400, "invalid_json", "Invalid JSON in payload field.");
             }
+            if (
+                !parsedPayload ||
+                typeof parsedPayload !== "object" ||
+                Array.isArray(parsedPayload)
+            ) {
+                throw new ApiError(400, "invalid_payload", "Payload must be a JSON object.");
+            }
+            fields = parsedPayload as Record<string, unknown>;
 
             const uploaded = form.get("file");
             if (uploaded instanceof File) {
@@ -164,7 +178,11 @@ export async function PATCH(event) {
                 };
             }
         } else {
-            fields = await parseJsonBody<Record<string, unknown>>(event.request);
+            const parsedBody = await parseJsonBody<unknown>(event.request);
+            if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+                throw new ApiError(400, "invalid_json", "Request body must be a JSON object.");
+            }
+            fields = parsedBody as Record<string, unknown>;
         }
 
         const actorId = resolveActingUserId(actor, fields.actor_id, "actor_id");

@@ -8,7 +8,9 @@ export async function GET(event) {
         requireBot(actor);
 
         const rawLimit = Number(event.url.searchParams.get("limit") ?? "20");
-        const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.trunc(rawLimit) : 20;
+        const limit = Number.isFinite(rawLimit)
+            ? Math.min(Math.max(Math.trunc(rawLimit), 1), 100)
+            : 20;
         return jsonOk({ notifications: await getPendingDmNotifications(limit) });
     });
 }

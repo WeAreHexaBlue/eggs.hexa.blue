@@ -32,7 +32,10 @@ import {
     type SerializedEgg
 } from "$lib/server/services/eggs";
 import { getOrCreateUser } from "$lib/server/services/users";
-import { checkBattleWinMilestone } from "$lib/server/services/notifications";
+import {
+    checkBattleWinMilestone,
+    checkCollectionMilestone
+} from "$lib/server/services/notifications";
 
 export type BattleRow = typeof battle.$inferSelect;
 
@@ -247,6 +250,9 @@ export async function pickUserFighterEgg(opts: {
     const pool = await fightPoolIds(opts.userId);
 
     if (opts.eggId !== undefined && opts.eggId !== null) {
+        if (opts.excludeIds?.includes(opts.eggId)) {
+            throw new ApiError(400, "same_egg", "Both fighters can't be the same Egg.");
+        }
         if (!pool.includes(opts.eggId)) {
             throw new ApiError(
                 403,
@@ -859,6 +865,12 @@ export async function castBattleVote(
     }
 
     const [serialized] = await serializeBattles([outcome.row], voterId);
+    if (outcome.row.guildId !== null) {
+        const guildRow = await findGuildRow(outcome.row.guildId);
+        serialized.guild_lang = guildRow?.lang ?? "en";
+    } else {
+        serialized.guild_lang = "en";
+    }
     return serialized;
 }
 
@@ -1002,6 +1014,8 @@ export async function stealBattleEgg(
             removedFromLoser: removed.length > 0
         };
     });
+
+    await checkCollectionMilestone(txResult.stolenEggId);
 
     const [serialized] = await serializeBattles([txResult.updated], actorId);
     if (txResult.updated.guildId !== null) {

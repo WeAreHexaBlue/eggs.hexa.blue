@@ -134,6 +134,13 @@
       "when": 1798035749477,
       "tag": "0018_fix_boost_cooldown",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798038526905,
+      "tag": "0019_index_drift_and_hot_paths",
+      "breakpoints": true
     }
   ]
 }

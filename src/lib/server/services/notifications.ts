@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, or } from "drizzle-orm";
 
 import { db } from "$lib/server/db";
 import {
@@ -268,7 +268,22 @@ export async function getPendingDmNotifications(limit = 20): Promise<PendingDmNo
             and(
                 isNull(notification.dmSentAt),
                 eq(notification.dmFailed, false),
-                eq(duser.notifyDm, true)
+                eq(duser.notifyDm, true),
+                or(
+                    and(
+                        eq(notification.kind, "collection_milestone"),
+                        eq(duser.notifyCollections, true)
+                    ),
+                    and(eq(notification.kind, "vote_milestone"), eq(duser.notifyVotes, true)),
+                    and(
+                        eq(notification.kind, "eggboard_secret"),
+                        eq(duser.notifyEggboardSecret, true)
+                    ),
+                    and(
+                        eq(notification.kind, "battle_win_milestone"),
+                        eq(duser.notifyBattleWins, true)
+                    )
+                )
             )
         )
         .orderBy(notification.createdAt, notification.id)

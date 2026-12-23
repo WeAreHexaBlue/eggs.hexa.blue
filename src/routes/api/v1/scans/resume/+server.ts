@@ -12,7 +12,9 @@ export async function POST(event) {
             return jsonOk({ ok: true, ...res });
         }
 
-        void resumePendingScans();
+        void resumePendingScans().catch((err) => {
+            console.error("[scans] resumePendingScans failed:", err);
+        });
         return jsonOk({ ok: true, started: true }, 202);
     });
 }

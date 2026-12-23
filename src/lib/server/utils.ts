@@ -73,41 +73,53 @@ async function getDiscordAccount(userId: string): Promise<DiscordAccount | undef
     return record;
 }
 
+const tokenRefreshInFlight = new Map<string, Promise<string | null>>();
+
 async function refreshDiscordToken(record: DiscordAccount): Promise<string | null> {
     if (!record.refreshToken || !env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET) return null;
 
-    const res = await fetch(`${DISCORD_API}/oauth2/token`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-            client_id: env.DISCORD_CLIENT_ID,
-            client_secret: env.DISCORD_CLIENT_SECRET,
-            grant_type: "refresh_token",
-            refresh_token: record.refreshToken
-        })
+    const existing = tokenRefreshInFlight.get(record.id);
+    if (existing) return existing;
+
+    const task = (async () => {
+        const res = await fetch(`${DISCORD_API}/oauth2/token`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+                client_id: env.DISCORD_CLIENT_ID!,
+                client_secret: env.DISCORD_CLIENT_SECRET!,
+                grant_type: "refresh_token",
+                refresh_token: record.refreshToken!
+            })
+        });
+
+        if (!res.ok) return null;
+
+        const token = (await res.json()) as {
+            access_token?: string;
+            refresh_token?: string;
+            expires_in?: number;
+        };
+
+        if (!token.access_token) return null;
+
+        await db
+            .update(account)
+            .set({
+                accessToken: token.access_token,
+                refreshToken: token.refresh_token ?? record.refreshToken,
+                accessTokenExpiresAt: new Date(Date.now() + (token.expires_in ?? 604_800) * 1000),
+                updatedAt: new Date()
+            })
+            .where(eq(account.id, record.id));
+
+        return token.access_token;
+    })().finally(() => {
+        tokenRefreshInFlight.delete(record.id);
     });
 
-    if (!res.ok) return null;
-
-    const token = (await res.json()) as {
-        access_token?: string;
-        refresh_token?: string;
-        expires_in?: number;
-    };
-
-    if (!token.access_token) return null;
-
-    await db
-        .update(account)
-        .set({
-            accessToken: token.access_token,
-            refreshToken: token.refresh_token ?? record.refreshToken,
-            accessTokenExpiresAt: new Date(Date.now() + (token.expires_in ?? 604_800) * 1000),
-            updatedAt: new Date()
-        })
-        .where(eq(account.id, record.id));
-
-    return token.access_token;
+    tokenRefreshInFlight.set(record.id, task);
+    return task;
 }
 
 async function getDiscordAccessToken(
@@ -299,18 +311,17 @@ export async function fetchGuildChannels(guildId: string): Promise<DiscordChanne
 export async function fetchGuildEmojis(
     guildId: string
 ): Promise<Array<{ id: string; name: string; animated?: boolean }>> {
-    try {
-        const res = await fetch(`${DISCORD_API}/guilds/${guildId}/emojis`, {
-            headers: botHeaders()
-        });
-        if (!res.ok) return [];
-        const data = (await res.json()) as unknown;
-        return Array.isArray(data)
-            ? (data as Array<{ id: string; name: string; animated?: boolean }>)
-            : [];
-    } catch {
-        return [];
+    const res = await fetch(`${DISCORD_API}/guilds/${guildId}/emojis`, {
+        headers: botHeaders(),
+        signal: AbortSignal.timeout(10_000)
+    });
+    if (!res.ok) {
+        throw new Error(`Discord emojis request failed (${res.status})`);
     }
+    const data = (await res.json()) as unknown;
+    return Array.isArray(data)
+        ? (data as Array<{ id: string; name: string; animated?: boolean }>)
+        : [];
 }
 
 export async function createGuildInvite(channelId: string): Promise<string | null> {

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from "svelte";
+    import { onMount, untrack } from "svelte";
     import { afterNavigate, goto, invalidate, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
@@ -67,7 +67,7 @@
 
     $effect(() => {
         void data.daily;
-        if (!dailyClaiming && !dailyRerolling) {
+        if (untrack(() => !dailyClaiming && !dailyRerolling)) {
             dailyOverride = null;
         }
     });

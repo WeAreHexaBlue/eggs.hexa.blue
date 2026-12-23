@@ -111,8 +111,6 @@ export interface UserPatchInput {
 }
 
 export async function updateUser(id: bigint, patch: UserPatchInput): Promise<UserRow> {
-    const current = await getOrCreateUser(id);
-
     if (patch.lang !== undefined && patch.lang !== "") {
         try {
             const languages = await getBotLanguages();
@@ -127,36 +125,45 @@ export async function updateUser(id: bigint, patch: UserPatchInput): Promise<Use
         }
     }
 
-    await db
-        .update(duser)
-        .set({
-            lang: patch.lang ?? current.lang,
-            banned: patch.banned ?? current.banned,
-            public: patch.public ?? current.public,
-            allowExplicitDms: patch.allow_explicit_dms ?? current.allowExplicitDms,
-            lastDailyAt:
-                patch.last_daily_at !== undefined ? patch.last_daily_at : current.lastDailyAt,
-            notifyWeb: patch.notify_web ?? current.notifyWeb,
-            notifyDm: patch.notify_dm ?? current.notifyDm,
-            notifyCollections: patch.notify_collections ?? current.notifyCollections,
-            notifyVotes: patch.notify_votes ?? current.notifyVotes,
-            notifyEggboardSecret: patch.notify_eggboard_secret ?? current.notifyEggboardSecret,
-            notifyBattleWins: patch.notify_battle_wins ?? current.notifyBattleWins
-        })
-        .where(eq(duser.id, id));
+    await getOrCreateUser(id);
 
-    const updated = await findUser(id);
-    if (!updated) throw new Error("User row disappeared after update.");
-    return updated;
+    return db.transaction(async (tx) => {
+        const [current] = await tx
+            .select()
+            .from(duser)
+            .where(eq(duser.id, id))
+            .for("update")
+            .limit(1);
+        if (!current) throw new Error("User row disappeared before update.");
+
+        const [updated] = await tx
+            .update(duser)
+            .set({
+                lang: patch.lang ?? current.lang,
+                banned: patch.banned ?? current.banned,
+                public: patch.public ?? current.public,
+                allowExplicitDms: patch.allow_explicit_dms ?? current.allowExplicitDms,
+                lastDailyAt:
+                    patch.last_daily_at !== undefined ? patch.last_daily_at : current.lastDailyAt,
+                notifyWeb: patch.notify_web ?? current.notifyWeb,
+                notifyDm: patch.notify_dm ?? current.notifyDm,
+                notifyCollections: patch.notify_collections ?? current.notifyCollections,
+                notifyVotes: patch.notify_votes ?? current.notifyVotes,
+                notifyEggboardSecret: patch.notify_eggboard_secret ?? current.notifyEggboardSecret,
+                notifyBattleWins: patch.notify_battle_wins ?? current.notifyBattleWins
+            })
+            .where(eq(duser.id, id))
+            .returning();
+
+        if (!updated) throw new Error("User row disappeared after update.");
+        return updated;
+    });
 }
 
 export async function toggleUserBan(id: bigint): Promise<UserRow | null> {
-    const current = await findUser(id);
-    if (!current) return null;
-
     const [updated] = await db
         .update(duser)
-        .set({ banned: !current.banned })
+        .set({ banned: sql`NOT ${duser.banned}` })
         .where(eq(duser.id, id))
         .returning();
 

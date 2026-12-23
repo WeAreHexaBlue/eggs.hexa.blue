@@ -46,7 +46,8 @@ export async function load({ url, parent, depends }) {
     const sort = normalizeEggSort(url.searchParams.get("sort"));
 
     const pageRaw = Number(url.searchParams.get("page") ?? "1");
-    let pageNum = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
+    let pageNum =
+        Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.min(Math.trunc(pageRaw), 1_000_000) : 1;
 
     const [languages, daily, activeEvents] = await Promise.all([
         listLanguagesSafe(),

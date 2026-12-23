@@ -662,6 +662,29 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
             });
         }
 
+        if (opts.mode === "all" && opts.guildId) {
+            const [filtered] = await db
+                .select({ eggId: guildFilteredEggs.eggId })
+                .from(guildFilteredEggs)
+                .where(
+                    and(
+                        eq(guildFilteredEggs.guildId, opts.guildId),
+                        eq(guildFilteredEggs.eggId, found.id)
+                    )
+                )
+                .limit(1);
+            if (filtered) {
+                throw new ApiError(
+                    403,
+                    "filtered",
+                    `Egg #${found.id} is filtered in this server.`,
+                    {
+                        egg_id: found.id
+                    }
+                );
+            }
+        }
+
         if (found.secret && opts.includeSecret === false) {
             const code =
                 opts.mode === "collected"
@@ -1548,7 +1571,6 @@ export interface EditEggInput {
     hasMediaCredit?: boolean;
     rating?: Rating | null;
     secret?: boolean | null;
-    eggboard?: boolean | null;
     lang?: string | null;
     tags?: string | readonly string[] | null;
     hasTags?: boolean;
@@ -1708,6 +1730,9 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
             })
             .where(eq(egg.id, id))
             .returning();
+        if (!updated) {
+            throw new ApiError(404, "not_found", `Egg #${id} does not exist.`, { egg_id: id });
+        }
         committed = true;
 
         if ((media || clearAttachment) && oldAttachPath && oldAttachPath !== nextAttachPath) {

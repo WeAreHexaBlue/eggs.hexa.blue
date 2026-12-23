@@ -33,8 +33,10 @@ export function startAutoRefresh(options: AutoRefreshOptions): AutoRefreshHandle
             document.addEventListener("visibilitychange", cb);
             return () => document.removeEventListener("visibilitychange", cb);
         });
-    const setTimer = options.setTimer ?? globalThis.setTimeout;
-    const clearTimer = options.clearTimer ?? globalThis.clearTimeout;
+    const setTimer =
+        options.setTimer ?? ((cb: () => void, ms: number) => globalThis.setTimeout(cb, ms));
+    const clearTimer =
+        options.clearTimer ?? ((id: ReturnType<typeof setTimeout>) => globalThis.clearTimeout(id));
 
     let stopped = false;
     let inFlight = false;

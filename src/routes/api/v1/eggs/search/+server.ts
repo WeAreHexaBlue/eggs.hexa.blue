@@ -47,7 +47,10 @@ export async function GET(event) {
             url.searchParams.get("is_nsfw") === "true" &&
             !(!isBot && isCrawlerUserAgent(event.request.headers.get("user-agent")));
         const limitRaw = url.searchParams.get("limit");
-        const limit = limitRaw ? Math.min(Math.max(Number(limitRaw) || 100, 1), 500) : 200;
+        const parsedLimit = limitRaw !== null ? Number(limitRaw) : NaN;
+        const limit = Number.isFinite(parsedLimit)
+            ? Math.min(Math.max(Math.trunc(parsedLimit), 1), 500)
+            : 200;
 
         const eggs = await searchEggs({ query, tag, guildId, isNsfw, limit, viewerUserId });
         return jsonOk({

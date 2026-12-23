@@ -1,4 +1,5 @@
 import { env } from "$env/dynamic/private";
+import { isValidDiscordInviteUrl } from "$lib/server/api/http";
 import type { EggEmbedPreview, Rating } from "$lib/server/db/bot-schema";
 import { BRAND, formatTemplate, getAllBotLocaleData, pickLocale } from "$lib/server/languages";
 import { buildEggDataAndStatsBlocks, escapeDiscordMarkdown } from "./discord-egg-blocks";
@@ -76,10 +77,19 @@ export interface LogEggPayload {
 
 const userCache = new Map<string, { value: DiscordUserInfo | null; at: number }>();
 const guildCache = new Map<string, { value: DiscordGuildInfo | null; at: number }>();
+const guildRolesCache = new Map<string, { value: DiscordRoleInfo[] | null; at: number }>();
 const memberRolesCache = new Map<string, { value: string[] | null; at: number }>();
 
 function botHeaders(extra: Record<string, string> = {}): Record<string, string> {
-    return { Authorization: `Bot ${env.DISCORD_TOKEN ?? ""}`, ...extra };
+    const token = env.DISCORD_TOKEN?.trim();
+    if (!token) {
+        throw new Error("DISCORD_TOKEN is not configured.");
+    }
+    return { Authorization: `Bot ${token}`, ...extra };
+}
+
+function discordFetch(url: string, init: RequestInit = {}): Promise<Response> {
+    return fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(10_000) });
 }
 
 function formatUserDisplay(
@@ -118,7 +128,7 @@ export async function fetchDiscordUser(userId: bigint | string): Promise<Discord
     if (cached && Date.now() - cached.at < CACHE_TTL) return cached.value;
 
     try {
-        const res = await fetch(`${DISCORD_API}/users/${id}`, { headers: botHeaders() });
+        const res = await discordFetch(`${DISCORD_API}/users/${id}`, { headers: botHeaders() });
         if (res.status === 404) {
             cacheSet(userCache, id, null);
             return null;
@@ -142,7 +152,7 @@ export async function fetchDiscordGuild(
     if (cached && Date.now() - cached.at < CACHE_TTL) return cached.value;
 
     try {
-        const res = await fetch(`${DISCORD_API}/guilds/${id}`, { headers: botHeaders() });
+        const res = await discordFetch(`${DISCORD_API}/guilds/${id}`, { headers: botHeaders() });
         if (res.status === 404 || res.status === 403) {
             cacheSet(guildCache, id, null);
             return null;
@@ -167,7 +177,7 @@ export async function fetchGuildMemberRoles(
     if (cached && Date.now() - cached.at < CACHE_TTL) return cached.value;
 
     try {
-        const res = await fetch(
+        const res = await discordFetch(
             `${DISCORD_API}/guilds/${guildId.toString()}/members/${userId.toString()}`,
             { headers: botHeaders() }
         );
@@ -212,11 +222,22 @@ export async function hasGuildManagePermission(
     if (guildInfo.owner_id === uid) return true;
 
     try {
-        const res = await fetch(`${DISCORD_API}/guilds/${gid}/roles`, { headers: botHeaders() });
-        if (!res.ok) return false;
+        let roles: DiscordRoleInfo[] | null = null;
+        const cachedRoles = guildRolesCache.get(gid);
+        if (cachedRoles && Date.now() - cachedRoles.at < CACHE_TTL) {
+            roles = cachedRoles.value;
+        } else {
+            const res = await discordFetch(`${DISCORD_API}/guilds/${gid}/roles`, {
+                headers: botHeaders()
+            });
+            if (!res.ok) return false;
 
-        const roles = (await res.json()) as DiscordRoleInfo[];
-        if (!Array.isArray(roles)) return false;
+            const parsed = (await res.json()) as unknown;
+            if (!Array.isArray(parsed)) return false;
+            roles = parsed as DiscordRoleInfo[];
+            cacheSet(guildRolesCache, gid, roles);
+        }
+        if (!roles) return false;
 
         const roleSet = new Set(memberRoles);
         roleSet.add(gid); // @everyone role has ID == guild ID
@@ -247,7 +268,7 @@ export async function logDevError(message: string): Promise<void> {
     const content = `⚠️ ${message}`.slice(0, 1950);
 
     try {
-        await fetch(`${DISCORD_API}/channels/${channelId}/messages`, {
+        await discordFetch(`${DISCORD_API}/channels/${channelId}/messages`, {
             method: "POST",
             headers: botHeaders({ "content-type": "application/json" }),
             body: JSON.stringify({ content, allowed_mentions: { parse: [] } })
@@ -264,7 +285,7 @@ export async function sendUserDm(
     if (!env.DISCORD_TOKEN) return false;
 
     try {
-        const dmRes = await fetch(`${DISCORD_API}/users/@me/channels`, {
+        const dmRes = await discordFetch(`${DISCORD_API}/users/@me/channels`, {
             method: "POST",
             headers: botHeaders({ "content-type": "application/json" }),
             body: JSON.stringify({ recipient_id: userId.toString() })
@@ -275,7 +296,7 @@ export async function sendUserDm(
         if (!dm.id) return false;
 
         const body = typeof payload === "string" ? { content: payload } : payload;
-        const msgRes = await fetch(`${DISCORD_API}/channels/${dm.id}/messages`, {
+        const msgRes = await discordFetch(`${DISCORD_API}/channels/${dm.id}/messages`, {
             method: "POST",
             headers: botHeaders({ "content-type": "application/json" }),
             body: JSON.stringify(body)
@@ -308,7 +329,7 @@ async function buildEggContainerPayload(
     egg: LogEggPayload,
     langCode: string,
     includeCreatorId: boolean,
-    opts: { includeLinks?: boolean; viewJoinButton?: boolean } = {}
+    opts: { includeLinks?: boolean; viewJoinButton?: boolean; extraFixedChars?: number } = {}
 ): Promise<{
     container: Record<string, unknown>;
     file: { bytes: Buffer; filename: string } | null;
@@ -405,6 +426,9 @@ async function buildEggContainerPayload(
     let file: { bytes: Buffer; filename: string } | null = null;
     const extraComponents: Record<string, unknown>[] = [];
     const fixedForBudget = [header, footerText, ...fields];
+    if (opts.extraFixedChars && opts.extraFixedChars > 0) {
+        fixedForBudget.push("x".repeat(opts.extraFixedChars));
+    }
 
     if (mediaPayload) {
         file = mediaPayload;
@@ -456,7 +480,12 @@ async function buildEggContainerPayload(
     const desc = fitDescription(egg.text, fixedForBudget);
     const linkButtons: Record<string, unknown>[] = [];
     if (opts.includeLinks) {
-        if (egg.originId !== null && egg.originInvite && opts.viewJoinButton !== false) {
+        if (
+            egg.originId !== null &&
+            egg.originInvite &&
+            isValidDiscordInviteUrl(egg.originInvite) &&
+            opts.viewJoinButton !== false
+        ) {
             linkButtons.push({
                 type: 2,
                 style: 5,
@@ -530,13 +559,13 @@ async function postChannelMessage(
         if (file) {
             const form = buildDiscordMessageFormData(payload, file);
 
-            res = await fetch(`${DISCORD_API}/channels/${channelId}/messages`, {
+            res = await discordFetch(`${DISCORD_API}/channels/${channelId}/messages`, {
                 method: "POST",
                 headers: botHeaders(),
                 body: form
             });
         } else {
-            res = await fetch(`${DISCORD_API}/channels/${channelId}/messages`, {
+            res = await discordFetch(`${DISCORD_API}/channels/${channelId}/messages`, {
                 method: "POST",
                 headers: botHeaders({ "content-type": "application/json" }),
                 body: JSON.stringify(payload)
@@ -565,7 +594,9 @@ export async function postGuildModLog(
     if (!guildInfo.logch || !env.DISCORD_TOKEN) return;
 
     const allowManageButtons = opts.allowManageButtons !== false;
-    const { container, file, lines } = await buildEggContainerPayload(egg, guildInfo.lang, false);
+    const { container, file, lines } = await buildEggContainerPayload(egg, guildInfo.lang, false, {
+        extraFixedChars: 240
+    });
 
     const actor = actorId ? await fetchDiscordUser(actorId) : null;
     const actorName = escapeDiscordMarkdown(
@@ -653,9 +684,10 @@ export async function postReportLog(
     const reporterName = escapeDiscordMarkdown(reporter?.username ?? reporterId.toString());
     const safeReason = escapeDiscordMarkdown(report.reason ?? "");
 
-    const { container, file } = await buildEggContainerPayload(egg, "en", true);
-
     const intro = `New report from **${reporterName}** (${reporterId.toString()}).\n**Reason**: ${safeReason}`;
+    const { container, file } = await buildEggContainerPayload(egg, "en", true, {
+        extraFixedChars: intro.length + 16
+    });
     const components: Record<string, unknown>[] = [
         { type: 10, content: intro },
         container,
@@ -718,13 +750,15 @@ export async function postEggboardMessage(opts: {
 }): Promise<bigint | null> {
     if (!env.DISCORD_TOKEN) return null;
 
+    const headerText = formatEggboardHeader(opts.reactionCount, opts.sourceChannelId, opts.emoji);
     const { container, file, lines } = await buildEggContainerPayload(
         opts.egg,
         opts.guildLang,
         false,
         {
             includeLinks: true,
-            viewJoinButton: opts.viewJoinButton
+            viewJoinButton: opts.viewJoinButton,
+            extraFixedChars: headerText.length + 16
         }
     );
 
@@ -733,7 +767,7 @@ export async function postEggboardMessage(opts: {
         {
             type: 10,
             id: EGGBOARD_HEADER_COMPONENT_ID,
-            content: formatEggboardHeader(opts.reactionCount, opts.sourceChannelId, opts.emoji)
+            content: headerText
         },
         container,
         {

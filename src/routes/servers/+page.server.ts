@@ -10,7 +10,8 @@ export async function load({ url, depends }) {
     const lang = (url.searchParams.get("lang") ?? "").trim() || null;
     const sort = normalizeServerSort(url.searchParams.get("sort"));
     const pageRaw = Number(url.searchParams.get("page") ?? "1");
-    let pageNum = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
+    let pageNum =
+        Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.min(Math.trunc(pageRaw), 1_000_000) : 1;
 
     const languagesPromise = listLanguagesSafe();
 

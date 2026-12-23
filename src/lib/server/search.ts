@@ -73,7 +73,7 @@ function escapePosixRegexChar(ch: string): string {
 
 export function accentRegexPattern(text: string): string {
     let out = "";
-    for (const ch of text) {
+    for (const ch of text.normalize("NFC")) {
         const base = ACCENT_BASE.get(ch) ?? ch;
         const variants = ACCENT_VARIANTS.get(base);
         if (variants) {
@@ -144,10 +144,13 @@ function sequenceSimilarity(a: string, b: string): number {
 export function fuzzyWordScore(query: string, text: string): number {
     const qwords = (query.toLowerCase().match(/[a-z0-9']+/g) ?? [])
         .filter((w) => w.length >= FUZZY_MIN_WORD)
-        .slice(0, MAX_FUZZY_QUERY_WORDS);
+        .slice(0, MAX_FUZZY_QUERY_WORDS)
+        .map((w) => w.slice(0, 64));
     if (qwords.length === 0) return 0;
 
-    const twords = (text.toLowerCase().match(/[a-z0-9']+/g) ?? []).slice(0, MAX_FUZZY_TEXT_WORDS);
+    const twords = (text.toLowerCase().match(/[a-z0-9']+/g) ?? [])
+        .slice(0, MAX_FUZZY_TEXT_WORDS)
+        .map((w) => w.slice(0, 64));
     if (twords.length === 0) return 0;
 
     let best = 0;

@@ -80,9 +80,15 @@ export async function GET(event) {
             }
         }
         const limitRaw = params.get("limit");
+        const parsedLimit = limitRaw !== null ? Number(limitRaw) : NaN;
+        const limit = Number.isFinite(parsedLimit)
+            ? Math.min(Math.max(Math.trunc(parsedLimit), 1), 1000)
+            : 500;
         const offsetRaw = params.get("offset");
-        const limit = limitRaw ? Math.min(Math.max(Number(limitRaw) || 50, 1), 1000) : 500;
-        const offset = offsetRaw ? Math.max(Number(offsetRaw) || 0, 0) : 0;
+        const parsedOffset = offsetRaw !== null ? Number(offsetRaw) : NaN;
+        const offset = Number.isFinite(parsedOffset)
+            ? Math.min(Math.max(Math.trunc(parsedOffset), 0), 1_000_000)
+            : 0;
 
         const isSelf = actor.kind === "user" && userId !== null && actor.discordUserId === userId;
         const canSeeUserPrivate = isBot || isMod || isSelf;
@@ -180,16 +186,30 @@ export async function POST(event) {
         let fileInput: { bytes: Buffer; filename: string; mimeType?: string | null } | null = null;
 
         if (contentType.includes("multipart/form-data")) {
-            const form = await event.request.formData();
+            let form: FormData;
+            try {
+                form = await event.request.formData();
+            } catch {
+                throw new ApiError(400, "invalid_payload", "Invalid multipart form data.");
+            }
             const payloadRaw = form.get("payload");
             if (typeof payloadRaw !== "string") {
                 throw new ApiError(400, "invalid_payload", "Missing JSON payload field.");
             }
+            let parsedPayload: unknown;
             try {
-                fields = JSON.parse(payloadRaw) as Record<string, unknown>;
+                parsedPayload = JSON.parse(payloadRaw);
             } catch {
                 throw new ApiError(400, "invalid_json", "Invalid JSON in payload field.");
             }
+            if (
+                !parsedPayload ||
+                typeof parsedPayload !== "object" ||
+                Array.isArray(parsedPayload)
+            ) {
+                throw new ApiError(400, "invalid_payload", "Payload must be a JSON object.");
+            }
+            fields = parsedPayload as Record<string, unknown>;
 
             const uploaded = form.get("file");
             if (uploaded instanceof File) {
@@ -200,7 +220,11 @@ export async function POST(event) {
                 };
             }
         } else {
-            fields = await parseJsonBody<Record<string, unknown>>(event.request);
+            const parsedBody = await parseJsonBody<unknown>(event.request);
+            if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+                throw new ApiError(400, "invalid_json", "Request body must be a JSON object.");
+            }
+            fields = parsedBody as Record<string, unknown>;
         }
 
         const creatorId = parseSnowflake(fields.creator_id, "creator_id");

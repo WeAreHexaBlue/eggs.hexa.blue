@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { untrack } from "svelte";
     import { resolve } from "$app/paths";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
@@ -30,7 +31,7 @@
 
     $effect(() => {
         void egg;
-        if (!voting) {
+        if (untrack(() => !voting)) {
             voteOverride = null;
         }
     });

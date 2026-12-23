@@ -112,6 +112,18 @@ export const egg = pgTable(
         ),
         index("idx_egg_text_trgm").using("gin", table.text.asc().nullsLast().op("gin_trgm_ops")),
         index("idx_egg_tags_gin").using("gin", table.tags.asc().nullsLast().op("array_ops")),
+        index("idx_egg_creator_id").using(
+            "btree",
+            table.creatorId.asc().nullsLast().op("int8_ops")
+        ),
+        index("idx_egg_origin_id").using("btree", table.originId.asc().nullsLast().op("int8_ops")),
+        index("idx_egg_attach_link").using(
+            "btree",
+            table.attachLink.asc().nullsLast().op("text_ops")
+        ),
+        index("idx_egg_pending_scan")
+            .using("btree", table.id.asc().nullsLast().op("int4_ops"))
+            .where(sql`${table.pendingScan} = true`),
         foreignKey({
             columns: [table.creatorId],
             foreignColumns: [duser.id],
@@ -152,7 +164,6 @@ export const eggVote = pgTable(
             name: "egg_vote_voter_id_fkey"
         }).onDelete("cascade"),
         unique("uid_egg_vote_egg_voter").on(table.eggId, table.voterId),
-        index("idx_egg_vote_egg_id").using("btree", table.eggId.asc().nullsLast().op("int4_ops")),
         index("idx_egg_vote_voter_id").using(
             "btree",
             table.voterId.asc().nullsLast().op("int8_ops")
@@ -205,7 +216,11 @@ export const battleVote = pgTable(
             foreignColumns: [duser.id],
             name: "battle_vote_voter_id_fkey"
         }).onDelete("cascade"),
-        unique("uid_battle_vote_battle__74db0b").on(table.battleId, table.voterId)
+        unique("uid_battle_vote_battle__74db0b").on(table.battleId, table.voterId),
+        index("idx_battle_vote_voter_id").using(
+            "btree",
+            table.voterId.asc().nullsLast().op("int8_ops")
+        )
     ]
 );
 
@@ -232,6 +247,29 @@ export const battle = pgTable(
         index("idx_battle_ends_at_447025").using(
             "btree",
             table.endsAt.asc().nullsLast().op("timestamptz_ops")
+        ),
+        index("idx_battle_status_ends_at").using(
+            "btree",
+            table.status.asc().nullsLast().op("text_ops"),
+            table.endsAt.asc().nullsLast().op("timestamptz_ops")
+        ),
+        index("idx_battle_egg_a_id").using("btree", table.eggAId.asc().nullsLast().op("int4_ops")),
+        index("idx_battle_egg_b_id").using("btree", table.eggBId.asc().nullsLast().op("int4_ops")),
+        index("idx_battle_winner_id").using(
+            "btree",
+            table.winnerId.asc().nullsLast().op("int4_ops")
+        ),
+        index("idx_battle_user_a_id").using(
+            "btree",
+            table.userAId.asc().nullsLast().op("int8_ops")
+        ),
+        index("idx_battle_user_b_id").using(
+            "btree",
+            table.userBId.asc().nullsLast().op("int8_ops")
+        ),
+        index("idx_battle_winner_user_id").using(
+            "btree",
+            table.winnerUserId.asc().nullsLast().op("int8_ops")
         ),
         uniqueIndex("uidx_battle_showdown_date").on(table.showdownDate),
         foreignKey({
@@ -303,7 +341,6 @@ export const duser = pgTable(
         notifyBattleWins: boolean("notify_battle_wins").default(true).notNull()
     },
     (table): PgTableExtraConfigValue[] => [
-        index("idx_user_id_f555bd").using("btree", table.id.asc().nullsLast().op("int8_ops")),
         index("idx_user_last_da_8314b5").using(
             "btree",
             table.lastDailyAt.asc().nullsLast().op("timestamptz_ops")
@@ -400,7 +437,6 @@ export const guild = pgTable(
         autoDropLastAt: timestamp("auto_drop_last_at", { withTimezone: true, mode: "string" })
     },
     (table) => [
-        index("idx_guild_id_b011ce").using("btree", table.id.asc().nullsLast().op("int8_ops")),
         check(
             "chk_guild_auto_drop_interval",
             sql`${table.autoDropIntervalHours} IS NULL OR ${table.autoDropIntervalHours} IN (3, 6, 12, 24)`
@@ -510,6 +546,10 @@ export const userCollectedEggs = pgTable(
         uniqueIndex("uidx_user_collec_user_id_29d788").using(
             "btree",
             table.userId.asc().nullsLast().op("int8_ops"),
+            table.eggId.asc().nullsLast().op("int4_ops")
+        ),
+        index("idx_user_collected_eggs_egg_id").using(
+            "btree",
             table.eggId.asc().nullsLast().op("int4_ops")
         ),
         foreignKey({
@@ -665,6 +705,10 @@ export const battleChallenge = pgTable(
         index("idx_battle_challenge_status").using(
             "btree",
             table.status.asc().nullsLast().op("text_ops")
+        ),
+        index("idx_battle_challenge_opponent_id").using(
+            "btree",
+            table.opponentId.asc().nullsLast().op("int8_ops")
         ),
         foreignKey({
             columns: [table.challengerId],

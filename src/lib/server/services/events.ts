@@ -189,20 +189,31 @@ export async function createEvent(input: {
         }
     }
 
-    const [created] = await db
-        .insert(seasonalEvent)
-        .values({
-            key,
-            name,
-            emoji,
-            accentColor,
-            tag,
-            description,
-            startsAt,
-            endsAt,
-            createdAt: new Date().toISOString()
-        })
-        .returning();
+    let created: typeof seasonalEvent.$inferSelect;
+    try {
+        [created] = await db
+            .insert(seasonalEvent)
+            .values({
+                key,
+                name,
+                emoji,
+                accentColor,
+                tag,
+                description,
+                startsAt,
+                endsAt,
+                createdAt: new Date().toISOString()
+            })
+            .returning();
+    } catch (err) {
+        const code =
+            (err as { code?: unknown; cause?: { code?: unknown } })?.code ??
+            (err as { cause?: { code?: unknown } })?.cause?.code;
+        if (String(code) === "23505") {
+            throw new ApiError(409, "already_exists", `Event key "${key}" already exists.`);
+        }
+        throw err;
+    }
 
     invalidateEventCache();
     return serializeEvent(created);

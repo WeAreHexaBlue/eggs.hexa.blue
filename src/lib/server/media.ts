@@ -339,7 +339,11 @@ export async function fetchUrlBytesCapped(
 
         if (res.status >= 300 && res.status < 400) {
             if (!res.location) return null;
-            currentUrl = new URL(res.location, currentUrl).toString();
+            try {
+                currentUrl = new URL(res.location, currentUrl).toString();
+            } catch {
+                return null;
+            }
             continue;
         }
 
@@ -381,7 +385,11 @@ export async function resolveRedirectUrl(
 
         if (res.status >= 300 && res.status < 400) {
             if (hop === 4 || !res.location) return null;
-            currentUrl = new URL(res.location, currentUrl).toString();
+            try {
+                currentUrl = new URL(res.location, currentUrl).toString();
+            } catch {
+                return null;
+            }
             continue;
         }
 

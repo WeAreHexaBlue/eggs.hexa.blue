@@ -67,6 +67,7 @@
     async function markAllRead() {
         if (markingRead || data.inbox.unread_count === 0) return;
         markingRead = true;
+        errorMsg = null;
         try {
             const res = await fetch("/api/v1/notifications/read", {
                 method: "POST",
@@ -75,7 +76,12 @@
             });
             if (res.ok) {
                 await invalidateAll();
+            } else {
+                const err = await readApiError(res, "Could not mark notifications as read.");
+                errorMsg = err.message;
             }
+        } catch {
+            errorMsg = "Could not mark notifications as read.";
         } finally {
             markingRead = false;
         }

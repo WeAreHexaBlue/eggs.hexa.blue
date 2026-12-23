@@ -287,7 +287,9 @@ export async function getAllBotLocaleData(): Promise<Record<string, BotLocaleDat
     });
 
     const locales = await localePending;
-    localeCache = { locales, at: Date.now() };
+    if (Object.keys(locales).length > 0) {
+        localeCache = { locales, at: Date.now() };
+    }
     return locales;
 }
 

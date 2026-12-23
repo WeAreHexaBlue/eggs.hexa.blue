@@ -555,7 +555,12 @@ function parseInlineSegment(
             if (closeIdx > i + 1) {
                 out.push({
                     type: "italic",
-                    children: parseInlineSegment(src.slice(i + 1, closeIdx), depth + 1, state)
+                    children: parseInlineSegment(
+                        src.slice(i + 1, closeIdx),
+                        depth + 1,
+                        state,
+                        inLink
+                    )
                 });
                 i = closeIdx + 1;
                 continue;

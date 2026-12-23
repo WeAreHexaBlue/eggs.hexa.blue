@@ -342,8 +342,15 @@ export async function cancelWebChallenge(
         .where(and(eq(battleChallenge.id, row.id), eq(battleChallenge.status, "OPEN")))
         .returning();
 
-    const target = updated ?? row;
-    const [serialized] = await serializeChallengeRows([target], actorUserId);
+    if (!updated) {
+        throw new ApiError(
+            409,
+            "challenge_not_open",
+            "This challenge invite can no longer be cancelled."
+        );
+    }
+
+    const [serialized] = await serializeChallengeRows([updated], actorUserId);
     return serialized;
 }
 
