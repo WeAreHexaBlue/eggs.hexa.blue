@@ -72,7 +72,14 @@ import {
     MAX_SEARCH_QUERY_LEN,
     normalizeSearchText
 } from "$lib/server/search";
-import { normalizeTag, validateTagsStrict } from "$lib/server/tags";
+import {
+    buildTagQuerySql,
+    hasTagQueryTerms,
+    matchesTagQuery,
+    normalizeTag,
+    parseTagQuery,
+    validateTagsStrict
+} from "$lib/server/tags";
 import {
     channelRatingsFor,
     defaultChannelRatingFor,
@@ -721,9 +728,9 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
     }
 
     if (opts.tag?.trim()) {
-        const cleanTag = normalizeTag(opts.tag);
-        if (!cleanTag) return { eggs: [], total: 0 };
-        conditions.push(sql`${egg.tags} @> ARRAY[${cleanTag}]::text[]`);
+        const tagQuery = parseTagQuery(opts.tag);
+        if (!hasTagQueryTerms(tagQuery)) return { eggs: [], total: 0 };
+        conditions.push(...buildTagQuerySql(egg.tags, tagQuery));
     }
 
     if (opts.originId !== undefined && opts.originId !== null) {
@@ -906,8 +913,9 @@ export async function browseEggs(opts: {
         return { ...res, jumpEggId: null };
     }
 
-    const cleanTag = opts.tag?.trim() ? normalizeTag(opts.tag) : null;
-    if (opts.tag?.trim() && !cleanTag) {
+    const rawTag = opts.tag?.trim() ?? "";
+    const tagQuery = rawTag ? parseTagQuery(rawTag) : null;
+    if (tagQuery && !hasTagQueryTerms(tagQuery)) {
         return { eggs: [], total: 0, jumpEggId: null };
     }
 
@@ -945,7 +953,7 @@ export async function browseEggs(opts: {
                     langBase(candidate.lang) === langBase(guildRow.lang)) &&
                 (!opts.rating || candidate.rating === opts.rating) &&
                 (!opts.lang || langBase(candidate.lang) === langBase(opts.lang)) &&
-                (!cleanTag || candidate.tags.includes(cleanTag)) &&
+                (!tagQuery || matchesTagQuery(candidate.tags, tagQuery)) &&
                 (!opts.eggboardOnly || candidate.eggboard)
             ) {
                 exactIdEgg = candidate;
@@ -958,7 +966,7 @@ export async function browseEggs(opts: {
         query,
         guildId: opts.guildId ?? null,
         isNsfw: Boolean(opts.isNsfw),
-        tag: cleanTag,
+        tag: rawTag || null,
         limit: 500,
         viewerUserId: opts.viewerUserId
     });
@@ -970,7 +978,7 @@ export async function browseEggs(opts: {
     const filtered = merged.filter((item) => {
         if (opts.rating && item.rating !== opts.rating) return false;
         if (opts.lang && langBase(item.lang) !== langBase(opts.lang)) return false;
-        if (cleanTag && !item.tags.includes(cleanTag)) return false;
+        if (tagQuery && !matchesTagQuery(item.tags, tagQuery)) return false;
         if (opts.eggboardOnly && !item.eggboard) return false;
         return true;
     });
@@ -994,15 +1002,18 @@ export async function browseEggs(opts: {
 }
 
 export async function searchEggs(opts: {
-    query: string;
+    query?: string;
     guildId?: bigint | null;
     isNsfw?: boolean;
     tag?: string | null;
     limit?: number;
     viewerUserId?: bigint | null;
 }): Promise<SerializedEgg[]> {
-    const query = opts.query.trim().slice(0, MAX_SEARCH_QUERY_LEN);
-    if (!query) return [];
+    const query = (opts.query ?? "").trim().slice(0, MAX_SEARCH_QUERY_LEN);
+    const rawTag = opts.tag?.trim() ?? "";
+    const tagQuery = rawTag ? parseTagQuery(rawTag) : null;
+    if (tagQuery && !hasTagQueryTerms(tagQuery)) return [];
+    if (!query && !tagQuery) return [];
 
     const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
     const allowed = channelRatingsFor(guildRow, Boolean(opts.isNsfw));
@@ -1018,10 +1029,8 @@ export async function searchEggs(opts: {
         conditions.push(eq(egg.lang, langBase(guildRow.lang)));
     }
 
-    if (opts.tag?.trim()) {
-        const cleanTag = normalizeTag(opts.tag);
-        if (!cleanTag) return [];
-        conditions.push(sql`${egg.tags} @> ARRAY[${cleanTag}]::text[]`);
+    if (tagQuery) {
+        conditions.push(...buildTagQuerySql(egg.tags, tagQuery));
     }
 
     if (opts.guildId) {
@@ -1033,6 +1042,17 @@ export async function searchEggs(opts: {
         if (filteredIds.length > 0) {
             conditions.push(notInArray(egg.id, filteredIds));
         }
+    }
+
+    const max = Math.min(Math.max(opts.limit ?? 200, 1), 500);
+    if (!query) {
+        const rows = await db
+            .select()
+            .from(egg)
+            .where(and(...conditions))
+            .orderBy(desc(egg.id))
+            .limit(max);
+        return hydrateEggs(rows, opts.viewerUserId);
     }
 
     const normQuery = normalizeSearchText(query);
@@ -1107,7 +1127,6 @@ export async function searchEggs(opts: {
 
     if (matched.length === 0) return [];
 
-    const max = Math.min(Math.max(opts.limit ?? 200, 1), 500);
     return hydrateEggs(matched.slice(0, max), opts.viewerUserId);
 }
 

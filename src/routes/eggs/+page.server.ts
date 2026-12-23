@@ -7,7 +7,7 @@ import {
     type SerializedEgg
 } from "$lib/server/services/eggs";
 import { getActiveEvents } from "$lib/server/services/events";
-import { normalizeTag } from "$lib/server/tags";
+import { formatTagQuery, hasTagQueryTerms, parseTagQuery } from "$lib/server/tags";
 import {
     listLanguagesSafe,
     resolveWebUserProfiles,
@@ -35,7 +35,9 @@ export async function load({ url, parent, depends }) {
         ? (rawRating as Rating)
         : "";
     const lang = url.searchParams.get("lang")?.trim().toLowerCase() ?? "";
-    const tag = normalizeTag(url.searchParams.get("tag")) ?? "";
+    const rawTag = url.searchParams.get("tag")?.trim() ?? "";
+    const tagQuery = parseTagQuery(rawTag);
+    const tag = hasTagQueryTerms(tagQuery) ? formatTagQuery(tagQuery) : rawTag;
     const eggboardOnly =
         url.searchParams.get("eggboard") === "1" || url.searchParams.get("eggboard") === "true";
     const secretOnly =
@@ -65,6 +67,7 @@ export async function load({ url, parent, depends }) {
             rating,
             lang,
             tag,
+            tagQuery,
             eggboardOnly,
             secretOnly: false,
             sort,
@@ -153,6 +156,7 @@ export async function load({ url, parent, depends }) {
         rating,
         lang,
         tag,
+        tagQuery,
         eggboardOnly,
         secretOnly,
         sort,

@@ -33,6 +33,7 @@ export async function GET(event) {
             }
         }
         const query = url.searchParams.get("q") ?? "";
+        const tag = url.searchParams.get("tag")?.trim() || null;
         const rawGuildId = url.searchParams.get("guild_id");
         if (rawGuildId && !isBot) {
             throw new ApiError(
@@ -48,7 +49,7 @@ export async function GET(event) {
         const limitRaw = url.searchParams.get("limit");
         const limit = limitRaw ? Math.min(Math.max(Number(limitRaw) || 100, 1), 500) : 200;
 
-        const eggs = await searchEggs({ query, guildId, isNsfw, limit, viewerUserId });
+        const eggs = await searchEggs({ query, tag, guildId, isNsfw, limit, viewerUserId });
         return jsonOk({
             eggs: eggs.map((item) =>
                 redactEggForViewer(item, { isBot, viewerUserId, isGlobalMod: isMod })

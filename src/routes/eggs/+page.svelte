@@ -17,6 +17,7 @@
     } from "$lib/server/services/daily";
     import type { SerializedEgg } from "$lib/server/services/eggs";
     import type { WebUserProfile } from "$lib/server/web-profiles";
+    import { formatTagQuery, hasTagQueryTerms, type TagQuery } from "$lib/tags";
     import {
         EGG_SORT_OPTIONS,
         formatCountdown,
@@ -390,7 +391,7 @@
         if (qTrimmed) params.set("q", qTrimmed);
         if (filterRating) params.set("rating", filterRating);
         if (filterLang) params.set("lang", filterLang);
-        const tagTrimmed = filterTag.trim().replace(/^#+/, "").toLowerCase();
+        const tagTrimmed = filterTag.trim();
         if (tagTrimmed) params.set("tag", tagTrimmed);
         if (filterEggboard) params.set("eggboard", "1");
         if (data.tab !== "explore" && filterSecret) params.set("secret", "1");
@@ -467,6 +468,17 @@
             provider: "discord",
             callbackURL: pageHref(data.page)
         });
+    }
+
+    function removeTagTerm(bucket: "include" | "anyOf" | "exclude", value: string) {
+        const next: TagQuery = {
+            include: data.tagQuery.include.filter((t) => !(bucket === "include" && t === value)),
+            anyOf: data.tagQuery.anyOf.filter((t) => !(bucket === "anyOf" && t === value)),
+            exclude: data.tagQuery.exclude.filter((t) => !(bucket === "exclude" && t === value)),
+            invalid: []
+        };
+        filterTag = formatTagQuery(next);
+        void applyFilters({ replaceState: true });
     }
 
     function clearFilters() {
@@ -872,8 +884,9 @@
                 bind:value={filterTag}
                 oninput={handleSearchInput}
                 placeholder={m["eggs.filters.tag_placeholder"]()}
-                aria-label={m["eggs.filters.tag_placeholder"]()}
-                class="field-input w-40"
+                aria-label={m["eggs.filters.tag_hint"]()}
+                title={m["eggs.filters.tag_hint"]()}
+                class="field-input w-52 sm:w-64"
             />
 
             <label class="check-pill">
@@ -900,19 +913,38 @@
                 </label>
             {/if}
         </div>
-        {#if data.tag}
+        {#if hasTagQueryTerms(data.tagQuery)}
             <div class="flex flex-wrap items-center gap-2 pt-1">
-                <button
-                    type="button"
-                    class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-blurple-light/45 bg-blurple/20 px-3 py-1 text-xs font-bold text-indigo-100 hover:bg-blurple/35"
-                    onclick={() => {
-                        filterTag = "";
-                        void applyFilters({ replaceState: true });
-                    }}
-                >
-                    <span>{m["eggs.filters.active_tag"]({ tag: data.tag })}</span>
-                    <span aria-hidden="true">×</span>
-                </button>
+                {#each data.tagQuery.include as t (t)}
+                    <button
+                        type="button"
+                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-blurple-light/45 bg-blurple/20 px-3 py-1 text-xs font-bold text-indigo-100 hover:bg-blurple/35"
+                        onclick={() => removeTagTerm("include", t)}
+                    >
+                        <span>#{t}</span>
+                        <span aria-hidden="true">×</span>
+                    </button>
+                {/each}
+                {#each data.tagQuery.anyOf as t (t)}
+                    <button
+                        type="button"
+                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-sky-400/45 bg-sky-500/20 px-3 py-1 text-xs font-bold text-sky-100 hover:bg-sky-500/35"
+                        onclick={() => removeTagTerm("anyOf", t)}
+                    >
+                        <span>~#{t}</span>
+                        <span aria-hidden="true">×</span>
+                    </button>
+                {/each}
+                {#each data.tagQuery.exclude as t (t)}
+                    <button
+                        type="button"
+                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-red-400/45 bg-red-500/20 px-3 py-1 text-xs font-bold text-red-100 hover:bg-red-500/35"
+                        onclick={() => removeTagTerm("exclude", t)}
+                    >
+                        <span>-#{t}</span>
+                        <span aria-hidden="true">×</span>
+                    </button>
+                {/each}
             </div>
         {/if}
     </form>
