@@ -26,6 +26,9 @@ import {
 } from "$lib/server/services/guilds";
 import { fetchGuildChannels, fetchGuildEmojis } from "$lib/server/utils";
 import { parseChannelRatingsJson } from "$lib/server/guild-settings";
+import { createCooldownTracker } from "$lib/server/web-ratelimit";
+
+const guildPatchLimiter = createCooldownTracker(1_000);
 
 function attachBoostFields<T extends ReturnType<typeof serializeGuild>>(
     serialized: T,
@@ -86,6 +89,12 @@ export async function PATCH(event) {
 
         const guildId = parseSnowflake(event.params.id, "guild_id");
         if (actor.kind === "user") {
+            const rl = guildPatchLimiter.checkAndConsume(actor.discordUserId.toString());
+            if (!rl.allowed) {
+                throw new ApiError(429, "cooldown", "Please wait before updating settings again.", {
+                    retry_after_ms: rl.retryAfterMs
+                });
+            }
             const ok = await hasGuildManagePermission(actor.discordUserId, guildId);
             if (!ok) {
                 throw new ApiError(403, "forbidden", "You cannot manage this server.");

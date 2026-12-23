@@ -9,6 +9,8 @@ import {
     guild,
     guildFilteredEggs,
     userCollectedEggs,
+    userFavoriteEggs,
+    userShowcaseEggs,
     type BattleStatus
 } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
@@ -813,7 +815,10 @@ export async function castBattleVote(
         throw new ApiError(400, "invalid_choice", "Vote choice must be 0 or 1.");
     }
 
-    await getOrCreateUser(voterId);
+    const voter = await getOrCreateUser(voterId);
+    if (voter.banned) {
+        throw new ApiError(403, "banned", "You are banned from voting in battles.");
+    }
 
     const outcome = await db.transaction(async (tx) => {
         const [row] = await tx
@@ -865,7 +870,10 @@ export async function stealBattleEgg(
     stolen_egg_id: number;
     removed_from_loser: boolean;
 }> {
-    await getOrCreateUser(actorId);
+    const actor = await getOrCreateUser(actorId);
+    if (actor.banned) {
+        throw new ApiError(403, "banned", "You are banned from stealing Eggs.");
+    }
 
     const [initialRow] = await db.select().from(battle).where(eq(battle.id, battleId)).limit(1);
     if (
@@ -947,6 +955,32 @@ export async function stealBattleEgg(
                 )
             )
             .returning({ eggId: userCollectedEggs.eggId });
+
+        if (removed.length > 0) {
+            const [targetMeta] = await tx
+                .select({ secret: egg.secret, creatorId: egg.creatorId })
+                .from(egg)
+                .where(eq(egg.id, check.targetEggId))
+                .limit(1);
+            if (targetMeta?.secret && targetMeta.creatorId !== check.loserUserId) {
+                await tx
+                    .delete(userFavoriteEggs)
+                    .where(
+                        and(
+                            eq(userFavoriteEggs.userId, check.loserUserId),
+                            eq(userFavoriteEggs.eggId, check.targetEggId)
+                        )
+                    );
+                await tx
+                    .delete(userShowcaseEggs)
+                    .where(
+                        and(
+                            eq(userShowcaseEggs.userId, check.loserUserId),
+                            eq(userShowcaseEggs.eggId, check.targetEggId)
+                        )
+                    );
+            }
+        }
 
         await tx
             .insert(userCollectedEggs)

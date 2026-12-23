@@ -40,7 +40,7 @@ export async function POST(event) {
         }
 
         if (!isBot) {
-            const rl = previewLimiter.checkAndConsume(`${actor.discordUserId.toString()}:${eggId}`);
+            const rl = previewLimiter.checkAndConsume(actor.discordUserId.toString());
             if (!rl.allowed) {
                 throw new ApiError(429, "cooldown", "Please wait before refreshing this preview.", {
                     retry_after_ms: rl.retryAfterMs
@@ -49,14 +49,17 @@ export async function POST(event) {
         }
 
         const egg = await refreshEggEmbedPreviewById(eggId);
+        if (!egg) {
+            throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
+                egg_id: eggId
+            });
+        }
         return jsonOk({
-            egg: egg
-                ? redactEggForViewer(egg, {
-                      isBot,
-                      viewerUserId: actor.kind === "user" ? actor.discordUserId : undefined,
-                      isGlobalMod: isMod
-                  })
-                : null
+            egg: redactEggForViewer(egg, {
+                isBot,
+                viewerUserId: actor.kind === "user" ? actor.discordUserId : undefined,
+                isGlobalMod: isMod
+            })
         });
     });
 }

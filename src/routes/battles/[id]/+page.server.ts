@@ -3,7 +3,7 @@ import { error } from "@sveltejs/kit";
 import { MAX_PG_BIGINT } from "$lib/server/api/http";
 import { getBattleById, redactBattleForViewer } from "$lib/server/services/battles";
 import { listUserChallengePoolEggs } from "$lib/server/services/challenges";
-import type { SerializedEgg } from "$lib/server/services/eggs";
+import { redactEggForViewer, type SerializedEgg } from "$lib/server/services/eggs";
 import { getUserCollectedIds } from "$lib/server/services/users";
 import {
     resolveWebGuildSummaries,
@@ -72,9 +72,13 @@ export async function load({ params, parent }) {
     );
     const rematchPoolEggs: SerializedEgg[] =
         battle.status === "FINISHED" && isChallenge && isParticipant && viewerUserId
-            ? await listUserChallengePoolEggs(viewerUserId, {
-                  allowedRatings: buildAllowedRatings(showExplicit)
-              })
+            ? (
+                  await listUserChallengePoolEggs(viewerUserId, {
+                      allowedRatings: buildAllowedRatings(showExplicit)
+                  })
+              ).map((item) =>
+                  redactEggForViewer(item, { viewerUserId, isGlobalMod: viewerIsGlobalMod })
+              )
             : [];
 
     // Key profiles synthetically so private Discord user IDs are never exposed.
@@ -88,10 +92,18 @@ export async function load({ params, parent }) {
     if (rawBattle.winner_user_id && resolvedProfiles[rawBattle.winner_user_id]) {
         profiles["winner"] = resolvedProfiles[rawBattle.winner_user_id];
     }
-    if (rawBattle.egg_a?.creator_id && resolvedProfiles[rawBattle.egg_a.creator_id]) {
+    if (
+        battle.egg_a &&
+        rawBattle.egg_a?.creator_id &&
+        resolvedProfiles[rawBattle.egg_a.creator_id]
+    ) {
         profiles["creator_a"] = resolvedProfiles[rawBattle.egg_a.creator_id];
     }
-    if (rawBattle.egg_b?.creator_id && resolvedProfiles[rawBattle.egg_b.creator_id]) {
+    if (
+        battle.egg_b &&
+        rawBattle.egg_b?.creator_id &&
+        resolvedProfiles[rawBattle.egg_b.creator_id]
+    ) {
         profiles["creator_b"] = resolvedProfiles[rawBattle.egg_b.creator_id];
     }
 

@@ -53,13 +53,18 @@ export async function GET(event) {
                   event.request.headers.get("user-agent")
               );
 
+        const guildId = isBot
+            ? parseOptionalSnowflake(event.url.searchParams.get("guild_id"), "guild_id")
+            : null;
+
         return jsonOk(
             await listUserShowcaseEggs(ownerId, {
                 ownerIsSupporter,
                 viewerUserId,
                 viewerIsGlobalMod,
                 showExplicit,
-                isBot
+                isBot,
+                guildId
             })
         );
     });

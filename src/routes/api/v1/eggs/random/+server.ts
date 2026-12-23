@@ -80,7 +80,15 @@ export async function GET(event) {
         }
 
         const params = event.url.searchParams;
-        const guildId = parseOptionalSnowflake(params.get("guild_id"), "guild_id");
+        const rawGuildId = params.get("guild_id");
+        if (rawGuildId && !isBot) {
+            throw new ApiError(
+                403,
+                "forbidden",
+                "guild_id is restricted to internal bot requests."
+            );
+        }
+        const guildId = isBot ? parseOptionalSnowflake(rawGuildId, "guild_id") : null;
         const isNsfw =
             params.get("is_nsfw") === "true" &&
             !(!isBot && isCrawlerUserAgent(event.request.headers.get("user-agent")));

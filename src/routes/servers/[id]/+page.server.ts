@@ -72,10 +72,24 @@ export async function load({ params, url, parent }) {
         ...eggsPage.eggs.map((item) => item.creator_id),
         ...boost.public_booster_ids
     ];
-    const creatorProfiles = await resolveWebUserProfiles(creatorIds, {
+    const resolvedProfiles = await resolveWebUserProfiles(creatorIds, {
         viewerUserId,
         isGlobalMod: viewerIsGlobalMod
     });
+
+    const eggCreatorProfiles: Record<string, (typeof resolvedProfiles)[string]> = {};
+    for (const item of [...highlightsRes.eggs, ...eggsPage.eggs]) {
+        if (item.creator_id && resolvedProfiles[item.creator_id]) {
+            eggCreatorProfiles[String(item.id)] = resolvedProfiles[item.creator_id];
+        }
+    }
+
+    const boosterProfiles: Record<string, (typeof resolvedProfiles)[string]> = {};
+    for (const uid of boost.public_booster_ids) {
+        if (resolvedProfiles[uid]) {
+            boosterProfiles[uid] = resolvedProfiles[uid];
+        }
+    }
 
     const redact = (item: (typeof eggsPage.eggs)[number]) =>
         redactEggForViewer(item, { viewerUserId, isGlobalMod: viewerIsGlobalMod });
@@ -90,7 +104,8 @@ export async function load({ params, url, parent }) {
         },
         highlights: highlightsRes.eggs.map(redact),
         eggs: eggsPage.eggs.map(redact),
-        creatorProfiles,
+        eggCreatorProfiles,
+        boosterProfiles,
         total: eggsPage.total,
         page: pageNum,
         totalPages,

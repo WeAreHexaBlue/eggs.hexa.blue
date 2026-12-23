@@ -1,6 +1,9 @@
 import { requireAuth, resolveActor } from "$lib/server/api/auth";
 import { ApiError, handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
-import { acceptWebChallenge } from "$lib/server/services/challenges";
+import { isGlobalMod } from "$lib/server/discord";
+import { redactBattleForViewer } from "$lib/server/services/battles";
+import { acceptWebChallenge, redactChallengeForWebViewer } from "$lib/server/services/challenges";
+import { getUserCollectedIds } from "$lib/server/services/users";
 import { buildAllowedRatings, isCrawlerUserAgent } from "$lib/web-app";
 
 export async function POST(event) {
@@ -19,13 +22,33 @@ export async function POST(event) {
         const allowExplicit =
             Boolean(body.is_nsfw) && !isCrawlerUserAgent(event.request.headers.get("user-agent"));
 
-        const result = await acceptWebChallenge({
-            code: event.params.code,
-            acceptorId: actor.discordUserId,
-            eggBId,
-            allowedRatings: buildAllowedRatings(allowExplicit)
-        });
+        const [result, isMod, collectedEggIds] = await Promise.all([
+            acceptWebChallenge({
+                code: event.params.code,
+                acceptorId: actor.discordUserId,
+                eggBId,
+                allowedRatings: buildAllowedRatings(allowExplicit)
+            }),
+            isGlobalMod(actor.discordUserId),
+            getUserCollectedIds(actor.discordUserId).then((ids) => new Set(ids))
+        ]);
 
-        return jsonOk(result, 201);
+        return jsonOk(
+            {
+                challenge: await redactChallengeForWebViewer(result.challenge, {
+                    viewerUserId: actor.discordUserId,
+                    isGlobalMod: isMod,
+                    showExplicit: allowExplicit
+                }),
+                battle: redactBattleForViewer(result.battle, {
+                    isBot: false,
+                    viewerUserId: actor.discordUserId,
+                    isGlobalMod: isMod,
+                    collectedEggIds: isMod ? undefined : collectedEggIds,
+                    showExplicit: allowExplicit
+                })
+            },
+            201
+        );
     });
 }

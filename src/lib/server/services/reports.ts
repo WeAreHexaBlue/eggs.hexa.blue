@@ -3,9 +3,9 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
 import { duser, egg, report, type Rating } from "$lib/server/db/bot-schema";
-import { postReportLog, sendUserDm } from "$lib/server/discord";
+import { hasGuildManagePermission, postReportLog, sendUserDm } from "$lib/server/discord";
 import { formatTemplate, getAllBotLocaleData, pickLocale } from "$lib/server/languages";
-import { deleteEggById, getHydratedEggById } from "$lib/server/services/eggs";
+import { deleteEggById, getHydratedEggById, hasUserCollectedEgg } from "$lib/server/services/eggs";
 import { getOrCreateUser } from "$lib/server/services/users";
 import { ApiError } from "$lib/server/api/http";
 
@@ -26,6 +26,7 @@ export async function createReport(opts: {
     eggId: number;
     reporterId: bigint;
     reason?: string | null;
+    canBypassSecret?: boolean;
 }): Promise<{
     id: string;
     egg_id: number;
@@ -33,6 +34,11 @@ export async function createReport(opts: {
     reason: string | null;
     log_message_id: string | null;
 }> {
+    const reporter = await getOrCreateUser(opts.reporterId);
+    if (reporter.banned) {
+        throw new ApiError(403, "banned", "You are banned from submitting reports.");
+    }
+
     const eggInfo = await getHydratedEggById(opts.eggId);
     if (!eggInfo || eggInfo.pending_scan) {
         throw new ApiError(404, "not_found", `Egg #${opts.eggId} does not exist.`, {
@@ -40,7 +46,21 @@ export async function createReport(opts: {
         });
     }
 
-    await getOrCreateUser(opts.reporterId);
+    if (eggInfo.secret && !opts.canBypassSecret) {
+        const isCreator = eggInfo.creator_id === opts.reporterId.toString();
+        const isCollector = !isCreator && (await hasUserCollectedEgg(opts.reporterId, opts.eggId));
+        const isOriginMod =
+            !isCreator &&
+            !isCollector &&
+            eggInfo.origin_id !== null &&
+            (await hasGuildManagePermission(opts.reporterId, BigInt(eggInfo.origin_id)));
+        if (!isCreator && !isCollector && !isOriginMod) {
+            throw new ApiError(404, "not_found", `Egg #${opts.eggId} does not exist.`, {
+                egg_id: opts.eggId
+            });
+        }
+    }
+
     const cleanReason = opts.reason?.trim().slice(0, 200) || null;
 
     let created: typeof report.$inferSelect;

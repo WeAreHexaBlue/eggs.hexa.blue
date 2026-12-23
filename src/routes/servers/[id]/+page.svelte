@@ -80,7 +80,7 @@
                     <p class="boosters-note">
                         💎 {m["servers.detail.boosted_by"]()}
                         {#each data.boost.public_booster_ids as uid, idx (uid)}
-                            {@const prof = data.creatorProfiles[uid]}
+                            {@const prof = data.boosterProfiles[uid]}
                             {#if idx > 0}<span>, </span>{/if}
                             {#if prof?.linkable}
                                 <a
@@ -146,9 +146,7 @@
                 {#each data.highlights as item (item.id)}
                     <EggCard
                         egg={item}
-                        creatorProfile={item.creator_id
-                            ? (data.creatorProfiles[item.creator_id] ?? null)
-                            : null}
+                        creatorProfile={data.eggCreatorProfiles[String(item.id)] ?? null}
                         canVote={Boolean(data.viewerDiscordId)}
                     />
                 {/each}
@@ -192,9 +190,7 @@
                 {#each data.eggs as item (item.id)}
                     <EggCard
                         egg={item}
-                        creatorProfile={item.creator_id
-                            ? (data.creatorProfiles[item.creator_id] ?? null)
-                            : null}
+                        creatorProfile={data.eggCreatorProfiles[String(item.id)] ?? null}
                         canVote={Boolean(data.viewerDiscordId)}
                     />
                 {/each}

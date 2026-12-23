@@ -8,7 +8,9 @@ import {
     parsePositiveInt,
     parseSnowflake
 } from "$lib/server/api/http";
+import { isGlobalMod } from "$lib/server/discord";
 import { fightPoolIds, pickUserFighterEgg } from "$lib/server/services/battles";
+import { redactEggForViewer } from "$lib/server/services/eggs";
 
 export async function GET(event) {
     return handleApi(async () => {
@@ -40,7 +42,21 @@ export async function POST(event) {
             body.egg_id !== undefined && body.egg_id !== null
                 ? parsePositiveInt(body.egg_id, "egg_id")
                 : null;
-        const guildId = parseOptionalSnowflake(body.guild_id, "guild_id");
+        const rawGuildId = body.guild_id;
+        if (
+            rawGuildId !== undefined &&
+            rawGuildId !== null &&
+            rawGuildId !== "" &&
+            actor.kind !== "bot"
+        ) {
+            throw new ApiError(
+                403,
+                "forbidden",
+                "guild_id is restricted to internal bot requests."
+            );
+        }
+        const guildId =
+            actor.kind === "bot" ? parseOptionalSnowflake(rawGuildId, "guild_id") : null;
         const isNsfw = Boolean(body.is_nsfw);
         const excludeIds = Array.isArray(body.exclude_ids)
             ? (actor.kind === "bot" ? body.exclude_ids : body.exclude_ids.slice(0, 50)).map(
@@ -70,6 +86,17 @@ export async function POST(event) {
             excludeIds,
             targetVoteScore
         });
+
+        if (actor.kind === "user") {
+            const isMod = await isGlobalMod(actor.discordUserId);
+            return jsonOk({
+                egg: redactEggForViewer(egg, {
+                    isBot: false,
+                    viewerUserId: actor.discordUserId,
+                    isGlobalMod: isMod
+                })
+            });
+        }
 
         return jsonOk({ egg });
     });

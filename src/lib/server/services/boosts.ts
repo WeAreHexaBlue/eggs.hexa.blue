@@ -69,7 +69,8 @@ export async function getActiveBoostCountsByGuild(
             userId: guildSupporterBoost.userId,
             guildId: guildSupporterBoost.guildId
         })
-        .from(guildSupporterBoost);
+        .from(guildSupporterBoost)
+        .where(eq(guildSupporterBoost.active, true));
 
     for (const row of rows) {
         if (!activeSet.has(row.userId.toString())) continue;
@@ -112,7 +113,9 @@ export async function getGuildBoostSummary(
             })
             .from(guildSupporterBoost)
             .leftJoin(duser, eq(duser.id, guildSupporterBoost.userId))
-            .where(eq(guildSupporterBoost.guildId, guildId)),
+            .where(
+                and(eq(guildSupporterBoost.guildId, guildId), eq(guildSupporterBoost.active, true))
+            ),
         getActiveSupporterIds()
     ]);
 
@@ -155,6 +158,21 @@ export async function getGuildBoostSummary(
     };
 }
 
+export async function getUserLastBoostRecord(
+    userId: bigint
+): Promise<{ guildId: bigint; switchedAt: string; active: boolean } | null> {
+    const [row] = await db
+        .select({
+            guildId: guildSupporterBoost.guildId,
+            switchedAt: guildSupporterBoost.switchedAt,
+            active: guildSupporterBoost.active
+        })
+        .from(guildSupporterBoost)
+        .where(eq(guildSupporterBoost.userId, userId))
+        .limit(1);
+    return row ?? null;
+}
+
 export async function getUserBoostStatus(
     userId: bigint,
     opts: { extraActiveUserIds?: Iterable<string> } = {}
@@ -162,7 +180,7 @@ export async function getUserBoostStatus(
     const [row] = await db
         .select()
         .from(guildSupporterBoost)
-        .where(eq(guildSupporterBoost.userId, userId))
+        .where(and(eq(guildSupporterBoost.userId, userId), eq(guildSupporterBoost.active, true)))
         .limit(1);
     if (!row) return null;
 
@@ -209,58 +227,76 @@ export async function setUserServerBoost(
 
     await Promise.all([getOrCreateUser(userId), getOrCreateGuildRow(targetGuildId)]);
 
-    const [existing] = await db
-        .select()
-        .from(guildSupporterBoost)
-        .where(eq(guildSupporterBoost.userId, userId))
-        .limit(1);
-
     const prevCounts = await getActiveBoostCountsByGuild(undefined, extraActive);
     const prevTargetCount = prevCounts.get(targetGuildId.toString()) ?? 0;
 
-    if (existing && existing.guildId === targetGuildId) {
-        const status = await getUserBoostStatus(userId, { extraActiveUserIds: extraActive });
+    const already = await db.transaction(async (tx) => {
+        await tx.select({ id: duser.id }).from(duser).where(eq(duser.id, userId)).for("update");
+
+        const [existing] = await tx
+            .select()
+            .from(guildSupporterBoost)
+            .where(eq(guildSupporterBoost.userId, userId))
+            .limit(1);
+
+        if (existing && existing.guildId === targetGuildId) {
+            if (existing.active) {
+                return true;
+            }
+            await tx
+                .update(guildSupporterBoost)
+                .set({ active: true })
+                .where(eq(guildSupporterBoost.userId, userId));
+            return false;
+        }
+
+        if (existing) {
+            const check = canSwitchBoost(
+                existing.switchedAt,
+                targetGuildId.toString(),
+                existing.guildId.toString(),
+                opts.botInOldGuild ?? true
+            );
+            if (!check.allowed) {
+                throw new ApiError(
+                    409,
+                    "boost_cooldown",
+                    "You can switch your boosted server once every 7 days.",
+                    { next_switch_at: check.next_switch_at }
+                );
+            }
+
+            await tx
+                .update(guildSupporterBoost)
+                .set({
+                    guildId: targetGuildId,
+                    switchedAt: new Date().toISOString(),
+                    active: true
+                })
+                .where(eq(guildSupporterBoost.userId, userId));
+            return false;
+        }
+
+        const nowIso = new Date().toISOString();
+        await tx.insert(guildSupporterBoost).values({
+            userId,
+            guildId: targetGuildId,
+            active: true,
+            createdAt: nowIso,
+            switchedAt: nowIso
+        });
+        return false;
+    });
+
+    const updated = await getUserBoostStatus(userId, { extraActiveUserIds: extraActive });
+    if (already) {
         return {
-            boost: status!,
+            boost: updated!,
             already: true,
             unlocked_tier_2: false
         };
     }
 
-    if (existing) {
-        const check = canSwitchBoost(
-            existing.switchedAt,
-            targetGuildId.toString(),
-            existing.guildId.toString(),
-            opts.botInOldGuild ?? true
-        );
-        if (!check.allowed) {
-            throw new ApiError(
-                409,
-                "boost_cooldown",
-                "You can switch your boosted server once every 7 days.",
-                { next_switch_at: check.next_switch_at }
-            );
-        }
-
-        await db
-            .update(guildSupporterBoost)
-            .set({
-                guildId: targetGuildId,
-                switchedAt: new Date().toISOString()
-            })
-            .where(eq(guildSupporterBoost.userId, userId));
-    } else {
-        const nowIso = new Date().toISOString();
-        await db.insert(guildSupporterBoost).values({
-            userId,
-            guildId: targetGuildId,
-            createdAt: nowIso,
-            switchedAt: nowIso
-        });
-    }
-
-    const updated = await getUserBoostStatus(userId, { extraActiveUserIds: extraActive });
     const unlockedTier2 = prevTargetCount === 1 && (updated?.guild_boost_count ?? 0) >= 2;
     return {
         boost: updated!,
@@ -275,12 +311,13 @@ export async function removeUserServerBoost(userId: bigint): Promise<{
     old_guild_boost_count: number;
     old_guild_boost_tier: BoostTier;
 }> {
-    const deleted = await db
-        .delete(guildSupporterBoost)
-        .where(eq(guildSupporterBoost.userId, userId))
+    const updated = await db
+        .update(guildSupporterBoost)
+        .set({ active: false })
+        .where(and(eq(guildSupporterBoost.userId, userId), eq(guildSupporterBoost.active, true)))
         .returning({ guildId: guildSupporterBoost.guildId });
 
-    if (deleted.length === 0) {
+    if (updated.length === 0) {
         return {
             removed: false,
             old_guild_id: null,
@@ -289,7 +326,7 @@ export async function removeUserServerBoost(userId: bigint): Promise<{
         };
     }
 
-    const oldGuildId = deleted[0].guildId.toString();
+    const oldGuildId = updated[0].guildId.toString();
     const counts = await getActiveBoostCountsByGuild();
     const remaining = counts.get(oldGuildId) ?? 0;
 

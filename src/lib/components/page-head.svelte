@@ -230,6 +230,8 @@
         <meta name="twitter:image:alt" content={title} />
     {/if}
 
+    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
     {@html embedTag}
+    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
     {@html structuredDataTag}
 </svelte:head>

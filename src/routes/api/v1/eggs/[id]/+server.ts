@@ -1,4 +1,4 @@
-import { requireAuth, resolveActor, resolveActingUserId } from "$lib/server/api/auth";
+import { requireAuth, requireBot, resolveActor, resolveActingUserId } from "$lib/server/api/auth";
 import {
     ApiError,
     handleApi,
@@ -21,7 +21,11 @@ import {
     hydrateEggs,
     redactEggForViewer
 } from "$lib/server/services/eggs";
+import { getOrCreateUser } from "$lib/server/services/users";
+import { createCooldownTracker } from "$lib/server/web-ratelimit";
 import { isCrawlerUserAgent } from "$lib/web-app";
+
+const eggEditLimiter = createCooldownTracker(3_000);
 
 export async function GET(event) {
     return handleApi(async () => {
@@ -40,6 +44,7 @@ export async function GET(event) {
         const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
 
         if (context === "send") {
+            requireBot(actor);
             const egg = await getEggForSend(eggId, { guildId, isNsfw, viewerUserId });
             return jsonOk({
                 egg: redactEggForViewer(egg, { isBot, viewerUserId, isGlobalMod: isMod })
@@ -47,7 +52,8 @@ export async function GET(event) {
         }
 
         if (context === "battle") {
-            const allowSecret = isBot && params.get("allow_secret") === "true";
+            requireBot(actor);
+            const allowSecret = params.get("allow_secret") === "true";
             const egg = await checkFighterEgg({ eggId, guildId, isNsfw, allowSecret });
             return jsonOk({
                 egg: redactEggForViewer(egg, { isBot, viewerUserId, isGlobalMod: isMod })
@@ -62,7 +68,13 @@ export async function GET(event) {
             });
         }
 
-        if ((rawRow.secret || rawRow.pendingScan) && !isBot && !isMod) {
+        if (rawRow.pendingScan && !isBot && !isMod) {
+            throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
+                egg_id: eggId
+            });
+        }
+
+        if (rawRow.secret && !isBot && !isMod) {
             if (actor.kind === "anonymous") {
                 throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
                     egg_id: eggId
@@ -70,8 +82,7 @@ export async function GET(event) {
             }
 
             const isCreator = rawRow.creatorId === actor.discordUserId;
-            const isCollector =
-                !rawRow.pendingScan && (await hasUserCollectedEgg(actor.discordUserId, eggId));
+            const isCollector = await hasUserCollectedEgg(actor.discordUserId, eggId);
             const isOriginMod =
                 rawRow.originId !== null &&
                 (await hasGuildManagePermission(actor.discordUserId, rawRow.originId));
@@ -107,6 +118,15 @@ export async function PATCH(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
         requireAuth(actor);
+
+        if (actor.kind === "user") {
+            const rl = eggEditLimiter.checkAndConsume(actor.discordUserId.toString());
+            if (!rl.allowed) {
+                throw new ApiError(429, "cooldown", "Please wait before editing again.", {
+                    retry_after_ms: rl.retryAfterMs
+                });
+            }
+        }
 
         const eggId = parsePositiveInt(event.params.id, "egg_id");
         const existing = await getEggRowById(eggId);
@@ -185,7 +205,9 @@ export async function PATCH(event) {
                 : []
             : undefined;
         const guildId =
-            actor.kind === "bot" ? parseOptionalSnowflake(fields.guild_id, "guild_id") : null;
+            actor.kind === "bot"
+                ? parseOptionalSnowflake(fields.guild_id, "guild_id")
+                : existing.originId;
         const isNsfw = actor.kind === "bot" ? Boolean(fields.is_nsfw) : true;
 
         const bypassChannelRatingCheck =
@@ -196,6 +218,7 @@ export async function PATCH(event) {
         const egg = await editEgg(eggId, {
             actorId,
             canManageOverride,
+            isGlobalMod: isMod,
             bypassChannelRatingCheck,
             notifyLog,
             guildId,
@@ -214,7 +237,16 @@ export async function PATCH(event) {
             hasTags
         });
 
-        return jsonOk({ egg });
+        return jsonOk({
+            egg:
+                actor.kind === "user"
+                    ? redactEggForViewer(egg, {
+                          isBot: false,
+                          viewerUserId: actor.discordUserId,
+                          isGlobalMod: isMod
+                      })
+                    : egg
+        });
     });
 }
 
@@ -241,6 +273,10 @@ export async function DELETE(event) {
 
         const isCreator = existing.creatorId === actorId;
         const isMod = await isGlobalMod(actorId);
+        const actorUser = await getOrCreateUser(actorId);
+        if (actorUser.banned && !isMod) {
+            throw new ApiError(403, "banned", "You are banned from managing Eggs.");
+        }
         let canManage = isCreator || isMod;
 
         if (actor.kind === "bot") {

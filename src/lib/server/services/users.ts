@@ -168,11 +168,15 @@ export async function getAllUserIds(): Promise<string[]> {
     return rows.map((r) => r.id.toString());
 }
 
-export async function getUserStats(userId: bigint) {
+export async function getUserStats(
+    userId: bigint,
+    opts: { includeSecretHighlights?: boolean } = {}
+) {
     const userRow = await findUser(userId);
     if (!userRow) {
-        return { exists: false, user: null, stats: null };
+        return { exists: false, user: null, stats: null, secretHighlightIds: [] as number[] };
     }
+    const includeSecretHighlights = Boolean(opts.includeSecretHighlights);
 
     const [[totalEggsRow], [collectedRow], [collectedSecretRow]] = await Promise.all([
         db.select({ c: count() }).from(egg).where(eq(egg.pendingScan, false)),
@@ -211,13 +215,16 @@ export async function getUserStats(userId: bigint) {
     const createdSecret = createdRows.filter((row) => row.secret).length;
     const timesCollected = createdRows.reduce((sum, row) => sum + Number(row.c), 0);
     const totalVoteScore = createdRows.reduce((sum, row) => sum + Number(row.voteScore), 0);
+    const highlightPool = includeSecretHighlights
+        ? createdRows
+        : createdRows.filter((row) => !row.secret);
     const topCollected =
-        createdRows.length > 0 && Number(createdRows[0].c) > 0
-            ? { id: createdRows[0].id, count: Number(createdRows[0].c) }
+        highlightPool.length > 0 && Number(highlightPool[0].c) > 0
+            ? { id: highlightPool[0].id, count: Number(highlightPool[0].c) }
             : null;
 
     let bestVoted: { id: number; score: number } | null = null;
-    for (const row of createdRows) {
+    for (const row of highlightPool) {
         const score = Number(row.voteScore);
         if (
             !bestVoted ||
@@ -232,19 +239,31 @@ export async function getUserStats(userId: bigint) {
     const winRows = await db
         .select({
             id: egg.id,
+            secret: egg.secret,
             w: sql<number>`count(${battle.id})::int`
         })
         .from(egg)
         .leftJoin(battle, eq(battle.winnerId, egg.id))
         .where(and(eq(egg.creatorId, userId), eq(egg.pendingScan, false)))
-        .groupBy(egg.id)
+        .groupBy(egg.id, egg.secret)
         .orderBy(sql`count(${battle.id}) DESC`, egg.id);
 
     const eggWins = winRows.reduce((sum, row) => sum + Number(row.w), 0);
+    const winHighlightPool = includeSecretHighlights ? winRows : winRows.filter((r) => !r.secret);
     const topWinner =
-        winRows.length > 0 && Number(winRows[0].w) > 0
-            ? { id: winRows[0].id, count: Number(winRows[0].w) }
+        winHighlightPool.length > 0 && Number(winHighlightPool[0].w) > 0
+            ? { id: winHighlightPool[0].id, count: Number(winHighlightPool[0].w) }
             : null;
+
+    const secretHighlightIds: number[] = [];
+    if (includeSecretHighlights) {
+        const secretCreatedIds = new Set(createdRows.filter((r) => r.secret).map((r) => r.id));
+        for (const id of [topCollected?.id, topVoted?.id, topWinner?.id]) {
+            if (id !== undefined && secretCreatedIds.has(id) && !secretHighlightIds.includes(id)) {
+                secretHighlightIds.push(id);
+            }
+        }
+    }
 
     const finishedBattles = await db
         .select({ winnerUserId: battle.winnerUserId })
@@ -371,6 +390,7 @@ export async function getUserStats(userId: bigint) {
     return {
         exists: true,
         user: serializeUser(userRow),
+        secretHighlightIds,
         stats: {
             total_eggs: totalEggs,
             collected: collectedCount,
@@ -427,6 +447,7 @@ export async function getDueDailyUsers(supporterIds: bigint[], limit = 20): Prom
         .where(
             and(
                 inArray(duser.id, supporterIds),
+                eq(duser.banned, false),
                 or(isNull(duser.dailyLastClaimDate), ne(duser.dailyLastClaimDate, todayUtc)),
                 or(isNull(duser.dailyLastDmDate), ne(duser.dailyLastDmDate, todayUtc)),
                 sql`(${duser.lastDailyAt} IS NULL OR to_char(${duser.lastDailyAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD') != ${todayUtc})`

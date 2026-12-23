@@ -1,8 +1,18 @@
 import { requireAuth, resolveActor } from "$lib/server/api/auth";
 import { ApiError, handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
-import { createWebChallenge, listUserWebChallenges } from "$lib/server/services/challenges";
+import { isGlobalMod } from "$lib/server/discord";
+import {
+    createWebChallenge,
+    listUserWebChallenges,
+    redactChallengeForWebViewer
+} from "$lib/server/services/challenges";
 import { isUserSupporter } from "$lib/server/supporter";
-import { buildAllowedRatings, isCrawlerUserAgent } from "$lib/web-app";
+import {
+    buildAllowedRatings,
+    EXPLICIT_COOKIE_NAME,
+    isCrawlerUserAgent,
+    resolveExplicitPreference
+} from "$lib/web-app";
 import {
     createCooldownTracker,
     WEB_CHALLENGE_COOLDOWN_MS,
@@ -18,8 +28,24 @@ export async function GET(event) {
         if (actor.kind !== "user") {
             throw new ApiError(403, "forbidden", "Web user session required for challenges.");
         }
-        const res = await listUserWebChallenges(actor.discordUserId);
-        return jsonOk(res);
+        const [isMod, res] = await Promise.all([
+            isGlobalMod(actor.discordUserId),
+            listUserWebChallenges(actor.discordUserId)
+        ]);
+        const showExplicit = resolveExplicitPreference(
+            event.cookies.get(EXPLICIT_COOKIE_NAME),
+            event.request.headers.get("user-agent")
+        );
+        const redact = (ch: (typeof res.outgoing)[number]) =>
+            redactChallengeForWebViewer(ch, {
+                viewerUserId: actor.discordUserId,
+                isGlobalMod: isMod,
+                showExplicit
+            });
+        return jsonOk({
+            outgoing: await Promise.all(res.outgoing.map(redact)),
+            incoming: await Promise.all(res.incoming.map(redact))
+        });
     });
 }
 
@@ -31,9 +57,10 @@ export async function POST(event) {
             throw new ApiError(403, "forbidden", "Web user session required for challenges.");
         }
 
-        const isSupporter = await isUserSupporter(actor.discordUserId, {
-            allowSingleFallback: true
-        });
+        const [isSupporter, isMod] = await Promise.all([
+            isUserSupporter(actor.discordUserId, { allowSingleFallback: true }),
+            isGlobalMod(actor.discordUserId)
+        ]);
         const rl = webChallengeLimiter.checkAndConsume(
             actor.discordUserId.toString(),
             Date.now(),
@@ -61,6 +88,15 @@ export async function POST(event) {
             allowedRatings: buildAllowedRatings(allowExplicit)
         });
 
-        return jsonOk({ challenge }, 201);
+        return jsonOk(
+            {
+                challenge: await redactChallengeForWebViewer(challenge, {
+                    viewerUserId: actor.discordUserId,
+                    isGlobalMod: isMod,
+                    showExplicit: allowExplicit
+                })
+            },
+            201
+        );
     });
 }

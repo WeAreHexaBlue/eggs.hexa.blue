@@ -83,6 +83,9 @@ export function isValidDiscordInviteUrl(raw: string): boolean {
     try {
         const parsed = new URL(raw.trim());
         if (parsed.protocol !== "https:") return false;
+        if (parsed.username || parsed.password || parsed.port || parsed.search || parsed.hash) {
+            return false;
+        }
         const host = parsed.hostname.toLowerCase();
         if (host === "discord.gg") {
             return /^\/[A-Za-z0-9-]{2,64}\/?$/.test(parsed.pathname);

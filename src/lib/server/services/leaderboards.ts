@@ -191,7 +191,7 @@ export async function getLeaderboard(
             .from(egg)
             .leftJoin(duser, eq(duser.id, egg.creatorId))
             .leftJoin(battle, eq(battle.winnerId, egg.id))
-            .where(eq(egg.pendingScan, false))
+            .where(and(eq(egg.pendingScan, false), eq(egg.secret, false)))
             .groupBy(egg.id, egg.creatorId, duser.public)
             .orderBy(sql`count(${battle.id}) DESC`, egg.id)
             .limit(limit);

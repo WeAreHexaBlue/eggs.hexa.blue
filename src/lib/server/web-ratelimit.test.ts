@@ -91,4 +91,17 @@ describe("web random cooldown tracker", () => {
             retryAfterMs: 0
         });
     });
+
+    it("refreshes LRU order on repeat consume so active rate-limited keys survive overflow", () => {
+        const tracker = createCooldownTracker(5000, 3);
+        tracker.checkAndConsume("a", 0);
+        tracker.checkAndConsume("b", 1_000);
+        tracker.checkAndConsume("c", 2_000);
+        // "a" expires at 5_000 and is re-consumed at 6_000, moving to newest
+        assert.equal(tracker.checkAndConsume("a", 6_000).allowed, true);
+        // Adding "d" at 6_100 should evict oldest active ("b"), keeping "a"
+        assert.equal(tracker.checkAndConsume("d", 6_100).allowed, true);
+        assert.equal(tracker.size(), 3);
+        assert.equal(tracker.checkAndConsume("a", 6_200).allowed, false);
+    });
 });

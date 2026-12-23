@@ -1,5 +1,6 @@
 import { requireAuth, resolveActor, resolveActingUserId } from "$lib/server/api/auth";
 import { ApiError, handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
+import { isGlobalMod } from "$lib/server/discord";
 import { createReport } from "$lib/server/services/reports";
 import { isUserSupporter } from "$lib/server/supporter";
 import {
@@ -40,8 +41,9 @@ export async function POST(event) {
         const eggId = parsePositiveInt(body.egg_id, "egg_id");
         const reporterId = resolveActingUserId(actor, body.reporter_id, "reporter_id");
         const reason = typeof body.reason === "string" ? body.reason : null;
+        const canBypassSecret = actor.kind === "bot" || (await isGlobalMod(actor.discordUserId));
 
-        const report = await createReport({ eggId, reporterId, reason });
+        const report = await createReport({ eggId, reporterId, reason, canBypassSecret });
         return jsonOk({ report }, 201);
     });
 }

@@ -57,6 +57,8 @@ describe("media file resolution", () => {
 
             assert.equal(resolveExistingMediaPath("/old/bot/media/missing.webp"), null);
             assert.equal(await readMediaFile("/old/bot/media/missing.webp"), null);
+            // Relative filenames must not resolve against CWD
+            assert.equal(resolveExistingMediaPath("package.json", mediaDir), null);
         } finally {
             if (prevMediaPath === undefined) {
                 delete process.env.MEDIA_PATH;
@@ -212,6 +214,7 @@ describe("SSRF IP validation", () => {
             "127.0.0.1",
             "10.0.0.1",
             "169.254.169.254",
+            "192.88.99.1",
             "::ffff:7f00:1",
             "::ffff:a9fe:a9fe",
             "0:0:0:0:0:ffff:7f00:1",
@@ -219,11 +222,15 @@ describe("SSRF IP validation", () => {
             "64:ff9b::1",
             "100::1",
             "2001:0000::1",
+            "2001:2::1",
+            "2001:10::1",
+            "2001:20::1",
             "2001:db8::1",
             "2002:7f00:1::1",
             "fc00::1",
             "fd12::1",
             "fe80::1",
+            "fec0::1",
             "ff02::1"
         ];
         for (const ip of blocked) {

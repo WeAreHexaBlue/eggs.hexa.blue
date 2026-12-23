@@ -14,6 +14,7 @@ import {
     updateBattleMessage
 } from "$lib/server/services/battles";
 import { getUserCollectedIds } from "$lib/server/services/users";
+import { isCrawlerUserAgent } from "$lib/web-app";
 
 export async function GET(event) {
     return handleApi(async () => {
@@ -33,12 +34,18 @@ export async function GET(event) {
                 ? new Set(await getUserCollectedIds(viewerUserId))
                 : undefined;
 
+        const showExplicit =
+            isBot ||
+            (event.url.searchParams.get("is_nsfw") === "true" &&
+                !isCrawlerUserAgent(event.request.headers.get("user-agent")));
+
         return jsonOk({
             battle: redactBattleForViewer(battle, {
                 isBot,
                 viewerUserId,
                 isGlobalMod: isMod,
-                collectedEggIds
+                collectedEggIds,
+                showExplicit
             })
         });
     });

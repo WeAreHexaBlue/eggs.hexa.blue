@@ -112,7 +112,8 @@ export async function load({ url, parent, depends }) {
             sort,
             limit: PAGE_SIZE,
             offset,
-            viewerUserId
+            viewerUserId,
+            isGlobalMod: viewerIsGlobalMod
         });
         const idMatch = /^#?(\d+)$/.exec(q);
         let jump: number | null = null;

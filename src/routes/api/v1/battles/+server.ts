@@ -16,7 +16,7 @@ import {
     redactBattleForViewer
 } from "$lib/server/services/battles";
 import { isUserSupporter } from "$lib/server/supporter";
-import { getUserCollectedIds } from "$lib/server/services/users";
+import { findUser, getUserCollectedIds } from "$lib/server/services/users";
 import { normalizeBattleDuration } from "$lib/server/web-challenges";
 import { isCrawlerUserAgent } from "$lib/web-app";
 import {
@@ -42,7 +42,15 @@ export async function GET(event) {
             throw new ApiError(400, "invalid_status", "status must be OPEN or FINISHED.");
         }
 
-        const guildId = parseOptionalSnowflake(params.get("guild_id"), "guild_id");
+        const rawGuildId = params.get("guild_id");
+        if (rawGuildId && !isBot) {
+            throw new ApiError(
+                403,
+                "forbidden",
+                "guild_id is restricted to internal bot requests."
+            );
+        }
+        const guildId = isBot ? parseOptionalSnowflake(rawGuildId, "guild_id") : null;
         const userId = parseOptionalSnowflake(params.get("user_id"), "user_id");
         const limitRaw = params.get("limit");
         const offsetRaw = params.get("offset");
@@ -50,6 +58,12 @@ export async function GET(event) {
         const offset = offsetRaw ? Math.max(Number(offsetRaw) || 0, 0) : 0;
 
         const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
+        if (userId !== null && !isBot && !isMod && viewerUserId !== userId) {
+            const targetUser = await findUser(userId);
+            if (targetUser && !targetUser.public) {
+                throw new ApiError(403, "private_profile", "This user's profile is private.");
+            }
+        }
         const showExplicit =
             isBot ||
             (params.get("is_nsfw") === "true" &&
@@ -59,7 +73,7 @@ export async function GET(event) {
             guildId,
             userId,
             viewerUserId,
-            excludeExplicit: !isBot && params.get("is_nsfw") !== null && !showExplicit,
+            excludeExplicit: !isBot && !showExplicit,
             limit,
             offset
         });
@@ -75,11 +89,7 @@ export async function GET(event) {
                     viewerUserId,
                     isGlobalMod: isMod,
                     collectedEggIds,
-                    showExplicit: isBot
-                        ? true
-                        : params.get("is_nsfw") === null
-                          ? undefined
-                          : showExplicit
+                    showExplicit: isBot ? true : showExplicit
                 })
             )
         });

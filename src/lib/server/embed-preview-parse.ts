@@ -24,7 +24,6 @@ export interface HtmlEmbedMeta {
 
 export function unescapeHtmlEntities(value: string): string {
     return value
-        .replaceAll("&amp;", "&")
         .replaceAll("&lt;", "<")
         .replaceAll("&gt;", ">")
         .replaceAll("&quot;", '"')
@@ -43,7 +42,8 @@ export function unescapeHtmlEntities(value: string): string {
             return Number.isFinite(code) && code > 0 && code <= 0x10ffff
                 ? String.fromCodePoint(code)
                 : _;
-        });
+        })
+        .replaceAll("&amp;", "&");
 }
 
 export function sanitizeHttpUrl(
@@ -166,7 +166,7 @@ export function extractHtmlMediaAndMeta(
     let pendingOgVideo: string | null = null;
     let pendingStreamVideo: string | null = null;
 
-    for (const tagMatch of html.matchAll(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+    for (const tagMatch of html.matchAll(/<meta\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi)) {
         const attrs = readTagAttributes(tagMatch[0]);
         const prop = (attrs.property || attrs.name || attrs.itemprop || "").toLowerCase();
         const content = attrs.content;
@@ -256,13 +256,13 @@ export function extractHtmlMediaAndMeta(
     }
 
     if (!meta.title) {
-        const titleMatch = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+        const titleMatch = /<title\b[^<>]*>([\s\S]*?)<\/title>/i.exec(html);
         if (titleMatch) {
             meta.title = cleanTextField(unescapeHtmlEntities(titleMatch[1]), 200);
         }
     }
 
-    for (const linkMatch of html.matchAll(/<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+    for (const linkMatch of html.matchAll(/<link\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi)) {
         const attrs = readTagAttributes(linkMatch[0]);
         const rel = (attrs.rel || "").toLowerCase().split(/\s+/);
         const type = (attrs.type || "").toLowerCase();
@@ -295,7 +295,7 @@ export function parseOEmbedJson(data: unknown, originalUrl: string): Partial<Egg
     const title = rawTitle && !/^embed$/i.test(rawTitle) ? rawTitle : null;
     const rawDesc = str("description");
     const description = rawDesc
-        ? cleanTextField(unescapeHtmlEntities(rawDesc.replace(/<[^>]+>/g, " ")), 220)
+        ? cleanTextField(unescapeHtmlEntities(rawDesc.replace(/<[^<>]+>/g, " ")), 220)
         : null;
 
     return {

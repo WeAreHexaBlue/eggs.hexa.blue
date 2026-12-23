@@ -1,12 +1,24 @@
 import { requireAuth, resolveActor, resolveActingUserId } from "$lib/server/api/auth";
-import { handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
+import { ApiError, handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
 import { isGlobalMod } from "$lib/server/discord";
 import { favoriteEgg, unfavoriteEgg } from "$lib/server/services/carton";
+import { createCooldownTracker } from "$lib/server/web-ratelimit";
+
+const favoriteLimiter = createCooldownTracker(300);
 
 export async function POST(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
         requireAuth(actor);
+
+        if (actor.kind === "user") {
+            const rl = favoriteLimiter.checkAndConsume(actor.discordUserId.toString());
+            if (!rl.allowed) {
+                throw new ApiError(429, "cooldown", "Please slow down.", {
+                    retry_after_ms: rl.retryAfterMs
+                });
+            }
+        }
 
         const eggId = parsePositiveInt(event.params.id, "egg_id");
         const body = await parseJsonBody<{ user_id?: unknown }>(event.request).catch(() => ({
@@ -23,6 +35,15 @@ export async function DELETE(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
         requireAuth(actor);
+
+        if (actor.kind === "user") {
+            const rl = favoriteLimiter.checkAndConsume(actor.discordUserId.toString());
+            if (!rl.allowed) {
+                throw new ApiError(429, "cooldown", "Please slow down.", {
+                    retry_after_ms: rl.retryAfterMs
+                });
+            }
+        }
 
         const eggId = parsePositiveInt(event.params.id, "egg_id");
         const body = await parseJsonBody<{ user_id?: unknown }>(event.request).catch(() => ({

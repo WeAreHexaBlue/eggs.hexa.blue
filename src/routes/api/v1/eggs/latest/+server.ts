@@ -11,7 +11,15 @@ export async function GET(event) {
         const isMod = actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
         const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
         const { url } = event;
-        const guildId = parseOptionalSnowflake(url.searchParams.get("guild_id"), "guild_id");
+        const rawGuildId = url.searchParams.get("guild_id");
+        if (rawGuildId && !isBot) {
+            throw new ApiError(
+                403,
+                "forbidden",
+                "guild_id is restricted to internal bot requests."
+            );
+        }
+        const guildId = isBot ? parseOptionalSnowflake(rawGuildId, "guild_id") : null;
         const isNsfw =
             url.searchParams.get("is_nsfw") === "true" &&
             !(!isBot && isCrawlerUserAgent(event.request.headers.get("user-agent")));

@@ -35,6 +35,10 @@ describe("api/http helpers", () => {
         assert.equal(isValidDiscordInviteUrl("https://discord.com/invite/abc123"), true);
         assert.equal(isValidDiscordInviteUrl("https://evil.example/invite/abc123"), false);
         assert.equal(isValidDiscordInviteUrl("http://discord.gg/abc123"), false);
+        assert.equal(isValidDiscordInviteUrl("https://user@discord.gg/abc123"), false);
+        assert.equal(isValidDiscordInviteUrl("https://discord.gg:8443/abc123"), false);
+        assert.equal(isValidDiscordInviteUrl("https://discord.gg/abc123?x=1"), false);
+        assert.equal(isValidDiscordInviteUrl("https://discord.gg/abc123#x"), false);
     });
 
     it("parses positive integers and ratings", () => {

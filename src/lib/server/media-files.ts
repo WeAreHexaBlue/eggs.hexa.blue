@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -143,7 +143,13 @@ export function resolveExistingMediaPath(
     mediaDir: string | null = process.env.MEDIA_PATH?.trim() || null
 ): string | null {
     if (!attachPath) return null;
-    if (existsSync(attachPath)) return attachPath;
+    if (path.isAbsolute(attachPath) && existsSync(attachPath)) {
+        try {
+            if (statSync(attachPath).isFile()) return attachPath;
+        } catch {
+            // Fall through to mediaDir lookup
+        }
+    }
 
     const filename = mediaFilenameFromPath(attachPath);
     if (filename && mediaDir) {

@@ -38,6 +38,7 @@
             rel="noopener noreferrer">{m["nav.source"]()}</a
         >
     </nav>
+    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
     <p class="text-gray-300">{@html m["footer.desc"]()}</p>
 </footer>
 

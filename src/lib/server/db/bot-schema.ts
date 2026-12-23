@@ -413,6 +413,7 @@ export const guildSupporterBoost = pgTable(
     {
         userId: bigint("user_id", { mode: "bigint" }).primaryKey().notNull(),
         guildId: bigint("guild_id", { mode: "bigint" }).notNull(),
+        active: boolean().default(true).notNull(),
         createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
             .defaultNow()
             .notNull(),

@@ -7,6 +7,8 @@ import {
     guild,
     guildFilteredEggs,
     userCollectedEggs,
+    userFavoriteEggs,
+    userShowcaseEggs,
     type Rating
 } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
@@ -219,7 +221,7 @@ async function hydrateDailyEggForViewer(
     egg_redacted: "explicit" | null;
     creator_profile: WebUserProfile | null;
 }> {
-    if (!eggRow) {
+    if (!eggRow || eggRow.pendingScan) {
         return { egg: null, egg_redacted: null, creator_profile: null };
     }
 
@@ -313,6 +315,9 @@ export async function claimDailyEgg(
             .for("update");
         if (!lockedUser) {
             throw new Error("User row disappeared during daily claim.");
+        }
+        if (lockedUser.banned) {
+            throw new ApiError(403, "banned", "You are banned from claiming Daily Eggs.");
         }
 
         const transition = computeStreakTransition({
@@ -461,6 +466,9 @@ export async function rerollDailyEgg(
         if (!lockedUser) {
             throw new Error("User row disappeared during daily reroll.");
         }
+        if (lockedUser.banned) {
+            throw new ApiError(403, "banned", "You are banned from rerolling Daily Eggs.");
+        }
 
         if (opts.expectedDate && opts.expectedDate !== today) {
             throw new ApiError(409, "daily_expired", "This Daily Egg is from a previous day.");
@@ -514,6 +522,29 @@ export async function rerollDailyEgg(
                 .where(
                     and(eq(userCollectedEggs.userId, userId), eq(userCollectedEggs.eggId, oldEggId))
                 );
+            const [oldMeta] = await tx
+                .select({ secret: egg.secret, creatorId: egg.creatorId })
+                .from(egg)
+                .where(eq(egg.id, oldEggId))
+                .limit(1);
+            if (oldMeta?.secret && oldMeta.creatorId !== userId) {
+                await tx
+                    .delete(userFavoriteEggs)
+                    .where(
+                        and(
+                            eq(userFavoriteEggs.userId, userId),
+                            eq(userFavoriteEggs.eggId, oldEggId)
+                        )
+                    );
+                await tx
+                    .delete(userShowcaseEggs)
+                    .where(
+                        and(
+                            eq(userShowcaseEggs.userId, userId),
+                            eq(userShowcaseEggs.eggId, oldEggId)
+                        )
+                    );
+            }
         }
 
         const inserted = await tx
@@ -603,6 +634,29 @@ export async function revertDailyDmClaim(
                         eq(userCollectedEggs.eggId, opts.eggId)
                     )
                 );
+            const [oldMeta] = await tx
+                .select({ secret: egg.secret, creatorId: egg.creatorId })
+                .from(egg)
+                .where(eq(egg.id, opts.eggId))
+                .limit(1);
+            if (oldMeta?.secret && oldMeta.creatorId !== userId) {
+                await tx
+                    .delete(userFavoriteEggs)
+                    .where(
+                        and(
+                            eq(userFavoriteEggs.userId, userId),
+                            eq(userFavoriteEggs.eggId, opts.eggId)
+                        )
+                    );
+                await tx
+                    .delete(userShowcaseEggs)
+                    .where(
+                        and(
+                            eq(userShowcaseEggs.userId, userId),
+                            eq(userShowcaseEggs.eggId, opts.eggId)
+                        )
+                    );
+            }
         }
 
         await tx

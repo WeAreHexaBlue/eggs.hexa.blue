@@ -4,44 +4,25 @@ import { isGlobalMod } from "$lib/server/discord";
 import {
     cancelWebChallenge,
     getWebChallengeByCode,
-    redactChallengeEggForViewer
+    redactChallengeForWebViewer
 } from "$lib/server/services/challenges";
-import { findUser } from "$lib/server/services/users";
-import { isCrawlerUserAgent } from "$lib/web-app";
+import { EXPLICIT_COOKIE_NAME, isCrawlerUserAgent, resolveExplicitPreference } from "$lib/web-app";
 
 export async function GET(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
         const isMod = actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
         const viewerUserId = actor.kind === "user" ? actor.discordUserId : undefined;
-        const viewerStr = viewerUserId?.toString() ?? null;
         const challenge = await getWebChallengeByCode(event.params.code, viewerUserId);
         if (!challenge) {
             throw new ApiError(404, "not_found", "Challenge invite not found.");
         }
 
-        const redacted = redactChallengeEggForViewer(challenge, {
+        const redacted = await redactChallengeForWebViewer(challenge, {
             viewerUserId,
-            isGlobalMod: isMod
+            isGlobalMod: isMod,
+            showExplicit: !isCrawlerUserAgent(event.request.headers.get("user-agent"))
         });
-        if (
-            redacted.egg_a?.rating === "EXPLICIT" &&
-            isCrawlerUserAgent(event.request.headers.get("user-agent"))
-        ) {
-            redacted.egg_a = null;
-        }
-        if (!isMod) {
-            const [chUser, oppUser] = await Promise.all([
-                redacted.challenger_id !== viewerStr
-                    ? findUser(BigInt(redacted.challenger_id))
-                    : null,
-                redacted.opponent_id && redacted.opponent_id !== viewerStr
-                    ? findUser(BigInt(redacted.opponent_id))
-                    : null
-            ]);
-            if (chUser && !chUser.public) redacted.challenger_id = "";
-            if (oppUser && !oppUser.public) redacted.opponent_id = null;
-        }
         return jsonOk({ challenge: redacted });
     });
 }
@@ -53,7 +34,20 @@ export async function DELETE(event) {
         if (actor.kind !== "user") {
             throw new ApiError(403, "forbidden", "Web user session required for challenges.");
         }
-        const challenge = await cancelWebChallenge(event.params.code, actor.discordUserId);
-        return jsonOk({ challenge });
+        const [isMod, challenge] = await Promise.all([
+            isGlobalMod(actor.discordUserId),
+            cancelWebChallenge(event.params.code, actor.discordUserId)
+        ]);
+        const showExplicit = resolveExplicitPreference(
+            event.cookies.get(EXPLICIT_COOKIE_NAME),
+            event.request.headers.get("user-agent")
+        );
+        return jsonOk({
+            challenge: await redactChallengeForWebViewer(challenge, {
+                viewerUserId: actor.discordUserId,
+                isGlobalMod: isMod,
+                showExplicit
+            })
+        });
     });
 }

@@ -14,6 +14,22 @@ export default defineConfig({
                     filename.split(/[/\\]/).includes("node_modules") ? undefined : true
             },
             adapter: adapter(),
+            csp: {
+                mode: "auto",
+                directives: {
+                    "default-src": ["self"],
+                    "script-src": ["self"],
+                    "style-src": ["self", "unsafe-inline"],
+                    "img-src": ["self", "data:", "https:", "http:"],
+                    "media-src": ["self", "https:", "http:"],
+                    "font-src": ["self"],
+                    "connect-src": ["self"],
+                    "object-src": ["none"],
+                    "base-uri": ["self"],
+                    "frame-ancestors": ["none"],
+                    "form-action": ["self"]
+                }
+            },
             typescript: {
                 config: (config) => {
                     config.include.push("../drizzle.config.ts");

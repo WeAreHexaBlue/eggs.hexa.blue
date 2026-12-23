@@ -219,6 +219,9 @@ export async function markNotificationsRead(
     userId: bigint,
     ids?: bigint[]
 ): Promise<{ unread_count: number }> {
+    if (ids && ids.length === 0) {
+        return { unread_count: await countUnreadNotifications(userId) };
+    }
     const nowIso = new Date().toISOString();
     if (ids && ids.length > 0) {
         await db

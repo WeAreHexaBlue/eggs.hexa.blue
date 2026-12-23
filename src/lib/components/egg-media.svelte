@@ -1,7 +1,7 @@
 <script lang="ts">
     import { m } from "$lib/paraglide/messages";
     import type { SerializedEgg } from "$lib/server/services/eggs";
-    import { classifyWebMedia, isImageUrl, shouldMaskMedia } from "$lib/web-app";
+    import { classifyWebMedia, isImageUrl, isSafeHttpUrl, shouldMaskMedia } from "$lib/web-app";
 
     interface Props {
         egg: SerializedEgg;
@@ -69,10 +69,11 @@
             </div>
         {:else if media.kind === "embed" && egg.embed_preview}
             {@const preview = egg.embed_preview}
-            {@const thumb =
+            {@const rawThumb =
                 preview.direct_media_url && isImageUrl(preview.direct_media_url)
                     ? preview.direct_media_url
                     : preview.thumbnail_url}
+            {@const thumb = rawThumb && isSafeHttpUrl(rawThumb) ? rawThumb : null}
             <div class="embed-box">
                 <div class="embed-meta">
                     {#if preview.site_name || preview.author_name}

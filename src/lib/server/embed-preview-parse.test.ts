@@ -6,7 +6,8 @@ import {
     extractHtmlMediaAndMeta,
     isExpiringMediaUrlExpired,
     parseOEmbedJson,
-    sanitizeEmbedPreview
+    sanitizeEmbedPreview,
+    unescapeHtmlEntities
 } from "./embed-preview-parse";
 
 describe("embed-preview-parse", () => {
@@ -273,5 +274,17 @@ describe("embed-preview-parse", () => {
             false
         );
         assert.equal(isExpiringMediaUrlExpired("https://pbs.twimg.com/media/abc.jpg", now), false);
+    });
+
+    it("does not double-unescape HTML entities and handles crafted unclosed tags linearly", () => {
+        assert.equal(unescapeHtmlEntities("&amp;lt;script&amp;gt;"), "&lt;script&gt;");
+        assert.equal(unescapeHtmlEntities("&amp;#60;"), "&#60;");
+
+        const evilHtml = "<meta ".repeat(35_000) + "<link ".repeat(35_000);
+        const start = performance.now();
+        extractHtmlMediaAndMeta(evilHtml, "https://example.com");
+        parseOEmbedJson({ description: "<".repeat(200_000) }, "https://example.com");
+        const elapsedMs = performance.now() - start;
+        assert.ok(elapsedMs < 500, `Expected linear parse time, took ${elapsedMs.toFixed(1)}ms`);
     });
 });

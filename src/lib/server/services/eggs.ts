@@ -283,15 +283,21 @@ export function redactEggForViewer(
     item: SerializedEgg,
     opts: { isBot?: boolean; viewerUserId?: bigint | null; isGlobalMod?: boolean } = {}
 ): SerializedEgg {
-    if (opts.isBot || opts.isGlobalMod) return item;
+    if (opts.isBot) return item;
     const viewerId =
         opts.viewerUserId !== undefined && opts.viewerUserId !== null
             ? opts.viewerUserId.toString()
             : null;
-    if (!item.creator_public && item.creator_id !== null && item.creator_id !== viewerId) {
-        return { ...item, creator_id: null };
-    }
-    return item;
+    const hideCreator =
+        !opts.isGlobalMod &&
+        !item.creator_public &&
+        item.creator_id !== null &&
+        item.creator_id !== viewerId;
+    return {
+        ...item,
+        attach_path: null,
+        ...(hideCreator ? { creator_id: null } : {})
+    };
 }
 
 export async function getHydratedEggById(
@@ -327,6 +333,10 @@ export async function getEggForSend(
         });
     }
 
+    if (row.secret) {
+        throw new ApiError(403, "secret", `Egg #${id} is secret.`, { egg_id: id });
+    }
+
     const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
     const allowed = channelRatingsFor(guildRow, Boolean(opts.isNsfw));
     if (!allowed.includes(row.rating)) {
@@ -336,10 +346,6 @@ export async function getEggForSend(
             `Egg #${id}'s rating is not allowed in this channel.`,
             { egg_id: id }
         );
-    }
-
-    if (row.secret) {
-        throw new ApiError(403, "secret", `Egg #${id} is secret.`, { egg_id: id });
     }
 
     if (guildRow && opts.guildId) {
@@ -388,6 +394,13 @@ export interface RandomEggOptions {
 export async function pickRandomEgg(
     opts: RandomEggOptions
 ): Promise<{ egg: SerializedEgg | null; collected: boolean }> {
+    if (opts.collectForUserId) {
+        const userRow = await getOrCreateUser(opts.collectForUserId);
+        if (userRow.banned) {
+            throw new ApiError(403, "banned", "You are banned from collecting Eggs.");
+        }
+    }
+
     const guildRow = opts.guildId ? await findGuildRow(opts.guildId) : null;
     const allowed = opts.allowedRatings ?? channelRatingsFor(guildRow, Boolean(opts.isNsfw));
 
@@ -563,6 +576,8 @@ export interface ListEggsOptions {
     limit?: number;
     offset?: number;
     viewerUserId?: bigint | null;
+    isBot?: boolean;
+    isGlobalMod?: boolean;
 }
 
 function eggSortOrderClauses(sort: EggSortOption = "newest"): SQL[] {
@@ -798,7 +813,17 @@ export async function listEggs(opts: ListEggsOptions): Promise<{
 
     if (opts.mode === "favorites") {
         if (!opts.userId) throw new ApiError(400, "invalid_id", "user_id is required.");
-        const where = and(eq(userFavoriteEggs.userId, opts.userId), ...conditions);
+        const favConditions = [...conditions];
+        if (opts.includeSecret !== false && !opts.isBot && !opts.isGlobalMod) {
+            favConditions.push(
+                or(
+                    eq(egg.secret, false),
+                    eq(egg.creatorId, opts.userId),
+                    sql`EXISTS (SELECT 1 FROM user_collected_eggs uce WHERE uce.user_id = ${opts.userId} AND uce.egg_id = ${egg.id})`
+                )!
+            );
+        }
+        const where = and(eq(userFavoriteEggs.userId, opts.userId), ...favConditions);
         const favOrder =
             opts.sort && opts.sort !== "newest"
                 ? orderByClauses
@@ -856,6 +881,8 @@ export async function browseEggs(opts: {
     limit?: number;
     offset?: number;
     viewerUserId?: bigint | null;
+    isBot?: boolean;
+    isGlobalMod?: boolean;
 }): Promise<{ eggs: SerializedEgg[]; total: number; jumpEggId: number | null }> {
     const query = (opts.query ?? "").trim().slice(0, MAX_SEARCH_QUERY_LEN);
     const limit = Math.min(Math.max(opts.limit ?? 24, 1), 100);
@@ -1488,6 +1515,7 @@ export async function createEggWithScanHandle(input: CreateEggInput): Promise<{
 export interface EditEggInput {
     actorId: bigint;
     canManageOverride?: boolean;
+    isGlobalMod?: boolean;
     bypassChannelRatingCheck?: boolean;
     notifyLog?: boolean;
     guildId?: bigint | null;
@@ -1546,11 +1574,11 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
 
     let finalLang: string | undefined;
     if (input.lang !== undefined && input.lang !== null && input.lang !== "") {
-        finalLang = await checkLanguageAllowed(input.lang, guildRow);
+        finalLang = await checkLanguageAllowed(input.lang, input.isGlobalMod ? null : guildRow);
     }
 
     const userRow = await getOrCreateUser(input.actorId);
-    if (userRow.banned && !input.canManageOverride) {
+    if (userRow.banned && !input.isGlobalMod) {
         throw new ApiError(403, "banned", "You are banned from editing Eggs.");
     }
 
@@ -1758,7 +1786,10 @@ export async function voteEgg(
     my_vote: EffectiveVote;
     action: VoteAction;
 }> {
-    await getOrCreateUser(voterId);
+    const voter = await getOrCreateUser(voterId);
+    if (voter.banned) {
+        throw new ApiError(403, "banned", "You are banned from voting on Eggs.");
+    }
 
     const txResult = await db.transaction(async (tx) => {
         const [target] = await tx
@@ -1869,7 +1900,10 @@ export async function claimAutoDropEgg(opts: {
     already_owned: boolean;
     claimed_by_user_id: string | null;
 }> {
-    await getOrCreateUser(opts.userId);
+    const claimer = await getOrCreateUser(opts.userId);
+    if (claimer.banned) {
+        throw new ApiError(403, "banned", "You are banned from collecting Eggs.");
+    }
 
     const outcome = await db.transaction(async (tx) => {
         const [target] = await tx

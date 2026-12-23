@@ -8,11 +8,23 @@ import {
     redactEggForViewer,
     voteEgg
 } from "$lib/server/services/eggs";
+import { createCooldownTracker } from "$lib/server/web-ratelimit";
+
+const voteLimiter = createCooldownTracker(300);
 
 export async function POST(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
         requireAuth(actor);
+
+        if (actor.kind === "user") {
+            const rl = voteLimiter.checkAndConsume(actor.discordUserId.toString());
+            if (!rl.allowed) {
+                throw new ApiError(429, "cooldown", "Please slow down before voting again.", {
+                    retry_after_ms: rl.retryAfterMs
+                });
+            }
+        }
 
         const eggId = parsePositiveInt(event.params.id, "egg_id");
         const body = await parseJsonBody<Record<string, unknown>>(event.request);

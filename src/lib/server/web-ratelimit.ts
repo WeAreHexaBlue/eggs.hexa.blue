@@ -48,8 +48,8 @@ export function createCooldownTracker(cooldownMs: number, maxEntries = 10000): C
                 timestamps.delete(entryKey);
             }
         }
-        if (timestamps.size > maxEntries) {
-            const overflow = timestamps.size - maxEntries;
+        if (timestamps.size >= maxEntries) {
+            const overflow = timestamps.size - maxEntries + 1;
             let removed = 0;
             for (const entryKey of timestamps.keys()) {
                 timestamps.delete(entryKey);
@@ -73,9 +73,10 @@ export function createCooldownTracker(cooldownMs: number, maxEntries = 10000): C
                     return { allowed: false, retryAfterMs: effectiveCooldown - elapsed };
                 }
             }
-            if (timestamps.size >= maxEntries) {
+            if (!timestamps.has(key) && timestamps.size >= maxEntries) {
                 prune(nowMs);
             }
+            timestamps.delete(key);
             timestamps.set(key, nowMs);
             return { allowed: true, retryAfterMs: 0 };
         },

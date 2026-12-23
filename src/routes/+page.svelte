@@ -63,6 +63,7 @@
     {#snippet ctabtn()}
         <div class="cta-row">
             <a class="cta" href={DISCOVERY_URL} target="_blank" rel="noopener">
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 {@html m["home.cta.button"]()}
             </a>
             <a class="cta cta-secondary" href={resolve(localizedHref("/eggs") as "/")}>
@@ -75,6 +76,7 @@
         <span class="herosect">
             <h1 class="hero">{m.seggs()}</h1>
             <p class="text-lg sm:text-xl">
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 {@html m["home.hero"]()}
             </p>
             {@render ctabtn()}
@@ -110,6 +112,7 @@
 
     <section id="about" class="sect">
         <h2>{m["home.about.title"]()}</h2>
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
         <p>{@html m["home.about.desc"]()}</p>
     </section>
 
@@ -118,26 +121,32 @@
         <span class="spangrid grid-cols-1 xl:grid-cols-3">
             <span>
                 <h3>{m["home.features.fun.title"]()}</h3>
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 <p>{@html m["home.features.fun.desc"]()}</p>
             </span>
             <span>
                 <h3>{m["home.features.customizable.title"]()}</h3>
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 <p>{@html m["home.features.customizable.desc"]()}</p>
             </span>
             <span>
                 <h3>{m["home.features.friendly.title"]()}</h3>
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 <p>{@html m["home.features.friendly.desc"]()}</p>
             </span>
             <span>
                 <h3>{m["home.features.mod.title"]()}</h3>
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 <p>{@html m["home.features.mod.desc"]()}</p>
             </span>
             <span>
                 <h3>{m["home.features.extras.title"]()}</h3>
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 <p>{@html m["home.features.extras.desc"]()}</p>
             </span>
             <span>
                 <h3>{m["home.features.premium.title"]()}</h3>
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 <p>{@html m["home.features.premium.desc"]()}</p>
                 <a class="premium-link" href={resolve(localizedHref("/supporter") as "/")}>
                     {m["home.features.premium.cta"]()} →

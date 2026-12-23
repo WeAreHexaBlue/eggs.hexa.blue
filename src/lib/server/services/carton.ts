@@ -4,6 +4,7 @@ import { db } from "$lib/server/db";
 import {
     duser,
     egg,
+    guildFilteredEggs,
     userCollectedEggs,
     userFavoriteEggs,
     userShowcaseEggs
@@ -16,6 +17,7 @@ import {
     showcaseSlotLimit,
     sliceShowcasePins
 } from "$lib/server/carton";
+import { langBase } from "$lib/server/languages";
 import {
     getEggRowById,
     hasUserCollectedEgg,
@@ -23,6 +25,7 @@ import {
     redactEggForViewer,
     type SerializedEgg
 } from "$lib/server/services/eggs";
+import { channelRatingsFor, findGuildRow } from "$lib/server/services/guilds";
 import { getOrCreateUser } from "$lib/server/services/users";
 import { resolveWebUserProfiles, type WebUserProfile } from "$lib/server/web-profiles";
 
@@ -137,6 +140,9 @@ export async function pinShowcaseEgg(
 
     const isCreator = target.creatorId === userId;
     const isCollector = !isCreator ? await hasUserCollectedEgg(userId, eggId) : false;
+    if (target.secret && !isCreator && !isCollector && !opts.isGlobalMod) {
+        throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, { egg_id: eggId });
+    }
     if (
         !canPinShowcaseEgg({
             eggExists: true,
@@ -225,21 +231,35 @@ export async function listUserShowcaseEggs(
         viewerIsGlobalMod?: boolean;
         showExplicit?: boolean;
         isBot?: boolean;
+        guildId?: bigint | null;
     }
 ): Promise<ShowcasePayload> {
     const isSelf = opts.viewerUserId !== undefined && opts.viewerUserId === ownerId;
     const viewerCanSeePrivate = Boolean(isSelf || opts.viewerIsGlobalMod);
 
-    const rows = await db
-        .select({
-            egg,
-            position: userShowcaseEggs.position,
-            pinnedAt: userShowcaseEggs.createdAt
-        })
-        .from(userShowcaseEggs)
-        .innerJoin(egg, eq(userShowcaseEggs.eggId, egg.id))
-        .where(and(eq(userShowcaseEggs.userId, ownerId), eq(egg.pendingScan, false)))
-        .orderBy(asc(userShowcaseEggs.position), asc(userShowcaseEggs.createdAt));
+    const [rows, guildRow, filteredIds] = await Promise.all([
+        db
+            .select({
+                egg,
+                position: userShowcaseEggs.position,
+                pinnedAt: userShowcaseEggs.createdAt
+            })
+            .from(userShowcaseEggs)
+            .innerJoin(egg, eq(userShowcaseEggs.eggId, egg.id))
+            .where(and(eq(userShowcaseEggs.userId, ownerId), eq(egg.pendingScan, false)))
+            .orderBy(asc(userShowcaseEggs.position), asc(userShowcaseEggs.createdAt)),
+        opts.guildId ? findGuildRow(opts.guildId) : Promise.resolve(null),
+        opts.guildId
+            ? db
+                  .select({ eggId: guildFilteredEggs.eggId })
+                  .from(guildFilteredEggs)
+                  .where(eq(guildFilteredEggs.guildId, opts.guildId))
+                  .then((r) => new Set(r.map((x) => x.eggId)))
+            : Promise.resolve(null)
+    ]);
+    const allowedGuildRatings = opts.guildId
+        ? channelRatingsFor(guildRow, Boolean(opts.showExplicit))
+        : null;
 
     const { visible, activeLimit, hiddenCount } = sliceShowcasePins(rows, {
         ownerIsSupporter: opts.ownerIsSupporter,
@@ -263,14 +283,23 @@ export async function listUserShowcaseEggs(
 
     const filteredRows = visible
         .map((r) => r.egg)
-        .filter((item) =>
-            isEggVisibleInShowcase(item, {
+        .filter((item) => {
+            if (filteredIds && filteredIds.has(item.id)) return false;
+            if (allowedGuildRatings && !allowedGuildRatings.includes(item.rating)) return false;
+            if (
+                guildRow &&
+                !guildRow.allowExtLang &&
+                langBase(item.lang) !== langBase(guildRow.lang)
+            ) {
+                return false;
+            }
+            return isEggVisibleInShowcase(item, {
                 showExplicit: Boolean(opts.showExplicit),
                 viewerCanSeePrivate,
                 viewerHasCollected: viewerSecretIds.has(item.id),
                 isCreator: opts.viewerUserId !== undefined && opts.viewerUserId === item.creatorId
-            })
-        );
+            });
+        });
 
     if (filteredRows.length === 0) {
         return {

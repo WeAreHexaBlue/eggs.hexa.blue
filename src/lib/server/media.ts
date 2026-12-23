@@ -106,7 +106,10 @@ export async function isSafeExternalUrl(rawUrl: string): Promise<boolean> {
         return false;
     }
 
-    const hostname = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    const hostname = parsed.hostname
+        .replace(/^\[|\]$/g, "")
+        .replace(/\.+$/, "")
+        .toLowerCase();
     if (
         !hostname ||
         hostname === "localhost" ||
@@ -176,7 +179,10 @@ function createSsrfSafeLookup(): PinnedLookup {
 }
 
 function isBlockedHostname(hostname: string): boolean {
-    const clean = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    const clean = hostname
+        .replace(/^\[|\]$/g, "")
+        .replace(/\.+$/, "")
+        .toLowerCase();
     return (
         !clean ||
         clean === "localhost" ||
@@ -259,7 +265,8 @@ function safeNodeRequest(
             const contentType = Array.isArray(rawCt) ? (rawCt[0] ?? null) : (rawCt ?? null);
 
             if (opts.method === "HEAD" || (status >= 300 && status < 400) || status !== 200) {
-                res.resume();
+                res.destroy();
+                req.destroy();
                 finishResolve({ status, location, contentType, bytes: Buffer.alloc(0) });
                 return;
             }
@@ -461,8 +468,8 @@ export async function ensurePlayableAudioFile(
 
     const sourceName = audioWrapperSourceFilename(filename);
     if (sourceName) {
-        const sourcePath = resolveExistingMediaPath(sourceName, mediaDir);
-        if (!sourcePath) return null;
+        const sourcePath = resolveSafeMediaFileInDir(sourceName, mediaDir);
+        if (!sourcePath || !existsSync(sourcePath)) return null;
 
         return runDeduplicatedAudioWrap(target, async () => {
             const ok = await wrapAudioFileToMp4(sourcePath, target);
@@ -546,18 +553,19 @@ export async function readPlayableMediaForEgg(egg: {
 
 export function safeRemoveMedia(attachPath: string | null | undefined): void {
     if (!attachPath) return;
-    const target = resolveExistingMediaPath(attachPath) ?? attachPath;
-    rm(target, { force: true }).catch(() => {});
-
+    const mediaDir = optionalMediaDirectory();
+    if (!mediaDir) return;
+    const resolvedDir = path.resolve(mediaDir);
     const base = mediaFilenameFromPath(attachPath);
+    const candidate = base ? resolveSafeMediaFileInDir(base, resolvedDir) : null;
+    if (!candidate || !candidate.startsWith(`${resolvedDir}${path.sep}`)) return;
+
+    rm(candidate, { force: true }).catch(() => {});
+
     if (base && isAudioFilename(base)) {
-        rm(`${target}.mp4`, { force: true }).catch(() => {});
-        const mediaDir = optionalMediaDirectory();
-        if (mediaDir) {
-            const sidecar = resolveSafeMediaFileInDir(`${base}.mp4`, mediaDir);
-            if (sidecar && sidecar !== `${target}.mp4`) {
-                rm(sidecar, { force: true }).catch(() => {});
-            }
+        const sidecar = resolveSafeMediaFileInDir(`${base}.mp4`, resolvedDir);
+        if (sidecar && sidecar.startsWith(`${resolvedDir}${path.sep}`)) {
+            rm(sidecar, { force: true }).catch(() => {});
         }
     }
 }

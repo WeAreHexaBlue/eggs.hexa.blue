@@ -24,7 +24,7 @@ export async function load({ params, url, parent }) {
     const isSelf = viewerDiscordId === params.id;
     const canViewPrivate = isSelf || viewerIsGlobalMod;
 
-    const statsRes = await getUserStats(targetId);
+    const statsRes = await getUserStats(targetId, { includeSecretHighlights: canViewPrivate });
     if (!statsRes.exists || !statsRes.user) {
         error(404, "User not found");
     }
@@ -76,7 +76,7 @@ export async function load({ params, url, parent }) {
         profile: profiles[params.id] ?? null,
         stats: statsRes.stats,
         showcase,
-        secretEggIds: [] as number[],
+        secretEggIds: statsRes.secretHighlightIds,
         eggs: createdEggs.eggs.map((item) =>
             redactEggForViewer(item, { viewerUserId, isGlobalMod: viewerIsGlobalMod })
         ),

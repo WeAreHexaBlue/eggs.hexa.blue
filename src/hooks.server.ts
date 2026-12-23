@@ -10,17 +10,34 @@ import { paraglideMiddleware } from "$lib/paraglide/server";
 
 const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-function applySecurityHeaders(response: Response): Response {
-    if (!response.headers.has("X-Content-Type-Options")) {
-        response.headers.set("X-Content-Type-Options", "nosniff");
+function applySecurityHeaders(response: Response, isHttps: boolean): Response {
+    const setHeaders = (headers: Headers) => {
+        if (!headers.has("X-Content-Type-Options")) {
+            headers.set("X-Content-Type-Options", "nosniff");
+        }
+        if (!headers.has("Referrer-Policy")) {
+            headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+        }
+        if (!headers.has("X-Frame-Options")) {
+            headers.set("X-Frame-Options", "DENY");
+        }
+        if (isHttps && !headers.has("Strict-Transport-Security")) {
+            headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+        }
+    };
+
+    try {
+        setHeaders(response.headers);
+        return response;
+    } catch {
+        const clonedHeaders = new Headers(response.headers);
+        setHeaders(clonedHeaders);
+        return new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: clonedHeaders
+        });
     }
-    if (!response.headers.has("Referrer-Policy")) {
-        response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-    }
-    if (!response.headers.has("X-Frame-Options")) {
-        response.headers.set("X-Frame-Options", "DENY");
-    }
-    return response;
 }
 
 function isApiV1Request(event: Parameters<Handle>[0]["event"]): boolean {
@@ -30,6 +47,7 @@ function isApiV1Request(event: Parameters<Handle>[0]["event"]): boolean {
 }
 
 const handleSecurityAndCsrf: Handle = async ({ event, resolve }) => {
+    const isHttps = event.url.protocol === "https:";
     if (
         isApiV1Request(event) &&
         STATE_CHANGING_METHODS.has(event.request.method) &&
@@ -41,13 +59,14 @@ const handleSecurityAndCsrf: Handle = async ({ event, resolve }) => {
 
         if (!allowed) {
             return applySecurityHeaders(
-                jsonError(403, "csrf_forbidden", "Cross-origin API requests are not allowed.")
+                jsonError(403, "csrf_forbidden", "Cross-origin API requests are not allowed."),
+                isHttps
             );
         }
     }
 
     const response = await resolve(event);
-    return applySecurityHeaders(response);
+    return applySecurityHeaders(response, isHttps);
 };
 
 const handleParaglide: Handle = ({ event, resolve }) => {

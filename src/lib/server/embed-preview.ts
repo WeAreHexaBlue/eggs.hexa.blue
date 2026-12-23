@@ -13,6 +13,7 @@ import {
     MAX_HTML_RESOLVE_BYTES,
     TELEGRAMBOT_USER_AGENT,
     fetchUrlBytesCapped,
+    isSafeExternalUrl,
     resolveRedirectUrl
 } from "./media";
 
@@ -37,6 +38,10 @@ export function isEmbedPreviewFresh(
         isExpiringMediaUrlExpired(preview.direct_media_url) ||
         isExpiringMediaUrlExpired(preview.thumbnail_url)
     ) {
+        const fetchedAt = Date.parse(preview.fetched_at);
+        if (Number.isFinite(fetchedAt) && Date.now() - fetchedAt < EMBED_PREVIEW_RETRY_MS) {
+            return true;
+        }
         return false;
     }
 
@@ -136,6 +141,13 @@ export async function fetchEmbedPreview(rawUrl: string): Promise<EggEmbedPreview
         if (resolved) {
             directMediaUrl = resolved;
         }
+    }
+
+    if (thumbnailUrl && !(await isSafeExternalUrl(thumbnailUrl))) {
+        thumbnailUrl = null;
+    }
+    if (directMediaUrl && !(await isSafeExternalUrl(directMediaUrl))) {
+        directMediaUrl = null;
     }
 
     const hasUsefulMeta = Boolean(title || thumbnailUrl || directMediaUrl);

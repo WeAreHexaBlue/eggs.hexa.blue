@@ -6,7 +6,7 @@ import {
     redactChallengeEggForViewer,
     type SerializedChallenge
 } from "$lib/server/services/challenges";
-import { type SerializedEgg } from "$lib/server/services/eggs";
+import { redactEggForViewer, type SerializedEgg } from "$lib/server/services/eggs";
 import { getOrCreateDailyShowdown } from "$lib/server/services/showdown";
 import { getUserCollectedIds } from "$lib/server/services/users";
 import { normalizeTag } from "$lib/server/tags";
@@ -68,9 +68,12 @@ export async function load({ url, parent, depends }) {
     }
 
     if (viewerUserId) {
-        poolEggs = await listUserChallengePoolEggs(viewerUserId, {
+        const rawPool = await listUserChallengePoolEggs(viewerUserId, {
             allowedRatings: buildAllowedRatings(showExplicit)
         });
+        poolEggs = rawPool.map((item) =>
+            redactEggForViewer(item, { viewerUserId, isGlobalMod: viewerIsGlobalMod })
+        );
     }
 
     const userIds: Array<string | null> = [];
@@ -124,6 +127,26 @@ export async function load({ url, parent, depends }) {
         if (resolvedProfiles[c.challenger_id]) {
             profiles[`challenge:${c.code}`] = resolvedProfiles[c.challenger_id];
         }
+    }
+
+    if (!viewerIsGlobalMod && tab === "challenges") {
+        const maskUsers = (c: SerializedChallenge): SerializedChallenge => ({
+            ...c,
+            challenger_id:
+                c.challenger_id !== viewerDiscordId && !resolvedProfiles[c.challenger_id]?.isPublic
+                    ? ""
+                    : c.challenger_id,
+            opponent_id:
+                c.opponent_id &&
+                c.opponent_id !== viewerDiscordId &&
+                !resolvedProfiles[c.opponent_id]?.isPublic
+                    ? null
+                    : c.opponent_id
+        });
+        challenges = {
+            outgoing: challenges.outgoing.map(maskUsers),
+            incoming: challenges.incoming.map(maskUsers)
+        };
     }
 
     return {

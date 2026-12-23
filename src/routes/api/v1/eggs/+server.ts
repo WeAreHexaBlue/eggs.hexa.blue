@@ -12,7 +12,18 @@ import {
 import { isGlobalMod } from "$lib/server/discord";
 import { browseEggs, createEgg, listEggs, redactEggForViewer } from "$lib/server/services/eggs";
 import { findUser } from "$lib/server/services/users";
+import { createCooldownTracker } from "$lib/server/web-ratelimit";
 import { isCrawlerUserAgent, normalizeEggSort } from "$lib/web-app";
+
+const eggsSearchLimiter = createCooldownTracker(1_000);
+
+function safeClientIp(event: { getClientAddress: () => string }): string {
+    try {
+        return event.getClientAddress() || "unknown";
+    } catch {
+        return "unknown";
+    }
+}
 
 export async function GET(event) {
     return handleApi(async () => {
@@ -36,7 +47,15 @@ export async function GET(event) {
         }
 
         const userId = parseOptionalSnowflake(params.get("user_id"), "user_id");
-        const guildId = parseOptionalSnowflake(params.get("guild_id"), "guild_id");
+        const rawGuildId = params.get("guild_id");
+        if (rawGuildId && !isBot) {
+            throw new ApiError(
+                403,
+                "forbidden",
+                "guild_id is restricted to internal bot requests."
+            );
+        }
+        const guildId = isBot ? parseOptionalSnowflake(rawGuildId, "guild_id") : null;
         const isNsfw =
             params.get("is_nsfw") === "true" &&
             !(!isBot && isCrawlerUserAgent(event.request.headers.get("user-agent")));
@@ -50,6 +69,16 @@ export async function GET(event) {
         const eggboardOnly = params.get("eggboard") === "true";
         const sort = normalizeEggSort(params.get("sort"));
         const q = params.get("q")?.trim() ?? "";
+        if (q && !isBot) {
+            const rlKey =
+                actor.kind === "user" ? actor.discordUserId.toString() : safeClientIp(event);
+            const rl = eggsSearchLimiter.checkAndConsume(rlKey);
+            if (!rl.allowed) {
+                throw new ApiError(429, "cooldown", "Please wait before searching again.", {
+                    retry_after_ms: rl.retryAfterMs
+                });
+            }
+        }
         const limitRaw = params.get("limit");
         const offsetRaw = params.get("offset");
         const limit = limitRaw ? Math.min(Math.max(Number(limitRaw) || 50, 1), 1000) : 500;
@@ -127,7 +156,9 @@ export async function GET(event) {
             sort,
             limit,
             offset,
-            viewerUserId
+            viewerUserId,
+            isBot,
+            isGlobalMod: isMod
         });
 
         return jsonOk({

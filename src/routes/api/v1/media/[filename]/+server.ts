@@ -14,14 +14,25 @@ import {
     hasUserCollectedEgg,
     type EggRow
 } from "$lib/server/services/eggs";
+import { createCooldownTracker } from "$lib/server/web-ratelimit";
+import { isCrawlerUserAgent } from "$lib/web-app";
+
+const audioWrapLimiter = createCooldownTracker(5_000);
+
+function safeClientIp(event: { getClientAddress: () => string }): string {
+    try {
+        return event.getClientAddress() || "unknown";
+    } catch {
+        return "unknown";
+    }
+}
 
 export async function GET(event) {
     const { params, request } = event;
     return handleApi(async () => {
         const actor = await resolveActor(event);
         const isBot = actor.kind === "bot";
-        const isMod =
-            actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
+        const isMod = actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
 
         const audioEggId = parseEggAudioLinkId(params.filename);
         let owningEgg: EggRow | null = null;
@@ -33,6 +44,23 @@ export async function GET(event) {
         } else {
             const baseFilename = audioWrapperSourceFilename(params.filename) ?? params.filename;
             owningEgg = await findEggByMediaFilename(baseFilename);
+        }
+
+        // Fail closed on unowned files.
+        if (!owningEgg && !isBot && !isMod) {
+            throw new ApiError(404, "not_found", "Media file not found.");
+        }
+
+        if (
+            owningEgg?.rating === "EXPLICIT" &&
+            !isBot &&
+            isCrawlerUserAgent(request.headers.get("user-agent"))
+        ) {
+            throw new ApiError(
+                403,
+                "explicit_not_allowed",
+                "Explicit media is not available to crawlers."
+            );
         }
 
         if (owningEgg && !isBot && !isMod) {
@@ -64,6 +92,21 @@ export async function GET(event) {
 
         let filePath = resolveSafeMediaFile(params.filename);
         if (!filePath || !existsSync(filePath)) {
+            if (!isBot) {
+                const limiterKey =
+                    actor.kind === "user"
+                        ? actor.discordUserId.toString()
+                        : safeClientIp(event);
+                const rl = audioWrapLimiter.checkAndConsume(limiterKey);
+                if (!rl.allowed) {
+                    throw new ApiError(
+                        429,
+                        "cooldown",
+                        "Please wait before requesting another audio conversion.",
+                        { retry_after_ms: rl.retryAfterMs }
+                    );
+                }
+            }
             filePath = await ensurePlayableAudioFile(params.filename, async (eggId) => {
                 const row =
                     owningEgg && owningEgg.id === eggId ? owningEgg : await getEggRowById(eggId);
@@ -85,7 +128,7 @@ export async function GET(event) {
         const cacheControl =
             owningEgg?.secret || owningEgg?.pendingScan
                 ? "private, no-store"
-                : "public, max-age=31536000, immutable";
+                : "public, max-age=3600, must-revalidate";
         const range = request.headers.get("range");
 
         if (range) {

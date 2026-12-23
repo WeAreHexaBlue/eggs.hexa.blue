@@ -127,6 +127,13 @@
       "when": 1797872078207,
       "tag": "0017_feat_auto_drop_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798035749477,
+      "tag": "0018_fix_boost_cooldown",
+      "breakpoints": true
     }
   ]
 }
