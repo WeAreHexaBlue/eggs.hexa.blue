@@ -429,7 +429,8 @@
         },
         "type": {
             "challenge": "Challenge",
-            "public": "Public"
+            "public": "Public",
+            "showdown": "Global Showdown"
         },
         "countdown": {
             "ends_in": "Ends in",

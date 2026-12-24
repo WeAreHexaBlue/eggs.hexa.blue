@@ -42,6 +42,7 @@
     const hideMeta = $derived(hasExplicitEgg || hasSecretEgg);
     const blockedByExplicit = $derived(data.blockedByExplicit);
     const isChallenge = $derived(data.isChallenge);
+    const isShowdown = $derived(Boolean(battle.showdown_date));
     const fighterAMissing = $derived(!battle.egg_a && !battle.egg_a_redacted);
     const fighterBMissing = $derived(!battle.egg_b && !battle.egg_b_redacted);
 
@@ -346,14 +347,18 @@
                         ? m["battles.status.open"]()
                         : m["battles.status.finished"]()}
                 </span>
-                <span class="meta-pill">
-                    {isChallenge
-                        ? `⚔️ ${m["battles.type.challenge"]()}`
-                        : `🎲 ${m["battles.type.public"]()}`}
-                </span>
-                <span class="meta-pill">
-                    {data.originGuild ? data.originGuild.name : m["app.common.web"]()}
-                </span>
+                {#if isShowdown}
+                    <span class="showdown-pill">🌐 {m["battles.type.showdown"]()}</span>
+                {:else}
+                    <span class="meta-pill">
+                        {isChallenge
+                            ? `⚔️ ${m["battles.type.challenge"]()}`
+                            : `🎲 ${m["battles.type.public"]()}`}
+                    </span>
+                    <span class="meta-pill">
+                        {data.originGuild ? data.originGuild.name : m["app.common.web"]()}
+                    </span>
+                {/if}
             </div>
 
             <div class="timer-box">
@@ -668,6 +673,10 @@
 
     .meta-pill {
         @apply rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-gray-200;
+    }
+
+    .showdown-pill {
+        @apply rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-200;
     }
 
     .timer-box {

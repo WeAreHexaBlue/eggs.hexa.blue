@@ -54,6 +54,7 @@
         isBattleEffectivelyOpen(battle.status, battle.ends_at, nowMs)
     );
     const isChallenge = $derived(showUserA && showUserB);
+    const isShowdown = $derived(Boolean(battle.showdown_date));
     const totalVotes = $derived(battle.votes_a + battle.votes_b);
     const pctA = $derived(totalVotes > 0 ? Math.round((battle.votes_a / totalVotes) * 100) : 50);
     const guildName = $derived(
@@ -69,12 +70,16 @@
             <span class="status-pill" class:open={isEffectivelyOpen}>
                 {isEffectivelyOpen ? m["battles.status.open"]() : m["battles.status.finished"]()}
             </span>
-            <span class="meta-pill">
-                {isChallenge
-                    ? `⚔️ ${m["battles.type.challenge"]()}`
-                    : `🎲 ${m["battles.type.public"]()}`}
-            </span>
-            <span class="meta-pill">{guildName}</span>
+            {#if isShowdown}
+                <span class="showdown-pill">🌐 {m["battles.type.showdown"]()}</span>
+            {:else}
+                <span class="meta-pill">
+                    {isChallenge
+                        ? `⚔️ ${m["battles.type.challenge"]()}`
+                        : `🎲 ${m["battles.type.public"]()}`}
+                </span>
+                <span class="meta-pill">{guildName}</span>
+            {/if}
             {#if battle.stolen_at}
                 <span class="stolen-pill">🏴 {m["battles.detail.stolen_badge"]()}</span>
             {/if}
@@ -198,6 +203,10 @@
 
     .meta-pill {
         @apply rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-gray-300;
+    }
+
+    .showdown-pill {
+        @apply rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-xs font-bold text-amber-200;
     }
 
     .stolen-pill {
