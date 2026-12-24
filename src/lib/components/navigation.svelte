@@ -62,7 +62,7 @@
 
 {#snippet brand()}
     <a href={resolve(localizedHref("/"))} class="brand" onclick={closeMenu}>
-        <img src={logo} class="size-10 sm:size-15" alt="" />
+        <img src={logo} class="size-10 shrink-0 sm:size-12" alt="" />
         <span class="hidden title sm:inline">{m.seggs()}</span>
         <span class="title sm:hidden">{m.seggs_short()}</span>
     </a>
@@ -289,8 +289,16 @@
         @apply flex w-full items-center justify-between gap-2;
     }
 
+    .brand {
+        @apply shrink-0 whitespace-nowrap;
+    }
+
+    .nav .title {
+        @apply text-2xl sm:text-3xl 2xl:text-4xl;
+    }
+
     .nav .main {
-        @apply flex items-center gap-8;
+        @apply flex min-w-0 items-center gap-5 2xl:gap-8;
     }
 
     .desktop-only {
@@ -298,7 +306,7 @@
     }
 
     .links {
-        @apply flex items-center gap-5 text-lg font-semibold lg:text-xl;
+        @apply flex items-center gap-4 text-base font-semibold whitespace-nowrap 2xl:gap-5 2xl:text-lg;
 
         :hover {
             @apply underline;
@@ -310,7 +318,7 @@
     }
 
     .actions {
-        @apply flex items-center gap-2 sm:gap-3;
+        @apply flex shrink-0 items-center gap-2 sm:gap-3;
     }
 
     .signin {
