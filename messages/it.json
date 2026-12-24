@@ -21,42 +21,43 @@
             "signin": "Accedi con Discord",
             "signin_short": "Accedi",
             "signout": "Logout",
-            "signout_confirm": "Sei sicuro di voler uscire dall'account?"
+            "signout_confirm": "Sei sicuro di voler uscire dall'account?",
+            "signout_confirm_btn": "Conferma logout"
         }
     },
     "placeholder": "Lavori in corso...",
     "back": "Indietro",
     "home": {
-        "hero": "Un <b>bot di Discord</b> divertente <b>per la condivisione di contenuti</b> che <b>cresce la tua community</b>!",
+        "hero": "Un <b>bot Discord</b> divertente per <b>condividere contenuti</b> e far <b>crescere la tua community</b>.",
         "about": {
             "title": "Informazioni su Server Eggs",
-            "desc": "<b>Server Eggs</b> permette al tuo server di <b>creare e condividere contenuti</b>, chiamati \"<b>Uova</b>\", contenenti testo, contenuti multimediali, o entrambi.<br />Tali <b>Uova</b> sono poi ottenibili <b>ovunque ci sia il bot</b>, e se sono state create in un <b>server pubblico</b>, gli utenti che vedono l'<b>Uovo</b> si possono unire, perciò <b>la tua community crescerà</b>!"
+            "desc": "<b>Server Eggs</b> permette ai membri di creare e condividere contenuti chiamati \"<b>Uova</b>\" — testo, media o entrambi.<br />Le Uova compaiono in ogni server con il bot, e quelle dei <b>server pubblici</b> includono un invito per far crescere la tua community."
         },
         "features": {
             "title": "Funzioni",
             "fun": {
-                "title": "Divertente!",
-                "desc": "Chiunque usi <b>Server Eggs</b> se ne innamora subito!<br />Il suo bellissimo concetto, seppur semplice, è ciò che i membri del tuo server hanno sempre desiderato!"
+                "title": "Condivisione tra server",
+                "desc": "Crea un <b>Uovo</b> nel tuo server e lascia che chiunque usi <b>Server Eggs</b> lo scopra e lo collezioni."
             },
             "customizable": {
-                "title": "Personalizzabile!",
-                "desc": "<b>Server Eggs</b> offre <b>molte opzioni di configurazione</b> sia per i Gestori di Server che per gli utenti!<br />Impostazioni di <b>lingua</b>, di <b>privacy</b>, e molto altro ancora!"
+                "title": "Personalizzabile",
+                "desc": "Configura <b>lingue</b>, <b>privacy</b>, <b>classificazioni</b>, <b>Eggboard</b> e <b>durata delle battaglie</b> per server o per utente."
             },
             "friendly": {
-                "title": "Amichevole!",
-                "desc": "Dal momento che la tua community incontrerà <b>Server Eggs</b>, saprà come usarlo.<br />Con un comando di <code>/aiuto</code> ben dettagliato, e comandi base facili come <code>/crea</code> e <code>/ricevi</code>, non ci si può sbagliare!"
+                "title": "Comandi semplici",
+                "desc": "Crea Uova con <code>/crea</code>, ottienile casualmente con <code>/ricevi</code> e consulta <code>/aiuto</code> in qualsiasi momento."
             },
             "mod": {
-                "title": "Moderabile!",
-                "desc": "Coi <i>contenuti generati dagli utenti</i> vengono grandi rischi e responsabilità, e <b>noi sappiamo affrontarle perfettamente</b>.<br /><b>Server Eggs</b> provvede utenti e Gestori di Server di <b>molti strumenti</b> per assicurare <b>che i contenuti siano sicuri</b>.<br />Un <b>sistema di segnalazioni globale</b>, <b>filtri per i server</b> e <b>per i canali</b> e le <b>classificazioni dei contenuti</b> sono solo alcuni esempi dei nostri sforzi perché tutti abbiano una buona esperienza."
+                "title": "Moderazione integrata",
+                "desc": "<b>Segnalazioni globali</b>, <b>classificazioni dei contenuti</b> e <b>filtri per server</b> o <b>per canale</b> ti aiutano a controllare ciò che appare."
             },
             "extras": {
-                "title": "Funzioni extra-divertenti!",
-                "desc": "<b>Colleziona Uova</b> e usale per affrontare i tuoi amici in una <b>battaglia</b> decisa dai voti della community.<br />Scala le <b>classifiche</b> delle <b>collezioni di Uova</b>, <b>creazioni</b>, e <b>vittorie in battaglia</b>! Il divertimento è infinito!"
+                "title": "Battaglie e classifiche",
+                "desc": "<b>Colleziona Uova</b>, vota nelle <b>battaglie</b> della community, sfida gli amici 1v1 e scala le <b>classifiche</b>."
             },
             "premium": {
-                "title": "Benefici per chi ci Sostiene!",
-                "desc": "Se decidi di <b>sostenere la missione open source di Server Eggs</b> per soli <i>{price}/mese</i> (il prezzo minimo permesso da Discord), puoi avere <b>benefici extra</b>, tipo <b>ricevere un nuovo Uovo giornaliero per la tua collezione</b>, <b>avere una maggior possibilità di trovare Uova segrete</b>, e <b>limiti più comodi</b>!"
+                "title": "Vantaggi Sostenitore",
+                "desc": "Sostieni Server Eggs per <i>{price}/mese</i> (il prezzo minimo permesso da Discord) per sbloccare il <b>badge 💎 Sostenitore</b>, <b>Uova giornaliere potenziate</b>, <b>25% di probabilità di Uova segrete</b>, un <b>Server Boost</b> e <b>limiti più comodi</b>."
             }
         },
         "embed": {
@@ -68,8 +69,8 @@
             "source": "Sorgente"
         },
         "cta": {
-            "title": "Che stai aspettando?",
-            "button": "Aggiungi <b>Server Eggs</b>!",
+            "title": "Aggiungi Server Eggs al tuo server",
+            "button": "Aggiungi <b>Server Eggs</b>",
             "explore": "Esplora le Uova"
         }
     },
@@ -109,7 +110,7 @@
                 },
                 "description": {
                     "title": "Descrizione del Server",
-                    "desc": "Una breve e accattivante descrizione mostrata insieme alle Uova del tuo server.",
+                    "desc": "Mostrata insieme alle Uova del tuo server.",
                     "placeholder": "Inserisci qui una descrizione..."
                 },
                 "characters": "{count}/300"
@@ -155,7 +156,7 @@
             },
             "eggboard": {
                 "title": "Eggboard",
-                "desc": "Trasforma automaticamente in Uova e mostra in un canale dedicato i messaggi che ricevono abbastanza reazioni 🥚.",
+                "desc": "Mostra come Uova i messaggi che raggiungono la soglia di reazioni 🥚.",
                 "channel": {
                     "title": "Canale Eggboard",
                     "desc": "Scegli un canale di testo per mostrare i messaggi premiati, oppure disattiva l'Eggboard."
@@ -163,12 +164,12 @@
                 "none": "Disattivato",
                 "threshold": {
                     "title": "Soglia di Reazioni",
-                    "desc": "Numero di reazioni 🥚 necessarie (esclusi i bot e l'autore)."
+                    "desc": "Esclude i bot e l'autore."
                 },
                 "reactions": "Reazioni 🥚",
                 "secret": {
                     "title": "Segreto a 2× la Soglia",
-                    "desc": "Rendi automaticamente Segreto un Uovo dell'Eggboard quando raggiunge il doppio della soglia di reazioni."
+                    "desc": "Promuovi a Segreto al doppio della soglia."
                 }
             },
             "save": "Salva modifiche",
@@ -201,16 +202,16 @@
     "explicit": {
         "badge": "18+ Esplicito",
         "modal_title": "Abilitare i Contenuti Espliciti 18+?",
-        "modal_desc": "Le Uova classificate come Esplicite possono contenere contenuti per adulti destinati esclusivamente a utenti maggiorenni. I media espliciti restano sfocati finché non vengono cliccati e questa preferenza viene salvata in un cookie locale.",
+        "modal_desc": "Le Uova Esplicite possono contenere contenuti 18+. I media restano sfocati finché non vengono cliccati.",
         "modal_confirm": "Ho 18+ anni — Mostra Espliciti",
         "modal_cancel": "Mantieni Nascosti",
-        "enable_btn": "Mostra Contenuti 18+ (Off)",
-        "disable_btn": "Contenuti 18+ Abilitati",
+        "enable_btn": "18+ Off",
+        "disable_btn": "18+ On",
         "gate_title": "Contenuto Esplicito 18+ Nascosto",
-        "gate_desc": "Questo contenuto è classificato Esplicito. Abilita la modalità 18+ nel browser per vederlo.",
+        "gate_desc": "Abilita la modalità 18+ nel browser per vedere questo Uovo.",
         "reveal_media": "Clicca per mostrare",
-        "questionable_warning": "⚠️ Contenuto Dubbio",
-        "explicit_warning": "🌶️ Contenuto Esplicito (18+)"
+        "questionable_warning": "Contenuto Dubbio",
+        "explicit_warning": "Contenuto Esplicito (18+)"
     },
     "app": {
         "common": {
@@ -262,14 +263,14 @@
             "created": "Le mie Uova"
         },
         "random": {
-            "title": "Ottieni Uovo Casuale",
-            "desc": "Estrai un Uovo casuale direttamente dal web! Gli utenti connessi lo collezionano automaticamente (con il 2% di possibilità di trovare un Uovo Segreto).",
+            "title": "Uovo Casuale",
+            "desc": "2% di Uova segrete",
             "roll_btn": "Estrai Uovo Casuale",
             "roll_cooldown": "Attendi {seconds}s…",
-            "new_collected": "✨ Aggiunto alla tua collezione!",
+            "new_collected": "Aggiunto alla collezione",
             "already_collected": "Già nella tua collezione",
-            "secret_found": "⭐ UOVO SEGRETO TROVATO!",
-            "preview_only": "Modalità anteprima — accedi per collezionare le Uova estratte."
+            "secret_found": "Uovo Segreto",
+            "preview_only": "Accedi per collezionare le Uova estratte."
         },
         "search": {
             "placeholder": "Cerca testo o #ID…",
@@ -301,6 +302,7 @@
             "edit": "Modifica Uovo",
             "delete": "Elimina Uovo",
             "delete_confirm": "Eliminare l'Uovo #{id}? L'azione è irreversibile.",
+            "delete_confirm_btn": "Conferma eliminazione",
             "edit_text": "Testo dell'Uovo",
             "edit_link": "URL media",
             "edit_credit": "Crediti media",
@@ -350,12 +352,18 @@
         },
         "create_challenge": {
             "title": "Crea Link di Sfida",
-            "desc": "Scegli una delle tue Uova (o casuale) e invia il link a un amico. Chi vince ruba l'Uovo dell'avversario!",
+            "desc": "Chi vince ruba l'Uovo dell'avversario.",
             "pick_egg": "Il tuo Uovo",
             "random_egg": "Uovo casuale dal mio pool (MMR)",
             "submit": "Crea Link d'Invito",
             "ready": "Link di sfida creato!",
             "open_invite": "Apri Invito"
+        },
+        "challenge_status": {
+            "open": "Aperta",
+            "accepted": "Accettata",
+            "cancelled": "Annullata",
+            "expired": "Scaduta"
         },
         "challenges": {
             "outgoing": "Sfide Inviate",
@@ -371,10 +379,10 @@
             "vote_b": "Vota Uovo B",
             "voted": "Il tuo voto",
             "winner_egg": "Vincitore: Uovo #{id}",
-            "winner_tie": "La battaglia è finita in pareggio!",
+            "winner_tie": "La battaglia è finita in pareggio.",
             "winner_user": "Sfidante Vincitore",
             "steal_btn": "Ruba l'Uovo dell'Avversario",
-            "steal_done": "Preso! L'Uovo dell'avversario è stato aggiunto alla tua collezione.",
+            "steal_done": "L'Uovo dell'avversario è stato aggiunto alla tua collezione.",
             "stolen_badge": "Uovo Rubato",
             "fighter_a": "Contendente A",
             "fighter_b": "Contendente B"
@@ -414,17 +422,17 @@
         "title": "Il mio Profilo - Server Eggs",
         "subtitle": "Le tue statistiche personali di Server Eggs, link rapidi e preferenze.",
         "view_public": "Profilo Pubblico",
-        "view_collection": "Apri Collezione",
-        "view_created": "Apri Uova Create",
+        "view_collection": "Collezione",
+        "view_created": "Create",
         "settings": {
             "title": "Preferenze Account",
             "public": "Profilo Pubblico e Crediti Creatore",
-            "public_desc": "Consenti di mostrare il tuo nome Discord e link profilo su Uova e classifiche.",
+            "public_desc": "Mostra nome utente e link profilo su Uova e classifiche.",
             "allow_explicit_dms": "Consenti DM Giornalieri Espliciti",
-            "allow_explicit_dms_desc": "Consenti ai DM giornalieri per i sostenitori di includere Uova ESPLICITE.",
+            "allow_explicit_dms_desc": "Includi Uova ESPLICITE nei DM giornalieri.",
             "lang": "Lingua del Bot",
             "explicit_web": "Mostra Contenuti Espliciti 18+ sul Web",
-            "explicit_web_desc": "Preferenza del browser per visualizzare Uova e battaglie ESPLICITE su questo sito."
+            "explicit_web_desc": "Salvato in un cookie locale del browser."
         }
     },
     "stats": {

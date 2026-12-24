@@ -36,7 +36,7 @@
 <main class="shell">
     <header class="page-head">
         <div>
-            <h1>🎉 {m["events.title"]()}</h1>
+            <h1>{m["events.title"]()}</h1>
             <p class="sub">{m["events.subtitle"]()}</p>
         </div>
         <a href={resolve(localizedHref("/eggs") as "/")} class="btn-muted">
@@ -56,11 +56,11 @@
 
     {#if data.activeCards.length > 0}
         <section class="grid gap-6">
-            <h2 class="section-title">🔥 {m["events.active_heading"]()}</h2>
+            <h2 class="section-title">{m["events.active_heading"]()}</h2>
 
             {#each data.activeCards as card (card.event.id)}
                 {@const countdown = formatCountdown(card.event.ends_at, nowMs)}
-                <article class="event-card" style:--event-accent={card.event.accent_color}>
+                <article class="event-card">
                     <div class="event-head">
                         <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-2">
@@ -79,8 +79,8 @@
                             {#if card.event.description}
                                 <p class="mt-2 text-sm text-gray-200">{card.event.description}</p>
                             {/if}
-                            <p class="mt-2 text-xs font-semibold text-gray-300">
-                                ⏳ {countdown.ended
+                            <p class="mt-2 text-xs font-medium text-gray-400">
+                                {countdown.ended
                                     ? m["events.ended_label"]()
                                     : m["events.ends_in"]({ time: countdown.label })}
                                 · {m["events.window_dates"]({
@@ -90,9 +90,7 @@
                             </p>
                         </div>
 
-                        <div
-                            class="flex flex-wrap items-center justify-center gap-2 sm:justify-end"
-                        >
+                        <div class="flex flex-wrap items-center gap-2">
                             <a
                                 href={resolve(
                                     localizedHref(
@@ -111,23 +109,19 @@
                                 )}
                                 class="btn-muted"
                             >
-                                ⚔️ {m["events.battle_tag"]({ tag: card.event.tag })}
+                                {m["events.battle_tag"]({ tag: card.event.tag })}
                             </a>
                         </div>
                     </div>
 
-                    <div class="stats-row">
-                        <span class="stat-pill">
-                            🥚 {m["events.stats_eggs"]({ count: card.total_eggs })}
-                        </span>
-                        <span class="stat-pill">
-                            👥 {m["events.stats_creators"]({ count: card.participant_count })}
-                        </span>
-                    </div>
+                    <p class="stats-inline">
+                        {m["events.stats_eggs"]({ count: card.total_eggs })}
+                        · {m["events.stats_creators"]({ count: card.participant_count })}
+                    </p>
 
                     <div class="grid gap-4 border-t border-white/10 pt-4">
-                        <h4 class="text-sm font-bold tracking-wide text-gray-300 uppercase">
-                            🏆 {m["events.top_creators"]()}
+                        <h4 class="text-xs font-bold tracking-wide text-gray-400 uppercase">
+                            {m["events.top_creators"]()}
                         </h4>
                         {#if card.top_creators.length === 0}
                             <p class="text-sm text-gray-400">
@@ -136,21 +130,23 @@
                         {:else}
                             <ol class="creator-list">
                                 {#each card.top_creators as entry (entry.key)}
-                                    <li class="creator-row">
-                                        <span class="rank">#{entry.rank}</span>
-                                        <div class="min-w-0 flex-1">
-                                            {#if entry.profile?.linkable && entry.profile.id}
-                                                <a
-                                                    href={resolve(
-                                                        localizedHref(
-                                                            `/users/${entry.profile.id}`
-                                                        ) as "/"
-                                                    )}
-                                                    class="creator-link"
-                                                >
+                                    <li class="list-none">
+                                        {#if entry.profile?.linkable && entry.profile.id}
+                                            <a
+                                                href={resolve(
+                                                    localizedHref(
+                                                        `/users/${entry.profile.id}`
+                                                    ) as "/"
+                                                )}
+                                                class="creator-row clickable"
+                                            >
+                                                <span class="rank">#{entry.rank}</span>
+                                                <span class="creator-identity">
                                                     {#if entry.profile.avatarUrl}
                                                         <img
                                                             src={entry.profile.avatarUrl}
+                                                            width="24"
+                                                            height="24"
                                                             alt=""
                                                             class="avatar"
                                                             referrerpolicy="no-referrer"
@@ -162,20 +158,32 @@
                                                     {#if entry.profile.isSupporter}
                                                         <SupporterBadge />
                                                     {/if}
-                                                </a>
-                                            {:else}
-                                                <span class="text-sm text-gray-400">
+                                                </span>
+                                                <span class="text-xs font-bold text-gray-200">
+                                                    {m["events.creator_score"]({
+                                                        eggs: entry.egg_count,
+                                                        votes: entry.total_votes
+                                                    })}
+                                                </span>
+                                                <span class="text-gray-400" aria-hidden="true"
+                                                    >›</span
+                                                >
+                                            </a>
+                                        {:else}
+                                            <div class="creator-row">
+                                                <span class="rank">#{entry.rank}</span>
+                                                <span class="min-w-0 flex-1 text-sm text-gray-400">
                                                     {entry.profile?.displayName ??
                                                         m["app.common.private_user"]()}
                                                 </span>
-                                            {/if}
-                                        </div>
-                                        <span class="text-xs font-bold text-gray-200">
-                                            {m["events.creator_score"]({
-                                                eggs: entry.egg_count,
-                                                votes: entry.total_votes
-                                            })}
-                                        </span>
+                                                <span class="text-xs font-bold text-gray-200">
+                                                    {m["events.creator_score"]({
+                                                        eggs: entry.egg_count,
+                                                        votes: entry.total_votes
+                                                    })}
+                                                </span>
+                                            </div>
+                                        {/if}
                                     </li>
                                 {/each}
                             </ol>
@@ -184,8 +192,8 @@
 
                     {#if card.top_eggs.length > 0}
                         <div class="grid gap-4 border-t border-white/10 pt-4">
-                            <h4 class="text-sm font-bold tracking-wide text-gray-300 uppercase">
-                                ▲ {m["events.top_eggs"]()}
+                            <h4 class="text-xs font-bold tracking-wide text-gray-400 uppercase">
+                                {m["events.top_eggs"]()}
                             </h4>
                             <div class="eggs-grid">
                                 {#each card.top_eggs as item (item.id)}
@@ -209,20 +217,22 @@
             {#if data.extraActive.length > 0}
                 <div class="compact-grid">
                     {#each data.extraActive as ev (ev.id)}
-                        <article class="compact-card" style:--event-accent={ev.accent_color}>
-                            <div class="flex flex-wrap items-center gap-2">
-                                <h3 class="font-bold text-white">{ev.emoji} {ev.name}</h3>
-                                <span class="text-xs font-semibold text-gray-300">#{ev.tag}</span>
+                        <a
+                            href={resolve(
+                                localizedHref(`/eggs?tag=${encodeURIComponent(ev.tag)}`) as "/"
+                            )}
+                            class="compact-card clickable"
+                        >
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex min-w-0 flex-wrap items-center gap-2">
+                                    <h3 class="font-bold text-white">{ev.emoji} {ev.name}</h3>
+                                    <span class="text-xs font-semibold text-gray-400"
+                                        >#{ev.tag}</span
+                                    >
+                                </div>
+                                <span class="text-gray-400" aria-hidden="true">›</span>
                             </div>
-                            <a
-                                href={resolve(
-                                    localizedHref(`/eggs?tag=${encodeURIComponent(ev.tag)}`) as "/"
-                                )}
-                                class="text-xs font-bold text-blurple-light hover:underline"
-                            >
-                                {m["events.explore_tag"]({ tag: ev.tag })} →
-                            </a>
-                        </article>
+                        </a>
                     {/each}
                 </div>
             {/if}
@@ -231,11 +241,11 @@
 
     {#if data.upcoming.length > 0}
         <section class="grid gap-4">
-            <h2 class="section-title">🗓️ {m["events.upcoming_heading"]()}</h2>
+            <h2 class="section-title">{m["events.upcoming_heading"]()}</h2>
             <div class="compact-grid">
                 {#each data.upcoming as ev (ev.id)}
                     {@const countdown = formatCountdown(ev.starts_at, nowMs)}
-                    <article class="compact-card" style:--event-accent={ev.accent_color}>
+                    <article class="compact-card">
                         <div class="flex flex-wrap items-center gap-2">
                             <h3 class="text-lg font-extrabold text-white">{ev.emoji} {ev.name}</h3>
                             <span
@@ -249,7 +259,7 @@
                         {#if ev.description}
                             <p class="text-sm text-gray-300">{ev.description}</p>
                         {/if}
-                        <p class="text-xs font-semibold text-gray-300">
+                        <p class="text-xs font-medium text-gray-400">
                             {m["events.starts_in"]({ time: countdown.label })} · {m[
                                 "events.window_dates"
                             ]({
@@ -265,13 +275,21 @@
 
     {#if data.ended.length > 0}
         <section class="grid gap-4">
-            <h2 class="section-title">📜 {m["events.past_heading"]()}</h2>
+            <h2 class="section-title">{m["events.past_heading"]()}</h2>
             <div class="compact-grid">
                 {#each data.ended as ev (ev.id)}
-                    <article class="compact-card" style:--event-accent={ev.accent_color}>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 class="font-bold text-white">{ev.emoji} {ev.name}</h3>
-                            <span class="text-xs font-semibold text-gray-400">#{ev.tag}</span>
+                    <a
+                        href={resolve(
+                            localizedHref(`/eggs?tag=${encodeURIComponent(ev.tag)}`) as "/"
+                        )}
+                        class="compact-card clickable"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex min-w-0 flex-wrap items-center gap-2">
+                                <h3 class="font-bold text-white">{ev.emoji} {ev.name}</h3>
+                                <span class="text-xs font-semibold text-gray-400">#{ev.tag}</span>
+                            </div>
+                            <span class="text-gray-400" aria-hidden="true">›</span>
                         </div>
                         <p class="text-xs text-gray-400">
                             {m["events.window_dates"]({
@@ -279,15 +297,7 @@
                                 end: fmtDate(ev.ends_at)
                             })}
                         </p>
-                        <a
-                            href={resolve(
-                                localizedHref(`/eggs?tag=${encodeURIComponent(ev.tag)}`) as "/"
-                            )}
-                            class="text-xs font-bold text-blurple-light hover:underline"
-                        >
-                            {m["events.explore_tag"]({ tag: ev.tag })} →
-                        </a>
-                    </article>
+                    </a>
                 {/each}
             </div>
         </section>
@@ -298,11 +308,11 @@
     @reference "../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-left;
     }
 
     .page-head {
-        @apply flex flex-col items-center gap-4 sm:flex-row sm:flex-wrap sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-4;
 
         h1 {
             @apply text-3xl font-extrabold text-white sm:text-4xl;
@@ -319,39 +329,38 @@
 
     .event-card {
         @apply grid gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-5 shadow-xl;
-        border-top: 4px solid var(--event-accent, #f59e0b);
     }
 
     .event-head {
-        @apply flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:justify-between;
+        @apply flex flex-col items-start gap-4 sm:flex-row sm:justify-between;
     }
 
     .event-tag-pill {
         @apply inline-flex items-center rounded-full border bg-black/35 px-2.5 py-0.5 text-xs font-bold;
     }
 
-    .stats-row {
-        @apply flex flex-wrap justify-center gap-2 sm:justify-start;
-    }
-
-    .stat-pill {
-        @apply rounded-xl bg-black/35 px-3 py-1.5 text-xs font-bold text-gray-200;
+    .stats-inline {
+        @apply text-xs font-medium text-gray-400;
     }
 
     .creator-list {
-        @apply grid gap-2;
+        @apply m-0 grid list-none gap-2 p-0;
     }
 
     .creator-row {
         @apply flex items-center gap-3 rounded-xl bg-black/25 px-3.5 py-2 text-left;
+
+        &.clickable {
+            @apply cursor-pointer transition hover:bg-white/10;
+        }
     }
 
     .rank {
         @apply w-8 shrink-0 text-sm font-extrabold text-amber-300;
     }
 
-    .creator-link {
-        @apply inline-flex max-w-full items-center gap-2 text-sm font-semibold text-white hover:text-blurple-light hover:underline;
+    .creator-identity {
+        @apply inline-flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-white;
     }
 
     .avatar {
@@ -368,7 +377,10 @@
 
     .compact-card {
         @apply grid gap-2 rounded-2xl border border-white/10 bg-mist-800/85 p-4 text-left shadow-lg;
-        border-left: 4px solid var(--event-accent, #f59e0b);
+
+        &.clickable {
+            @apply cursor-pointer transition hover:border-blurple-light/60;
+        }
     }
 
     .empty-box {

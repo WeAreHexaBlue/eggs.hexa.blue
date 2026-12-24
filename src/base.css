@@ -65,7 +65,7 @@
 
 body {
     @apply bg-mist-900;
-    @apply text-center font-gsans text-white;
+    @apply font-gsans text-white;
     @apply overflow-x-hidden;
 }
 

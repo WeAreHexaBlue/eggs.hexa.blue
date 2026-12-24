@@ -186,19 +186,20 @@
             {#if data.profile?.avatarUrl}
                 <img
                     src={data.profile.avatarUrl}
+                    width="64"
+                    height="64"
                     alt=""
                     class="avatar"
                     referrerpolicy="no-referrer"
                 />
             {/if}
-            <div>
-                <div class="name-row">
-                    <h1>{data.profile?.displayName ?? m["app.common.my_profile"]()}</h1>
-                    {#if data.viewerIsSupporter}
+            <div class="name-row">
+                <h1>{data.profile?.displayName ?? m["app.common.my_profile"]()}</h1>
+                {#if data.viewerIsSupporter}
+                    <a href={resolve(localizedHref("/supporter") as "/")} class="hover:opacity-90">
                         <SupporterBadge variant="pill" />
-                    {/if}
-                </div>
-                <p class="sub">{m["profile.subtitle"]()}</p>
+                    </a>
+                {/if}
             </div>
         </div>
 
@@ -210,7 +211,7 @@
                 {m["profile.view_collection"]()}
             </a>
             <a href={resolve(localizedHref("/eggs?tab=favorites") as "/")} class="btn-muted">
-                ★ {m["profile.view_favorites"]()}
+                {m["profile.view_favorites"]()}
             </a>
             <a href={resolve(localizedHref("/eggs?tab=created") as "/")} class="btn-primary">
                 {m["profile.view_created"]()}
@@ -218,33 +219,22 @@
         </div>
     </header>
 
-    <section class="supporter-banner" class:active={data.viewerIsSupporter}>
-        <div>
-            <h2>
-                💎 {data.viewerIsSupporter
-                    ? m["profile.supporter.active_title"]()
-                    : m["profile.supporter.inactive_title"]()}
-            </h2>
-            <p>
-                {data.viewerIsSupporter
-                    ? m["profile.supporter.active_desc"]()
-                    : m["profile.supporter.inactive_desc"]({ price: data.supporterPrice })}
-            </p>
-        </div>
-        <a
-            href={resolve(localizedHref("/supporter") as "/")}
-            class={data.viewerIsSupporter ? "btn-muted" : "btn-primary"}
-        >
-            {data.viewerIsSupporter
-                ? m["profile.supporter.view_perks"]()
-                : m["profile.supporter.learn_more"]()}
-        </a>
-    </section>
+    {#if !data.viewerIsSupporter}
+        <section class="supporter-banner">
+            <div>
+                <h2>{m["profile.supporter.inactive_title"]()}</h2>
+                <p>{m["profile.supporter.inactive_desc"]({ price: data.supporterPrice })}</p>
+            </div>
+            <a href={resolve(localizedHref("/supporter") as "/")} class="btn-primary">
+                {m["profile.supporter.learn_more"]()}
+            </a>
+        </section>
+    {/if}
 
     {#if data.viewerIsSupporter || data.serverBoost}
         <section class="supporter-banner" class:active={Boolean(data.serverBoost)}>
             <div>
-                <h2>💎 {m["profile.boost.title"]()}</h2>
+                <h2>{m["profile.boost.title"]()}</h2>
                 {#if data.serverBoost}
                     <p>
                         {m["profile.boost.active_desc"]({
@@ -282,7 +272,7 @@
     <section class="grid gap-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-xl font-extrabold text-white">
-                📌 {m["profile.showcase.title"]()} ({data.showcase.total_saved} / {data.showcase
+                {m["profile.showcase.title"]()} ({data.showcase.total_saved} / {data.showcase
                     .active_limit})
             </h2>
         </div>
@@ -330,7 +320,7 @@
         <section class="settings-card">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2>
-                    🔔 {m["profile.notifications.title"]()}
+                    {m["profile.notifications.title"]()}
                     {#if data.inbox.unread_count > 0}
                         <span class="ml-1 rounded-full bg-red-500 px-2 py-0.5 text-xs text-white">
                             {data.inbox.unread_count}
@@ -351,20 +341,22 @@
             {#if data.inbox.notifications.length === 0}
                 <p class="text-sm text-gray-400">{m["profile.notifications.empty"]()}</p>
             {:else}
-                <ul class="grid gap-2">
+                <ul class="m-0 grid list-none gap-2 p-0">
                     {#each data.inbox.notifications as item (item.id)}
-                        <li
-                            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/25 px-4 py-2.5 text-sm"
-                            class:border-sky-400={!item.read_at}
-                        >
-                            <span class="text-gray-100">{notifText(item)}</span>
+                        <li class="list-none">
                             {#if item.egg_id !== null}
                                 <a
                                     href={resolve(localizedHref(`/eggs/${item.egg_id}`) as "/")}
-                                    class="text-xs font-bold text-blurple-light hover:underline"
+                                    class="notif-row clickable"
+                                    class:unread={!item.read_at}
                                 >
-                                    Egg #{item.egg_id} →
+                                    <span class="text-gray-100">{notifText(item)}</span>
+                                    <span class="notif-meta">#{item.egg_id} ›</span>
                                 </a>
+                            {:else}
+                                <div class="notif-row" class:unread={!item.read_at}>
+                                    <span class="text-gray-100">{notifText(item)}</span>
+                                </div>
                             {/if}
                         </li>
                     {/each}
@@ -374,7 +366,7 @@
     {/if}
 
     <form class="settings-card" onsubmit={savePreferences}>
-        <h2>⚙️ {m["profile.settings.title"]()}</h2>
+        <h2>{m["profile.settings.title"]()}</h2>
 
         <label class="setting-row">
             <div>
@@ -385,7 +377,7 @@
                 type="checkbox"
                 bind:checked={isPublic}
                 onchange={() => (savedMsg = null)}
-                class="toggle-box"
+                class="switch"
             />
         </label>
 
@@ -398,7 +390,7 @@
                 type="checkbox"
                 bind:checked={allowExplicitDms}
                 onchange={() => (savedMsg = null)}
-                class="toggle-box"
+                class="switch"
             />
         </label>
 
@@ -419,7 +411,7 @@
 
         <div class="setting-row-stack">
             <div>
-                <strong>🌶️ {m["profile.settings.explicit_web"]()}</strong>
+                <strong>{m["profile.settings.explicit_web"]()}</strong>
                 <p>{m["profile.settings.explicit_web_desc"]()}</p>
             </div>
             <button
@@ -433,19 +425,18 @@
         </div>
 
         <h3 class="pt-2 text-base font-extrabold text-white">
-            🔔 {m["profile.settings.notifications_heading"]()}
+            {m["profile.settings.notifications_heading"]()}
         </h3>
 
         <label class="setting-row">
             <div>
                 <strong>{m["profile.settings.notify_web"]()}</strong>
-                <p>{m["profile.settings.notify_web_desc"]()}</p>
             </div>
             <input
                 type="checkbox"
                 bind:checked={notifyWeb}
                 onchange={() => (savedMsg = null)}
-                class="toggle-box"
+                class="switch"
             />
         </label>
 
@@ -458,59 +449,55 @@
                 type="checkbox"
                 bind:checked={notifyDm}
                 onchange={() => (savedMsg = null)}
-                class="toggle-box"
+                class="switch"
             />
         </label>
 
         <label class="setting-row">
             <div>
                 <strong>{m["profile.settings.notify_collections"]()}</strong>
-                <p>{m["profile.settings.notify_collections_desc"]()}</p>
             </div>
             <input
                 type="checkbox"
                 bind:checked={notifyCollections}
                 onchange={() => (savedMsg = null)}
-                class="toggle-box"
+                class="switch"
             />
         </label>
 
         <label class="setting-row">
             <div>
                 <strong>{m["profile.settings.notify_votes"]()}</strong>
-                <p>{m["profile.settings.notify_votes_desc"]()}</p>
             </div>
             <input
                 type="checkbox"
                 bind:checked={notifyVotes}
                 onchange={() => (savedMsg = null)}
-                class="toggle-box"
+                class="switch"
             />
         </label>
 
         <label class="setting-row">
             <div>
                 <strong>{m["profile.settings.notify_eggboard_secret"]()}</strong>
-                <p>{m["profile.settings.notify_eggboard_secret_desc"]()}</p>
             </div>
             <input
                 type="checkbox"
                 bind:checked={notifyEggboardSecret}
                 onchange={() => (savedMsg = null)}
-                class="toggle-box"
+                class="switch"
             />
         </label>
 
         <label class="setting-row">
             <div>
                 <strong>{m["profile.settings.notify_battle_wins"]()}</strong>
-                <p>{m["profile.settings.notify_battle_wins_desc"]()}</p>
             </div>
             <input
                 type="checkbox"
                 bind:checked={notifyBattleWins}
                 onchange={() => (savedMsg = null)}
-                class="toggle-box"
+                class="switch"
             />
         </label>
 
@@ -521,7 +508,7 @@
             <p class="text-sm font-semibold text-red-300">{errorMsg}</p>
         {/if}
 
-        <div class="flex justify-center pt-2 sm:justify-end">
+        <div class="flex justify-end pt-2">
             <button type="submit" class="btn-primary" disabled={saving}>
                 {saving ? m["app.common.saving"]() : m["app.common.save"]()}
             </button>
@@ -533,11 +520,11 @@
     @reference "../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
+        @apply mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-16 text-left;
     }
 
     .profile-head {
-        @apply flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl sm:flex-row sm:flex-wrap sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl;
 
         h1 {
             @apply text-2xl font-extrabold text-white sm:text-3xl;
@@ -545,30 +532,26 @@
     }
 
     .identity {
-        @apply flex flex-col items-center gap-3 sm:flex-row sm:gap-4;
+        @apply flex items-center gap-4;
     }
 
     .avatar {
-        @apply size-16 rounded-full border-2 border-white/25 object-cover;
-    }
-
-    .sub {
-        @apply mt-0.5 text-sm text-gray-300;
+        @apply size-16 shrink-0 rounded-full border-2 border-white/25 object-cover;
     }
 
     .quick-links {
-        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
+        @apply flex flex-wrap items-center gap-2;
     }
 
     .name-row {
-        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-start;
+        @apply flex flex-wrap items-center gap-2;
     }
 
     .supporter-banner {
-        @apply flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 text-center shadow-lg sm:flex-row sm:justify-between sm:gap-4 sm:text-left;
+        @apply flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-mist-800/90 px-5 py-4 text-left shadow-lg;
 
         > div {
-            @apply min-w-0;
+            @apply min-w-0 flex-1;
         }
 
         &.active {
@@ -588,6 +571,22 @@
         }
     }
 
+    .notif-row {
+        @apply flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/25 px-4 py-2.5 text-sm;
+
+        &.unread {
+            @apply border-sky-400;
+        }
+
+        &.clickable {
+            @apply cursor-pointer transition hover:bg-white/10;
+        }
+    }
+
+    .notif-meta {
+        @apply shrink-0 text-xs font-bold text-gray-400;
+    }
+
     .settings-card {
         @apply grid gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl;
 
@@ -597,7 +596,7 @@
     }
 
     .setting-row {
-        @apply flex items-center justify-between gap-4 border-b border-white/10 pb-3 text-left last:border-b-0 last:pb-0;
+        @apply flex cursor-pointer items-center justify-between gap-4 border-b border-white/10 pb-3 text-left last:border-b-0 last:pb-0;
 
         strong {
             @apply block text-sm font-bold text-white;
@@ -609,7 +608,7 @@
     }
 
     .setting-row-stack {
-        @apply flex flex-col items-center gap-3 border-b border-white/10 pb-3 text-center last:border-b-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:text-left;
+        @apply flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3 text-left last:border-b-0 last:pb-0;
 
         strong {
             @apply block text-sm font-bold text-white;
@@ -620,8 +619,22 @@
         }
     }
 
-    .toggle-box {
-        @apply size-5 cursor-pointer accent-blurple;
+    .switch {
+        @apply relative h-6 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-mist-950 transition-colors;
+        @apply checked:bg-blurple;
+
+        &::after {
+            content: "";
+            @apply absolute top-0.5 left-0.5 size-5 rounded-full bg-white transition-transform;
+        }
+
+        &:checked::after {
+            @apply translate-x-6;
+        }
+
+        &:focus-visible {
+            @apply outline-2 outline-offset-2 outline-white;
+        }
     }
 
     .field-select {

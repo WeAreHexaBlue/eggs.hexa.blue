@@ -100,7 +100,7 @@
                     {/if}
                 </div>
                 {#if thumb}
-                    <div class="frame mt-2">
+                    <div class="frame embed-frame">
                         <img
                             src={thumb}
                             alt={preview.title ?? `Egg #${egg.id}`}
@@ -149,19 +149,20 @@
     }
 
     .frame {
-        @apply relative overflow-hidden rounded-xl bg-black/40;
+        @apply relative aspect-video max-h-96 w-full overflow-hidden rounded-xl bg-black/35;
 
         img,
         video {
-            @apply mx-auto block max-h-96 w-full object-contain;
+            @apply size-full object-contain;
         }
     }
 
     .compact .frame {
-        img,
-        video {
-            @apply max-h-56;
-        }
+        @apply aspect-[16/10] max-h-56;
+    }
+
+    .frame.embed-frame {
+        @apply mt-2 aspect-video max-h-52;
     }
 
     .blurred {
@@ -202,7 +203,7 @@
     }
 
     .embed-img {
-        @apply max-h-52 rounded-lg object-cover;
+        @apply size-full rounded-lg object-cover;
     }
 
     .link-box {

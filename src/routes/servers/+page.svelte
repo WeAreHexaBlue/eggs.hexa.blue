@@ -148,8 +148,7 @@
 
 <main class="shell">
     <header class="page-head">
-        <h1>🌐 {m["servers.title"]()}</h1>
-        <p class="sub">{m["servers.subtitle"]()}</p>
+        <h1>{m["servers.title"]()}</h1>
     </header>
 
     <form
@@ -192,7 +191,6 @@
             <option value="votes">{m["servers.sort.votes"]()}</option>
             <option value="newest">{m["servers.sort.newest"]()}</option>
         </select>
-        <button type="submit" class="btn-primary">{m["servers.apply"]()}</button>
         {#if hasActiveFilters}
             <button type="button" class="btn-muted" onclick={clearFilters}>
                 {m["eggs.search.clear"]()}
@@ -217,6 +215,8 @@
                             {#if summary?.iconUrl}
                                 <img
                                     src={summary.iconUrl}
+                                    width="44"
+                                    height="44"
                                     alt=""
                                     class="icon"
                                     referrerpolicy="no-referrer"
@@ -228,7 +228,7 @@
                             {/if}
                             <span class="name">{guildName(server.id)}</span>
                         </a>
-                        <span class="lang-pill">{server.lang.toUpperCase()}</span>
+                        <span class="lang-meta">{server.lang.toUpperCase()}</span>
                     </header>
 
                     {#if (server.boost_count ?? 0) > 0}
@@ -241,40 +241,36 @@
 
                     {#if server.description}
                         <p class="desc">{server.description}</p>
-                    {:else}
-                        <p class="desc muted">{m["servers.no_description"]()}</p>
                     {/if}
 
-                    <div class="chips">
-                        <span class="chip" title={m["servers.stats.eggs"]()}>
-                            🥚 {server.egg_count}
-                        </span>
-                        <span class="chip" title={m["servers.stats.collections"]()}>
-                            🧺 {server.collections_count}
-                        </span>
-                        <span class="chip" title={m["servers.stats.votes"]()}>
-                            ▲ {server.total_vote_score}
-                        </span>
-                        {#if server.eggboard_count > 0}
-                            <span class="chip" title={m["servers.stats.eggboard"]()}>
-                                🍳 {server.eggboard_count}
-                            </span>
-                        {/if}
-                    </div>
-
                     <footer class="card-foot">
-                        <a
-                            href={resolve(localizedHref(`/servers/${server.id}`) as "/")}
-                            class="btn-muted"
-                        >
-                            {m["servers.view_server"]()}
-                        </a>
+                        <div class="stats-inline">
+                            <span title={m["servers.stats.eggs"]()}>
+                                {server.egg_count}
+                                {m["servers.stats.eggs"]()}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span title={m["servers.stats.collections"]()}>
+                                {server.collections_count}
+                                {m["servers.stats.collections"]()}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span title={m["servers.stats.votes"]()}>
+                                ▲ {server.total_vote_score}
+                            </span>
+                            {#if server.eggboard_count > 0}
+                                <span aria-hidden="true">·</span>
+                                <span title={m["servers.stats.eggboard"]()}>
+                                    🍳 {server.eggboard_count}
+                                </span>
+                            {/if}
+                        </div>
                         <a
                             href={resolve(localizedHref(`/servers/${server.id}/join`) as "/")}
                             target="_blank"
                             rel="noopener noreferrer"
                             data-sveltekit-reload
-                            class="btn-primary"
+                            class="join-btn"
                         >
                             {m["servers.join_server"]()} ↗
                         </a>
@@ -310,15 +306,11 @@
     @reference "../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 text-left;
     }
 
     .page-head h1 {
         @apply text-3xl font-extrabold text-white sm:text-4xl;
-    }
-
-    .sub {
-        @apply mt-1 text-sm text-gray-300 sm:text-base;
     }
 
     .filter-bar {
@@ -342,7 +334,11 @@
     }
 
     .server-card {
-        @apply flex flex-col gap-3 rounded-2xl border border-white/10 bg-mist-800/95 p-5 shadow-lg transition hover:border-blurple-light/45;
+        @apply relative isolate flex cursor-pointer flex-col gap-3 rounded-2xl border border-white/10 bg-mist-800/95 p-5 shadow-lg transition hover:border-blurple-light/60;
+
+        &:has(.identity:focus-visible) {
+            @apply ring-2 ring-blurple-light;
+        }
     }
 
     .card-head {
@@ -350,7 +346,14 @@
     }
 
     .identity {
-        @apply flex min-w-0 items-center gap-3 text-left hover:underline;
+        @apply flex min-w-0 items-center gap-3 text-left focus-visible:outline-none;
+
+        &::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+        }
     }
 
     .icon,
@@ -366,8 +369,8 @@
         @apply truncate text-base font-extrabold text-white;
     }
 
-    .lang-pill {
-        @apply shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-gray-200;
+    .lang-meta {
+        @apply shrink-0 font-mono text-xs font-semibold text-gray-400;
     }
 
     .boost-pill {
@@ -376,22 +379,18 @@
 
     .desc {
         @apply line-clamp-3 flex-1 text-left text-sm text-gray-200;
-
-        &.muted {
-            @apply text-gray-400 italic;
-        }
     }
 
-    .chips {
-        @apply flex flex-wrap gap-2;
-    }
-
-    .chip {
-        @apply rounded-lg bg-black/30 px-2 py-1 text-xs font-semibold text-gray-200;
+    .stats-inline {
+        @apply flex flex-wrap items-center gap-1.5 text-xs font-medium text-gray-400;
     }
 
     .card-foot {
         @apply mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3;
+    }
+
+    .join-btn {
+        @apply relative z-10 cursor-pointer rounded-xl bg-blurple px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blurple-dark;
     }
 
     .empty-box {
@@ -404,10 +403,6 @@
 
     .page-info {
         @apply text-sm font-semibold text-gray-300;
-    }
-
-    .btn-primary {
-        @apply cursor-pointer rounded-xl bg-blurple px-3.5 py-2 text-xs font-bold text-white hover:bg-blurple-dark sm:text-sm;
     }
 
     .btn-muted {

@@ -216,6 +216,13 @@
     function tabHref(nextTab: "open" | "finished" | "all" | "challenges"): string {
         return localizedHref(nextTab === "open" ? "/battles" : `/battles?tab=${nextTab}`);
     }
+
+    function challengeStatusLabel(status: string): string {
+        if (status === "ACCEPTED") return m["battles.challenge_status.accepted"]();
+        if (status === "CANCELLED") return m["battles.challenge_status.cancelled"]();
+        if (status === "EXPIRED") return m["battles.challenge_status.expired"]();
+        return m["battles.challenge_status.open"]();
+    }
 </script>
 
 <svelte:head>
@@ -228,10 +235,7 @@
 
 <main class="shell">
     <header class="page-head">
-        <div>
-            <h1>⚔️ {m["battles.title"]()}</h1>
-            <p class="sub">{m["battles.subtitle"]()}</p>
-        </div>
+        <h1>{m["battles.title"]()}</h1>
 
         <div class="head-actions">
             <button
@@ -240,7 +244,7 @@
                 class:active={data.showExplicit}
                 onclick={toggleExplicit}
             >
-                🌶️ {data.showExplicit ? m["explicit.disable_btn"]() : m["explicit.enable_btn"]()}
+                {data.showExplicit ? m["explicit.disable_btn"]() : m["explicit.enable_btn"]()}
             </button>
             {#if data.viewerDiscordId}
                 <button
@@ -248,14 +252,14 @@
                     class="btn-primary"
                     onclick={() => (publicOpen = !publicOpen)}
                 >
-                    🎲 {m["battles.start_public.title"]()}
+                    {m["battles.start_public.title"]()}
                 </button>
                 <button
                     type="button"
                     class="btn-secondary"
                     onclick={() => (challengeOpen = !challengeOpen)}
                 >
-                    🔗 {m["battles.create_challenge.title"]()}
+                    {m["battles.create_challenge.title"]()}
                 </button>
             {:else}
                 <button type="button" class="btn-primary" onclick={signInHere}>
@@ -267,8 +271,7 @@
 
     {#if publicOpen && data.viewerDiscordId}
         <form class="action-card" onsubmit={startPublicBattle}>
-            <h2>🎲 {m["battles.start_public.title"]()}</h2>
-            <p class="muted">{m["battles.start_public.desc"]()}</p>
+            <h2>{m["battles.start_public.title"]()}</h2>
             <div class="form-grid">
                 <label class="field-label">
                     <span>{m["battles.start_public.egg_a"]()}</span>
@@ -313,13 +316,13 @@
             {#if data.showExplicit}
                 <label class="check-row">
                     <input type="checkbox" bind:checked={allowExplicitBattle} />
-                    <span>🌶️ {m["battles.start_public.allow_explicit"]()}</span>
+                    <span>{m["battles.start_public.allow_explicit"]()}</span>
                 </label>
             {/if}
             {#if publicError}
                 <p class="error-msg">{publicError}</p>
             {/if}
-            <div class="flex flex-wrap justify-center gap-2 sm:justify-end">
+            <div class="flex flex-wrap justify-end gap-2">
                 <button type="button" class="btn-muted" onclick={() => (publicOpen = false)}>
                     {m["app.common.cancel"]()}
                 </button>
@@ -334,7 +337,7 @@
 
     {#if challengeOpen && data.viewerDiscordId}
         <form class="action-card" onsubmit={createChallenge}>
-            <h2>🔗 {m["battles.create_challenge.title"]()}</h2>
+            <h2>{m["battles.create_challenge.title"]()}</h2>
             <p class="muted">{m["battles.create_challenge.desc"]()}</p>
             <div class="form-grid">
                 <label class="field-label sm:col-span-2">
@@ -406,32 +409,6 @@
         </form>
     {/if}
 
-    {#if data.showdown}
-        <section
-            class="grid gap-3 rounded-2xl border border-amber-400/40 bg-amber-400/5 p-4 shadow-lg"
-        >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h2 class="text-lg font-extrabold text-amber-200">
-                        🌐 {m["battles.showdown.title"]()}
-                    </h2>
-                    <p class="text-xs text-gray-300">
-                        {m["battles.showdown.desc"]({
-                            date: data.showdown.showdown_date ?? ""
-                        })}
-                    </p>
-                </div>
-                <a
-                    href={resolve(localizedHref(`/battles/${data.showdown.id}`) as "/")}
-                    class="btn-primary text-xs"
-                >
-                    {m["battles.showdown.vote_cta"]()} →
-                </a>
-            </div>
-            <BattleCard battle={data.showdown} />
-        </section>
-    {/if}
-
     <nav class="tabs" aria-label="Battle filters">
         <a href={resolve(tabHref("open") as "/")} class:active={data.tab === "open"}>
             {m["battles.tabs.open"]()}
@@ -446,6 +423,15 @@
             {m["battles.tabs.challenges"]()}
         </a>
     </nav>
+
+    {#if data.showdown}
+        <section class="showdown-section">
+            <h2 class="showdown-eyebrow">
+                {m["battles.showdown.title"]()} · {data.showdown.showdown_date ?? ""} UTC
+            </h2>
+            <BattleCard battle={data.showdown} />
+        </section>
+    {/if}
 
     {#if data.tab === "challenges"}
         {#if !data.viewerDiscordId}
@@ -471,27 +457,34 @@
                         </h2>
                         <div class="battles-grid">
                             {#each data.challenges.outgoing as ch (ch.id)}
-                                <div class="challenge-item">
+                                {@const targetHref =
+                                    ch.status !== "OPEN" && ch.battle_id
+                                        ? `/battles/${ch.battle_id}`
+                                        : `/battles/challenge/${ch.code}`}
+                                <article class="challenge-item">
                                     <div class="flex items-center justify-between gap-2">
                                         <a
-                                            href={resolve(
-                                                localizedHref(
-                                                    `/battles/challenge/${ch.code}`
-                                                ) as "/"
-                                            )}
-                                            class="font-bold text-white hover:underline"
+                                            href={resolve(localizedHref(targetHref as "/") as "/")}
+                                            class="challenge-primary-link font-bold text-white"
                                         >
                                             Egg #{ch.egg_a_id} ({ch.duration_minutes}m)
                                         </a>
-                                        <span class="status-tag">{ch.status}</span>
+                                        <span class="flex items-center gap-2">
+                                            {#if ch.status !== "OPEN"}
+                                                <span class="status-tag">
+                                                    {challengeStatusLabel(ch.status)}
+                                                </span>
+                                            {/if}
+                                            <span class="text-gray-400" aria-hidden="true">›</span>
+                                        </span>
                                     </div>
                                     <p class="truncate text-xs text-gray-300">
                                         {#if ch.egg_a_redacted === "explicit"}
-                                            🌶️ {m["explicit.badge"]()}
+                                            {m["explicit.badge"]()}
                                         {:else if ch.egg_a_redacted === "secret"}
-                                            ⭐ {m["app.common.secret_hidden"]()}
+                                            {m["app.common.secret_hidden"]()}
                                         {:else if ch.egg_a_redacted === "pending_scan"}
-                                            🛡️ {m["app.common.pending_scan"]()}
+                                            {m["app.common.pending_scan"]()}
                                         {:else if !ch.egg_a}
                                             {m["app.common.deleted_egg"]()}
                                         {:else if ch.egg_a.text}
@@ -504,8 +497,8 @@
                                             {m["app.common.media_egg"]()}
                                         {/if}
                                     </p>
-                                    <div class="flex flex-wrap gap-2 pt-1">
-                                        {#if ch.status === "OPEN"}
+                                    {#if ch.status === "OPEN"}
+                                        <div class="relative z-10 flex flex-wrap gap-2 pt-1">
                                             <button
                                                 type="button"
                                                 class="btn-muted"
@@ -523,18 +516,9 @@
                                             >
                                                 {m["battles.challenges.cancel_btn"]()}
                                             </button>
-                                        {:else if ch.battle_id}
-                                            <a
-                                                href={resolve(
-                                                    localizedHref(`/battles/${ch.battle_id}`) as "/"
-                                                )}
-                                                class="btn-primary"
-                                            >
-                                                {m["battles.challenges.view_battle"]()} →
-                                            </a>
-                                        {/if}
-                                    </div>
-                                </div>
+                                        </div>
+                                    {/if}
+                                </article>
                             {/each}
                         </div>
                     </section>
@@ -547,35 +531,33 @@
                         </h2>
                         <div class="battles-grid">
                             {#each data.challenges.incoming as ch (ch.id)}
-                                <div class="challenge-item">
+                                {@const targetHref = ch.battle_id
+                                    ? `/battles/${ch.battle_id}`
+                                    : `/battles/challenge/${ch.code}`}
+                                <a
+                                    href={resolve(localizedHref(targetHref as "/") as "/")}
+                                    class="challenge-item clickable"
+                                >
                                     <div class="flex items-center justify-between gap-2">
-                                        <a
-                                            href={resolve(
-                                                localizedHref(
-                                                    `/battles/challenge/${ch.code}`
-                                                ) as "/"
-                                            )}
-                                            class="inline-flex items-center gap-1 font-bold text-white hover:underline"
+                                        <span
+                                            class="inline-flex items-center gap-1 font-bold text-white"
                                         >
                                             vs {data.profiles[`challenge:${ch.code}`]
                                                 ?.displayName ?? m["app.common.private_user"]()}
                                             {#if data.profiles[`challenge:${ch.code}`]?.isSupporter}
                                                 <SupporterBadge />
                                             {/if}
-                                        </a>
-                                        <span class="status-tag">{ch.status}</span>
+                                        </span>
+                                        <span class="flex items-center gap-2">
+                                            {#if ch.status !== "OPEN"}
+                                                <span class="status-tag">
+                                                    {challengeStatusLabel(ch.status)}
+                                                </span>
+                                            {/if}
+                                            <span class="text-gray-400" aria-hidden="true">›</span>
+                                        </span>
                                     </div>
-                                    {#if ch.battle_id}
-                                        <a
-                                            href={resolve(
-                                                localizedHref(`/battles/${ch.battle_id}`) as "/"
-                                            )}
-                                            class="btn-primary w-fit"
-                                        >
-                                            {m["battles.challenges.view_battle"]()} →
-                                        </a>
-                                    {/if}
-                                </div>
+                                </a>
                             {/each}
                         </div>
                     </section>
@@ -599,23 +581,27 @@
     @reference "../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 text-left;
     }
 
     .page-head {
-        @apply flex flex-col items-center gap-4 sm:flex-row sm:flex-wrap sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-3;
 
         h1 {
             @apply text-3xl font-extrabold text-white sm:text-4xl;
         }
     }
 
-    .sub {
-        @apply mt-1 text-sm text-gray-300 sm:text-base;
+    .head-actions {
+        @apply flex flex-wrap items-center gap-2;
     }
 
-    .head-actions {
-        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
+    .showdown-section {
+        @apply grid gap-2;
+    }
+
+    .showdown-eyebrow {
+        @apply text-xs font-bold tracking-wide text-amber-300 uppercase;
     }
 
     .explicit-toggle {
@@ -651,11 +637,11 @@
     }
 
     .check-row {
-        @apply inline-flex cursor-pointer items-center justify-center gap-2 text-sm font-semibold text-gray-200 sm:justify-start;
+        @apply inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-gray-200;
     }
 
     .invite-ready {
-        @apply grid justify-items-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-3 text-sm sm:justify-items-stretch;
+        @apply grid gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-3 text-sm;
     }
 
     .invite-url {
@@ -663,7 +649,7 @@
     }
 
     .tabs {
-        @apply flex flex-wrap justify-center gap-2 border-b border-white/10 pb-2 sm:justify-start;
+        @apply flex flex-wrap gap-2 border-b border-white/10 pb-2;
 
         a {
             @apply rounded-xl px-4 py-2 text-sm font-bold text-gray-300 transition hover:bg-mist-800 hover:text-white;
@@ -683,7 +669,26 @@
     }
 
     .challenge-item {
-        @apply flex flex-col gap-2 rounded-2xl border border-white/10 bg-mist-800/90 p-4 text-left;
+        @apply relative isolate flex flex-col gap-2 rounded-2xl border border-white/10 bg-mist-800/90 p-4 text-left transition hover:border-blurple-light/60;
+
+        &:has(.challenge-primary-link:focus-visible) {
+            @apply ring-2 ring-blurple-light;
+        }
+
+        &.clickable {
+            @apply cursor-pointer;
+        }
+    }
+
+    .challenge-primary-link {
+        @apply focus-visible:outline-none;
+
+        &::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+        }
     }
 
     .status-tag {

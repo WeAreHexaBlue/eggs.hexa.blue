@@ -265,7 +265,7 @@
 <main class="flex flex-col items-center">
     <header class="settings-header">
         {#if data.guild.icon}
-            <img class="guild-icon" src={data.guild.icon} alt="" />
+            <img class="guild-icon" src={data.guild.icon} width="56" height="56" alt="" />
         {/if}
         <h1 class="title">
             {m["dashboard.slug.heading"]()}
@@ -273,12 +273,9 @@
         </h1>
     </header>
 
-    <section class="sect reach-card">
+    <section class="reach-card">
         <div class="reach-head">
-            <div>
-                <h2>📈 {m["dashboard.slug.reach.title"]()}</h2>
-                <p>{m["dashboard.slug.reach.desc"]()}</p>
-            </div>
+            <h2>{m["dashboard.slug.reach.title"]()}</h2>
             {#if data.reach.is_public}
                 <div class="reach-actions">
                     {#if data.reach.public_rank}
@@ -295,7 +292,7 @@
         </div>
         <div class="reach-grid">
             <div class="reach-stat">
-                <span class="reach-label">🥚 {m["dashboard.slug.reach.eggs"]()}</span>
+                <span class="reach-label">{m["dashboard.slug.reach.eggs"]()}</span>
                 <span class="reach-value">{data.reach.egg_count}</span>
                 <span class="reach-sub">
                     {m["dashboard.slug.reach.eggs_sub"]({
@@ -305,7 +302,7 @@
                 </span>
             </div>
             <div class="reach-stat">
-                <span class="reach-label">🧺 {m["dashboard.slug.reach.collections"]()}</span>
+                <span class="reach-label">{m["dashboard.slug.reach.collections"]()}</span>
                 <span class="reach-value">{data.reach.collections_count}</span>
                 <span class="reach-sub">
                     {m["dashboard.slug.reach.collectors_sub"]({
@@ -314,15 +311,15 @@
                 </span>
             </div>
             <div class="reach-stat">
-                <span class="reach-label">▲ {m["dashboard.slug.reach.votes"]()}</span>
+                <span class="reach-label">{m["dashboard.slug.reach.votes"]()}</span>
                 <span class="reach-value">{data.reach.total_vote_score}</span>
             </div>
             <div class="reach-stat">
-                <span class="reach-label">⚔️ {m["dashboard.slug.reach.wins"]()}</span>
+                <span class="reach-label">{m["dashboard.slug.reach.wins"]()}</span>
                 <span class="reach-value">{data.reach.battle_wins_count}</span>
             </div>
             <div class="reach-stat">
-                <span class="reach-label">↗ {m["dashboard.slug.reach.join_clicks"]()}</span>
+                <span class="reach-label">{m["dashboard.slug.reach.join_clicks"]()}</span>
                 <span class="reach-value">{data.reach.join_clicks}</span>
             </div>
         </div>
@@ -369,7 +366,6 @@
                 <div class="setting-row">
                     <div class="setting-info">
                         <label for="lang">{m["dashboard.slug.general.lang.title"]()}</label>
-                        <p>{m["dashboard.slug.general.lang.desc"]()}</p>
                     </div>
                     <select id="lang" name="lang" bind:value={formState.lang}>
                         {#if !currentLangIsSupported}
@@ -590,8 +586,6 @@
                 >
                     {m["dashboard.slug.channels.add"]()}
                 </button>
-
-                <p class="hint">{m["dashboard.slug.channels.note"]()}</p>
             </div>
         </section>
 
@@ -605,7 +599,6 @@
                 <div class="setting-row">
                     <div class="setting-info">
                         <label for="logch">{m["dashboard.slug.logging.logch.title"]()}</label>
-                        <p>{m["dashboard.slug.logging.logch.desc"]()}</p>
                     </div>
                     <select id="logch" name="logch" bind:value={formState.logch}>
                         <option value="">{m["dashboard.slug.logging.none"]()}</option>
@@ -631,7 +624,6 @@
                 <div class="setting-row">
                     <div class="setting-info">
                         <label for="battleTime">{m["dashboard.slug.battles.time.title"]()}</label>
-                        <p>{m["dashboard.slug.battles.time.desc"]()}</p>
                     </div>
                     <div class="field inline">
                         <input
@@ -662,7 +654,6 @@
                         <label for="eggboardChannelId">
                             {m["dashboard.slug.eggboard.channel.title"]()}
                         </label>
-                        <p>{m["dashboard.slug.eggboard.channel.desc"]()}</p>
                     </div>
                     <select
                         id="eggboardChannelId"
@@ -725,7 +716,7 @@
 
         <section class="section">
             <div class="section-label">
-                <h2>💎 {m["dashboard.slug.boost.title"]()}</h2>
+                <h2>{m["dashboard.slug.boost.title"]()}</h2>
                 <p class="section-desc">{m["dashboard.slug.boost.desc"]()}</p>
             </div>
 
@@ -859,7 +850,7 @@
         />
 
         {#if modified || submitting}
-            <div class="save-popup" role="dialog" aria-labelledby="save-popup-title">
+            <div class="save-popup" role="region" aria-labelledby="save-popup-title">
                 <span class="save-popup-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path
@@ -1056,23 +1047,19 @@
     }
 
     .reach-card {
-        @apply mb-4 w-full max-w-7xl justify-stretch rounded-2xl border border-white/10 bg-mist-800/95 p-5 text-center shadow-lg sm:text-left;
+        @apply my-6 w-[calc(100%-2rem)] max-w-7xl rounded-2xl border border-white/10 bg-mist-800/95 p-6 text-left shadow-lg sm:w-[calc(100%-8rem)] lg:p-8;
     }
 
     .reach-head {
-        @apply mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between;
+        @apply mb-4 flex flex-wrap items-center justify-between gap-3;
 
         h2 {
             @apply text-lg font-extrabold text-white;
         }
-
-        p {
-            @apply mx-auto text-xs text-gray-300 sm:mx-0;
-        }
     }
 
     .reach-actions {
-        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
+        @apply flex flex-wrap items-center gap-2;
     }
 
     .rank-pill {
@@ -1088,7 +1075,7 @@
     }
 
     .reach-stat {
-        @apply flex flex-col items-center gap-0.5 rounded-xl border border-white/10 bg-mist-950 p-3 sm:items-start;
+        @apply flex flex-col items-start gap-0.5 rounded-xl border border-white/10 bg-mist-950 p-3;
     }
 
     .reach-label {

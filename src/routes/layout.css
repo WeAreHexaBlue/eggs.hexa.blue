@@ -14,8 +14,6 @@
             span {
                 @apply rounded-2xl bg-mist-900 px-6 py-6;
                 @apply grid content-center justify-center gap-2;
-
-                @apply transition-transform duration-300 hover:scale-105 hover:drop-shadow-lg;
             }
         }
 

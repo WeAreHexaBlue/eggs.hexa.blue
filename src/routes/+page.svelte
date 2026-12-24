@@ -61,7 +61,7 @@
     ]}
 />
 
-<main>
+<main class="text-center">
     {#snippet ctabtn()}
         <div class="cta-row">
             <a class="cta" href={DISCOVERY_URL} target="_blank" rel="noopener">
@@ -84,7 +84,7 @@
             {@render ctabtn()}
         </span>
         <span class="flex items-center justify-center">
-            <img src={seggs} class="egg -rotate-12" alt="" />
+            <img src={seggs} width="400" height="400" class="egg -rotate-12" alt="" />
             <span class="deck">
                 {#each cards as card, i (card.src)}
                     <a
@@ -108,7 +108,7 @@
                     </a>
                 {/each}
             </span>
-            <img src={seggs} class="egg rotate-12" alt="" />
+            <img src={seggs} width="400" height="400" class="egg rotate-12" alt="" />
         </span>
     </section>
 
@@ -168,9 +168,9 @@
 
     .intro {
         @apply grid gap-y-6;
-        @apply relative -mt-40 w-full overflow-hidden;
+        @apply relative -mt-28 w-full overflow-hidden sm:-mt-36;
         @apply bg-bpgrad;
-        @apply pt-32 pb-15 sm:pt-42;
+        @apply pt-28 pb-15 sm:pt-42;
     }
 
     .herosect {

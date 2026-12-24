@@ -10,6 +10,7 @@ import {
     isBattleEffectivelyOpen,
     isCrawlerUserAgent,
     normalizeEggSort,
+    resolveDailyCollapsed,
     resolveExplicitPreference,
     shouldMaskMedia
 } from "./web-app";
@@ -68,6 +69,14 @@ describe("crawler & explicit preference gating", () => {
         assert.equal(resolveExplicitPreference("1", "Mozilla/5.0 Chrome/125.0"), true);
         assert.equal(resolveExplicitPreference("0", "Mozilla/5.0 Chrome/125.0"), false);
         assert.equal(resolveExplicitPreference(undefined, null), false);
+    });
+
+    it("resolves daily collapsed cookie preference", () => {
+        assert.equal(resolveDailyCollapsed("1"), true);
+        assert.equal(resolveDailyCollapsed("true"), true);
+        assert.equal(resolveDailyCollapsed("0"), false);
+        assert.equal(resolveDailyCollapsed(undefined), false);
+        assert.equal(resolveDailyCollapsed(null), false);
     });
 });
 

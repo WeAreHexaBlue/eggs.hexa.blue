@@ -66,10 +66,7 @@
 <main class="shell">
     <section class="hero-card" class:active={data.viewerIsSupporter}>
         <div class="hero-top">
-            <span class="price-pill"
-                >{m["supporter.price_pill"]({ price: data.supporterPrice })}</span
-            >
-            <h1>💎 {m["supporter.title"]()}</h1>
+            <h1>{m["supporter.title"]()}</h1>
             <p class="subtitle">{m["supporter.subtitle"]({ price: data.supporterPrice })}</p>
         </div>
 
@@ -81,7 +78,7 @@
                 </div>
                 <div class="cta-row">
                     <a href={resolve(localizedHref("/eggs") as "/")} class="btn-primary">
-                        🎲 {m["supporter.go_roll"]()}
+                        {m["supporter.go_roll"]()}
                     </a>
                     <a href={resolve(localizedHref("/profile") as "/")} class="btn-muted">
                         {m["supporter.manage_profile"]()}
@@ -101,7 +98,7 @@
                     rel="noopener noreferrer"
                     class="btn-diamond"
                 >
-                    💎 {m["supporter.subscribe_cta"]()} ↗
+                    {m["supporter.subscribe_cta"]({ price: data.supporterPrice })} ↗
                 </a>
                 <!-- eslint-enable svelte/no-navigation-without-resolve -->
                 <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
@@ -135,17 +132,14 @@
         </div>
     </section>
 
-    <section class="fair-play-card">
-        <h2>{m["supporter.fair_play_title"]()}</h2>
-        <p>{m["supporter.fair_play_desc"]()}</p>
-    </section>
+    <p class="fair-play-note">{m["supporter.fair_play_desc"]()}</p>
 </main>
 
 <style lang="postcss">
     @reference "../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
+        @apply mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-16 text-left;
     }
 
     .hero-card {
@@ -157,15 +151,11 @@
     }
 
     .hero-top {
-        @apply grid justify-items-center gap-3 sm:justify-items-start;
+        @apply grid justify-items-start gap-2;
 
         h1 {
             @apply text-3xl font-extrabold text-white sm:text-4xl;
         }
-    }
-
-    .price-pill {
-        @apply w-fit rounded-full border border-sky-400/45 bg-sky-400/15 px-3 py-1 text-xs font-bold text-sky-200;
     }
 
     .subtitle {
@@ -185,7 +175,7 @@
     }
 
     .cta-row {
-        @apply flex flex-wrap items-center justify-center gap-3 sm:justify-start;
+        @apply flex flex-wrap items-center gap-3;
     }
 
     .btn-diamond {
@@ -221,7 +211,7 @@
     }
 
     .perk-card {
-        @apply flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 text-center shadow-lg sm:flex-row sm:items-start sm:text-left;
+        @apply flex items-start gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 text-left shadow-lg;
 
         &:last-child:nth-child(odd) {
             @apply sm:col-span-2;
@@ -240,15 +230,7 @@
         @apply shrink-0 text-2xl;
     }
 
-    .fair-play-card {
-        @apply grid gap-2 rounded-2xl border border-blurple-light/30 bg-mist-800/80 p-6 shadow-lg;
-
-        h2 {
-            @apply text-lg font-extrabold text-white;
-        }
-
-        p {
-            @apply text-sm leading-relaxed text-gray-300;
-        }
+    .fair-play-note {
+        @apply text-xs leading-relaxed text-gray-400;
     }
 </style>

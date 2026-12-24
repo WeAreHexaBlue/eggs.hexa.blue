@@ -131,6 +131,8 @@
                     {#if creatorProfile.avatarUrl}
                         <img
                             src={creatorProfile.avatarUrl}
+                            width="20"
+                            height="20"
                             alt=""
                             class="avatar"
                             referrerpolicy="no-referrer"
@@ -251,7 +253,7 @@
     }
 
     .lang-pill {
-        @apply rounded-md bg-black/35 px-2 py-0.5 text-xs font-bold text-gray-300;
+        @apply font-mono text-xs font-semibold text-gray-400;
     }
 
     .egg-text {
@@ -315,6 +317,6 @@
     }
 
     .chip {
-        @apply rounded-lg bg-black/35 px-2 py-1 font-semibold text-gray-200;
+        @apply inline-flex items-center gap-1 text-xs font-semibold text-gray-300;
     }
 </style>

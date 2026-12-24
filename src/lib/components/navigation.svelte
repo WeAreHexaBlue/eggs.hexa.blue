@@ -6,7 +6,7 @@
     import { m } from "$lib/paraglide/messages";
     import { localeName, localizedHref } from "$lib/i18n";
 
-    import { fade, fly, slide } from "svelte/transition";
+    import { fade, slide } from "svelte/transition";
     import { cubicOut } from "svelte/easing";
     import { prefersReducedMotion } from "svelte/motion";
 
@@ -15,7 +15,13 @@
     import { getLocale, locales, setLocale, type Locale } from "$lib/paraglide/runtime";
 
     const session = authClient.useSession();
+    const currentUser = $derived(
+        $session.isPending ? (page.data.viewerUser ?? null) : ($session.data?.user ?? null)
+    );
     const unreadCount = $derived(Number(page.data.unreadNotifications ?? 0));
+
+    let confirmSignout = $state(false);
+    let signingOut = $state(false);
 
     async function login() {
         const returnTo = `${page.url.pathname}${page.url.search}` || resolve(localizedHref("/"));
@@ -25,10 +31,11 @@
         });
     }
 
-    async function logout() {
-        const confirm = window.confirm(m["nav.actions.signout_confirm"]());
-
-        if (confirm) {
+    async function performLogout() {
+        if (signingOut) return;
+        signingOut = true;
+        try {
+            document.getElementById("acc-actions")?.hidePopover?.();
             await authClient.signOut({
                 fetchOptions: {
                     onSuccess: () => {
@@ -36,6 +43,9 @@
                     }
                 }
             });
+        } finally {
+            signingOut = false;
+            confirmSignout = false;
         }
     }
 
@@ -62,7 +72,7 @@
 
 {#snippet brand()}
     <a href={resolve(localizedHref("/"))} class="brand" onclick={closeMenu}>
-        <img src={logo} class="size-10 shrink-0 sm:size-12" alt="" />
+        <img src={logo} width="48" height="48" class="size-10 shrink-0 sm:size-12" alt="" />
         <span class="hidden title sm:inline">{m.seggs()}</span>
         <span class="title sm:hidden">{m.seggs_short()}</span>
     </a>
@@ -110,20 +120,24 @@
 {/snippet}
 
 {#snippet sessionManager()}
-    {#if $session.isPending}
-        <span class="pfp-skeleton" aria-hidden="true"></span>
-    {:else if $session.data?.user}
+    {#if currentUser}
         <button
             class="pfp"
-            class:bg-mist-700={!$session.data.user.image}
+            class:bg-mist-700={!currentUser.image}
             popovertarget="acc-actions"
-            aria-label={$session.data.user.name || m["a11y.account"]()}
+            aria-label={currentUser.name || m["a11y.account"]()}
         >
-            {#if $session.data.user.image}
-                <img src={$session.data.user.image} alt="" referrerpolicy="no-referrer" />
+            {#if currentUser.image}
+                <img
+                    src={currentUser.image}
+                    width="48"
+                    height="48"
+                    alt=""
+                    referrerpolicy="no-referrer"
+                />
             {:else}
                 <span class="" aria-hidden="true">
-                    {($session.data.user.name ?? "?").slice(0, 1).toUpperCase()}
+                    {(currentUser.name ?? "?").slice(0, 1).toUpperCase()}
                 </span>
             {/if}
             {#if unreadCount > 0}
@@ -136,7 +150,15 @@
             {/if}
         </button>
 
-        <div popover id="acc-actions">
+        <div
+            popover
+            id="acc-actions"
+            ontoggle={(e) => {
+                if (!(e.currentTarget as HTMLElement).matches(":popover-open")) {
+                    confirmSignout = false;
+                }
+            }}
+        >
             <a
                 href={resolve(localizedHref("/profile") as "/")}
                 class="acc-link flex items-center justify-between gap-2"
@@ -170,13 +192,32 @@
                 >{m["nav.actions.supporter"]()}</a
             >
             <hr class="w-full border-white/15" />
-            <button
-                class="cursor-pointer text-left text-red-400 hover:text-red-500"
-                onclick={() => {
-                    document.getElementById("acc-actions")?.hidePopover?.();
-                    logout();
-                }}>{m["nav.actions.signout"]()}</button
-            >
+            {#if confirmSignout}
+                <div class="flex w-full flex-col gap-1.5">
+                    <button
+                        type="button"
+                        class="w-full cursor-pointer rounded-lg bg-red-600 px-2.5 py-1.5 text-left text-xs font-bold text-white hover:bg-red-500 disabled:opacity-60"
+                        disabled={signingOut}
+                        onclick={performLogout}
+                    >
+                        {m["nav.actions.signout_confirm_btn"]()}
+                    </button>
+                    <button
+                        type="button"
+                        class="w-full cursor-pointer rounded-lg bg-mist-700 px-2.5 py-1.5 text-left text-xs font-semibold text-gray-200 hover:bg-mist-600"
+                        disabled={signingOut}
+                        onclick={() => (confirmSignout = false)}
+                    >
+                        {m["app.common.cancel"]()}
+                    </button>
+                </div>
+            {:else}
+                <button
+                    type="button"
+                    class="cursor-pointer text-left text-sm text-red-400 hover:text-red-300"
+                    onclick={() => (confirmSignout = true)}>{m["nav.actions.signout"]()}</button
+                >
+            {/if}
         </div>
     {:else}
         <button class="signin" onclick={login}>
@@ -210,10 +251,7 @@
     </select>
 {/snippet}
 
-<nav
-    class="nav"
-    in:fly={{ y: -12, duration: prefersReducedMotion.current ? 0 : 220, easing: cubicOut }}
->
+<nav class="nav">
     <div class="bar">
         <span class="main">
             {@render brand()}
@@ -281,8 +319,7 @@
     }
 
     .nav:hover {
-        @apply border-white;
-        @apply xl:-translate-y-1 xl:drop-shadow-xl;
+        @apply border-white shadow-lg;
     }
 
     .bar {
@@ -336,10 +373,6 @@
         &:focus-visible {
             @apply outline-2 outline-offset-2 outline-white;
         }
-    }
-
-    .pfp-skeleton {
-        @apply size-10 rounded-full border border-white bg-mist-700 sm:size-12;
     }
 
     #acc-actions {

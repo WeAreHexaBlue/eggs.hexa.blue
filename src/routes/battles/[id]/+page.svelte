@@ -251,9 +251,9 @@
     }
 
     function redactedLabel(reason: string | null | undefined): string {
-        if (reason === "secret") return `⭐ ${m["app.common.secret_hidden"]()}`;
-        if (reason === "pending_scan") return `⏳ ${m["app.common.pending_scan"]()}`;
-        if (reason === "explicit") return `🌶️ ${m["explicit.badge"]()}`;
+        if (reason === "secret") return m["app.common.secret_hidden"]();
+        if (reason === "pending_scan") return m["app.common.pending_scan"]();
+        if (reason === "explicit") return m["explicit.badge"]();
         return m["app.common.deleted_egg"]();
     }
 
@@ -332,7 +332,7 @@
 
     {#if blockedByExplicit}
         <section class="gate-card">
-            <h2>🌶️ {m["explicit.gate_title"]()}</h2>
+            <h2>{m["explicit.gate_title"]()}</h2>
             <p>{m["explicit.gate_desc"]()}</p>
             <button type="button" class="btn-danger" onclick={() => (explicitModalOpen = true)}>
                 {m["explicit.enable_btn"]()}
@@ -341,21 +341,14 @@
     {:else}
         <section class="arena-head">
             <div class="badges">
-                <h1>⚔️ Battle #{battle.id}</h1>
-                <span class="status-pill" class:open={isEffectivelyOpen}>
-                    {isEffectivelyOpen
-                        ? m["battles.status.open"]()
-                        : m["battles.status.finished"]()}
-                </span>
+                <h1>Battle #{battle.id}</h1>
                 {#if isShowdown}
-                    <span class="showdown-pill">🌐 {m["battles.type.showdown"]()}</span>
+                    <span class="showdown-pill">{m["battles.type.showdown"]()}</span>
                 {:else}
-                    <span class="meta-pill">
-                        {isChallenge
-                            ? `⚔️ ${m["battles.type.challenge"]()}`
-                            : `🎲 ${m["battles.type.public"]()}`}
-                    </span>
-                    <span class="meta-pill">
+                    {#if isChallenge}
+                        <span class="meta-pill">{m["battles.type.challenge"]()}</span>
+                    {/if}
+                    <span class="guild-meta">
                         {data.originGuild ? data.originGuild.name : m["app.common.web"]()}
                     </span>
                 {/if}
@@ -363,10 +356,11 @@
 
             <div class="timer-box">
                 {#if isEffectivelyOpen}
+                    <span class="live-dot" aria-hidden="true"></span>
                     <span>{m["battles.countdown.ends_in"]()}</span>
                     <strong>{countdown.label}</strong>
                 {:else}
-                    <strong>🏁 {m["battles.countdown.ended"]()}</strong>
+                    <strong>{m["battles.countdown.ended"]()}</strong>
                 {/if}
             </div>
         </section>
@@ -374,11 +368,11 @@
         {#if battle.status === "FINISHED"}
             <section class="winner-banner">
                 {#if battle.winner_id !== null}
-                    <strong
-                        >🏆 {m["battles.detail.winner_egg"]({
+                    <strong>
+                        {m["battles.detail.winner_egg"]({
                             id: String(battle.winner_id)
-                        })}</strong
-                    >
+                        })}
+                    </strong>
                     {#if data.profiles["winner"]}
                         <span class="muted inline-flex items-center gap-1">
                             — {m["battles.detail.winner_user"]()}:
@@ -389,13 +383,13 @@
                         </span>
                     {/if}
                 {:else}
-                    <strong>🤝 {m["battles.detail.winner_tie"]()}</strong>
+                    <strong>{m["battles.detail.winner_tie"]()}</strong>
                 {/if}
 
                 <div class="winner-actions">
                     {#if battle.stolen_at}
                         <span class="stolen-pill">
-                            🏴 {data.isWinner
+                            {data.isWinner
                                 ? m["battles.detail.steal_done"]()
                                 : m["battles.detail.stolen_badge"]()}
                         </span>
@@ -406,7 +400,7 @@
                             disabled={stealing}
                             onclick={stealEgg}
                         >
-                            🏴 {m["battles.detail.steal_btn"]()}
+                            {m["battles.detail.steal_btn"]()}
                         </button>
                     {/if}
                     {#if data.viewerDiscordId && isChallenge && data.isParticipant}
@@ -415,7 +409,7 @@
                             class="btn-primary"
                             onclick={() => (rematchOpen = !rematchOpen)}
                         >
-                            🔁 {m["battles.detail.rematch_challenge"]()}
+                            {m["battles.detail.rematch_challenge"]()}
                         </button>
                     {:else if data.viewerDiscordId && !isChallenge}
                         <button
@@ -424,7 +418,7 @@
                             disabled={startingNew || rematchingSame}
                             onclick={() => startFollowupBattle(false)}
                         >
-                            🎲 {m["battles.detail.new_battle"]()}
+                            {m["battles.detail.new_battle"]()}
                         </button>
                         {#if !fighterAMissing && !fighterBMissing && battle.egg_a_id && battle.egg_b_id && !hasSecretEgg}
                             <button
@@ -433,7 +427,7 @@
                                 disabled={startingNew || rematchingSame}
                                 onclick={() => startFollowupBattle(true)}
                             >
-                                🔁 {m["battles.detail.rematch_same"]()}
+                                {m["battles.detail.rematch_same"]()}
                             </button>
                         {/if}
                     {/if}
@@ -442,7 +436,6 @@
 
             {#if rematchOpen && isChallenge && data.isParticipant}
                 <form class="rematch-card" onsubmit={createRematchChallenge}>
-                    <p class="text-sm text-gray-300">{m["battles.detail.rematch_desc"]()}</p>
                     <div class="rematch-grid">
                         <label class="field-label sm:col-span-2">
                             <span>{m["battles.create_challenge.pick_egg"]()}</span>
@@ -519,7 +512,7 @@
             {/if}
         {:else if !isEffectivelyOpen}
             <section class="finalizing-banner" role="status" aria-live="polite">
-                <span>⏳ {m["battles.detail.finalizing"]()}</span>
+                <span>{m["battles.detail.finalizing"]()}</span>
             </section>
         {/if}
 
@@ -629,7 +622,7 @@
     @reference "../../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 text-center sm:text-left;
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 text-left;
     }
 
     .crumbs {
@@ -641,7 +634,7 @@
     }
 
     .gate-card {
-        @apply grid justify-items-center gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-center sm:justify-items-start sm:text-left;
+        @apply grid justify-items-start gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-left;
 
         h2 {
             @apply text-xl font-bold text-white;
@@ -652,7 +645,7 @@
     }
 
     .arena-head {
-        @apply flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-mist-800/90 p-5 sm:flex-row sm:flex-wrap sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-mist-800/90 p-5;
 
         h1 {
             @apply text-2xl font-extrabold text-white sm:text-3xl;
@@ -660,19 +653,15 @@
     }
 
     .badges {
-        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-start;
-    }
-
-    .status-pill {
-        @apply rounded-full bg-gray-500/25 px-3 py-1 text-xs font-bold text-gray-200;
-
-        &.open {
-            @apply bg-emerald-500/25 text-emerald-200;
-        }
+        @apply flex flex-wrap items-center gap-2;
     }
 
     .meta-pill {
         @apply rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-gray-200;
+    }
+
+    .guild-meta {
+        @apply text-xs font-medium text-gray-400;
     }
 
     .showdown-pill {
@@ -683,12 +672,16 @@
         @apply flex items-center gap-2 rounded-xl bg-black/40 px-4 py-2 font-mono text-sm text-gray-200;
     }
 
+    .live-dot {
+        @apply size-2 rounded-full bg-emerald-400;
+    }
+
     .winner-banner {
-        @apply flex flex-col items-center justify-center gap-3 rounded-2xl border border-yellow-400/40 bg-yellow-500/15 p-4 text-center text-white sm:flex-row sm:flex-wrap sm:justify-between sm:text-left;
+        @apply flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-yellow-400/40 bg-yellow-500/15 p-4 text-left text-white;
     }
 
     .finalizing-banner {
-        @apply flex items-center justify-center rounded-2xl border border-white/15 bg-mist-800/80 px-4 py-3 text-sm font-semibold text-gray-200 sm:justify-start;
+        @apply flex items-center rounded-2xl border border-white/15 bg-mist-800/80 px-4 py-3 text-sm font-semibold text-gray-200;
     }
 
     .muted {
@@ -704,7 +697,7 @@
     }
 
     .winner-actions {
-        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
+        @apply flex flex-wrap items-center gap-2;
     }
 
     .btn-primary {
@@ -760,7 +753,7 @@
     }
 
     .contender-head {
-        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-2;
 
         h2 {
             @apply text-lg font-extrabold text-white;

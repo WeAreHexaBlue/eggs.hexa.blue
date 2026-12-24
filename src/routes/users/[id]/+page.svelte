@@ -29,6 +29,8 @@
             {#if data.profile?.avatarUrl}
                 <img
                     src={data.profile.avatarUrl}
+                    width="64"
+                    height="64"
                     alt=""
                     class="avatar"
                     referrerpolicy="no-referrer"
@@ -73,7 +75,7 @@
     {#if data.showcase && (data.showcase.eggs.length > 0 || (data.isSelf && data.showcase.hidden_count > 0))}
         <section class="grid gap-4">
             <h2 class="text-2xl font-extrabold text-white">
-                📌 {m["users.showcase_title"]()} ({data.showcase.eggs.length})
+                {m["users.showcase_title"]()} ({data.showcase.eggs.length})
             </h2>
             {#if data.isSelf && data.showcase.hidden_count > 0}
                 <p class="text-xs font-semibold text-sky-200">
@@ -143,11 +145,11 @@
     @reference "../../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-left;
     }
 
     .user-head {
-        @apply flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl sm:flex-row sm:flex-wrap sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl;
 
         &.supporter {
             @apply border-sky-400/45;
@@ -159,11 +161,11 @@
     }
 
     .name-row {
-        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-start;
+        @apply flex flex-wrap items-center gap-2;
     }
 
     .identity {
-        @apply flex flex-col items-center gap-3 sm:flex-row sm:gap-4;
+        @apply flex items-center gap-4;
     }
 
     .avatar {

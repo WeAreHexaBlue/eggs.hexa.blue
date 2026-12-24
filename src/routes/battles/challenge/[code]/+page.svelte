@@ -160,6 +160,13 @@
         }
     }
 
+    function challengeStatusLabel(status: string): string {
+        if (status === "ACCEPTED") return m["battles.challenge_status.accepted"]();
+        if (status === "CANCELLED") return m["battles.challenge_status.cancelled"]();
+        if (status === "EXPIRED") return m["battles.challenge_status.expired"]();
+        return m["battles.challenge_status.open"]();
+    }
+
     async function signInHere() {
         await authClient.signIn.social({
             provider: "discord",
@@ -193,7 +200,7 @@
 
     {#if blockedByExplicit}
         <section class="gate-card">
-            <h2>🌶️ {m["explicit.gate_title"]()}</h2>
+            <h2>{m["explicit.gate_title"]()}</h2>
             <p>{m["explicit.gate_desc"]()}</p>
             <button type="button" class="btn-danger" onclick={() => (explicitModalOpen = true)}>
                 {m["explicit.enable_btn"]()}
@@ -203,7 +210,7 @@
         <section class="invite-card">
             <header class="invite-head">
                 <div>
-                    <h1>⚔️ {m["battles.challenge.title"]()}</h1>
+                    <h1>{m["battles.challenge.title"]()}</h1>
                     <p class="sub">
                         {m["battles.challenge.invited_by"]()}:
                         <strong class="inline-flex items-center gap-1">
@@ -224,7 +231,9 @@
                     </div>
                 {:else}
                     <div class="status-pill">
-                        {ch.status === "OPEN" && expiryCountdown.ended ? "EXPIRED" : ch.status}
+                        {challengeStatusLabel(
+                            ch.status === "OPEN" && expiryCountdown.ended ? "EXPIRED" : ch.status
+                        )}
                     </div>
                 {/if}
             </header>
@@ -301,7 +310,7 @@
                         </select>
                     </label>
                     <button type="submit" class="btn-primary" disabled={accepting}>
-                        ⚔️ {accepting
+                        {accepting
                             ? m["app.common.loading"]()
                             : m["battles.challenge.accept_btn"]()}
                     </button>
@@ -315,7 +324,7 @@
     @reference "../../../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-16 text-center sm:text-left;
+        @apply mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-16 text-left;
     }
 
     .crumbs {
@@ -327,7 +336,7 @@
     }
 
     .gate-card {
-        @apply grid justify-items-center gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-center sm:justify-items-start sm:text-left;
+        @apply grid justify-items-start gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-left;
 
         h2 {
             @apply text-xl font-bold text-white;
@@ -342,7 +351,7 @@
     }
 
     .invite-head {
-        @apply flex flex-col items-center gap-3 sm:flex-row sm:flex-wrap sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-3;
 
         h1 {
             @apply text-2xl font-extrabold text-white;
@@ -362,7 +371,7 @@
     }
 
     .status-box {
-        @apply flex flex-col items-center justify-center gap-3 rounded-xl border border-white/10 bg-black/30 p-4 text-center text-sm text-gray-200 sm:flex-row sm:flex-wrap sm:justify-between sm:text-left;
+        @apply flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/30 p-4 text-left text-sm text-gray-200;
 
         &.success {
             @apply border-emerald-400/35 bg-emerald-500/15 text-emerald-100;

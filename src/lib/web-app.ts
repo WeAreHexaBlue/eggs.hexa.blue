@@ -5,6 +5,7 @@ export const DISCORD_STORE_URL = `https://discord.com/discovery/applications/${D
 export const KOFI_URL = "https://ko-fi.com/hexablue";
 
 export const EXPLICIT_COOKIE_NAME = "seggs_explicit";
+export const DAILY_COLLAPSED_COOKIE_NAME = "seggs_daily_collapsed";
 
 export const EGG_SORT_OPTIONS = ["newest", "oldest", "top_voted", "most_collected"] as const;
 export type EggSortOption = (typeof EGG_SORT_OPTIONS)[number];
@@ -116,6 +117,17 @@ export function isSafeHttpUrl(raw: string | null | undefined): boolean {
     } catch {
         return false;
     }
+}
+
+export function resolveDailyCollapsed(cookieValue: string | null | undefined): boolean {
+    return cookieValue === "1" || cookieValue === "true";
+}
+
+export function setDailyCollapsedCookie(collapsed: boolean): void {
+    if (typeof document === "undefined") return;
+    const value = collapsed ? "1" : "0";
+    const secure = location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${DAILY_COLLAPSED_COOKIE_NAME}=${value}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
 }
 
 export function setExplicitCookie(enabled: boolean): void {

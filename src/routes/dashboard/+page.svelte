@@ -8,7 +8,7 @@
     <title>{m["dashboard.title"]()}</title>
     <meta name="robots" content="noindex, nofollow" />
 </svelte:head>
-<main class="flex flex-1 flex-col items-center justify-center">
+<main class="flex flex-1 flex-col items-center justify-center text-center">
     <header class="dashboard-header">
         <h1 class="title">{m["nav.dash"]()}</h1>
     </header>
@@ -29,17 +29,15 @@
                         >
                             <span class="guild-icon" aria-hidden="true">
                                 {#if guild.icon}
-                                    <img src={guild.icon} alt="" />
+                                    <img src={guild.icon} width="64" height="64" alt="" />
                                 {:else}
                                     {guild.name.slice(0, 1).toUpperCase()}
                                 {/if}
                             </span>
                             <span class="guild-name">{guild.name}</span>
-                            <span class="guild-badge" class:installed={guild.hasBot}>
-                                {guild.hasBot
-                                    ? m["dashboard.botPresent"]()
-                                    : m["dashboard.botMissing"]()}
-                            </span>
+                            {#if !guild.hasBot}
+                                <span class="guild-badge">{m["dashboard.botMissing"]()}</span>
+                            {/if}
                         </a>
                     </li>
                 {/each}
@@ -124,10 +122,6 @@
     .guild-badge {
         @apply rounded-full px-2 py-0.5 text-xs;
         @apply bg-amber-400/15 text-amber-200;
-    }
-
-    .guild-badge.installed {
-        @apply bg-emerald-400/15 text-emerald-200;
     }
 
     .add-bot {

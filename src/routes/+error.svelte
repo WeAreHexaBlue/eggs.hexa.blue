@@ -18,7 +18,7 @@
     <meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="flex flex-1 flex-col items-center justify-center">
+<main class="flex flex-1 flex-col items-center justify-center text-center">
     <span class="mb-6">
         <h1 class="text-6xl font-extrabold">
             {page.status}

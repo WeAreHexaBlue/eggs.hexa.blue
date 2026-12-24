@@ -25,6 +25,9 @@ export async function load({ cookies, request, locals }) {
 
     return {
         viewerDiscordId: actor.kind === "user" ? actor.discordUserId.toString() : null,
+        viewerUser: locals.user
+            ? { name: locals.user.name ?? null, image: locals.user.image ?? null }
+            : null,
         viewerIsGlobalMod,
         viewerIsSupporter,
         unreadNotifications,

@@ -42,6 +42,19 @@
 
     const entries = $derived(data.leaderboard.entries);
     const podium = $derived(entries.slice(0, 3));
+    const restEntries = $derived(entries.slice(3));
+
+    function entryHref(
+        entry: (typeof entries)[number],
+        profile: (typeof data.profiles)[string] | null,
+        preview: (typeof data.eggPreviews)[string] | null
+    ): string | null {
+        if (data.isServerCategory) return localizedHref(`/servers/${entry.id}`);
+        if (data.isEggCategory) {
+            return preview?.linkable ? localizedHref(`/eggs/${entry.id}`) : null;
+        }
+        return profile?.linkable && entry.id ? localizedHref(`/users/${entry.id}`) : null;
+    }
 
     function autoWrapPodium(node: HTMLElement, key: string) {
         let currentKey = key;
@@ -110,8 +123,7 @@
 
 <main class="shell">
     <header class="page-head">
-        <h1>🏆 {m["leaderboards.title"]()}</h1>
-        <p class="sub">{m["leaderboards.subtitle"]()}</p>
+        <h1>{m["leaderboards.title"]()}</h1>
     </header>
 
     <nav class="tabs" aria-label="Leaderboard categories">
@@ -127,9 +139,7 @@
         <section class="self-banner">
             <span class="font-bold text-blurple-light">{m["leaderboards.your_rank"]()}</span>
             <span class="text-lg font-extrabold text-white">#{selfEntry.rank}</span>
-            <span class="rounded-full bg-white/10 px-3 py-0.5 text-sm font-bold text-gray-100">
-                {selfEntry.count}
-            </span>
+            <span class="font-mono text-sm font-bold text-gray-200">{selfEntry.count}</span>
         </section>
     {/if}
 
@@ -139,151 +149,158 @@
         </div>
     {:else}
         {#if podium.length > 0}
+            {#snippet podiumBody(
+                entry: (typeof entries)[number],
+                idx: number,
+                profile: (typeof data.profiles)[string] | null,
+                guildSummary: (typeof data.guildSummaries)[string] | null,
+                preview: (typeof data.eggPreviews)[string] | null
+            )}
+                <div
+                    class="podium-main"
+                    use:autoWrapPodium={`${data.category}:${idx}:${entry.id}:${entry.count}`}
+                >
+                    <span class="medal">{medal(entry.rank)}</span>
+                    <div class="podium-identity">
+                        {#if data.isServerCategory}
+                            <span class="user-row">
+                                {#if guildSummary?.iconUrl}
+                                    <img
+                                        src={guildSummary.iconUrl}
+                                        width="32"
+                                        height="32"
+                                        alt=""
+                                        class="avatar"
+                                        referrerpolicy="no-referrer"
+                                    />
+                                {/if}
+                                <span class="entry-title">
+                                    {guildSummary?.name ?? `Server #${entry.id.slice(-4)}`}
+                                </span>
+                                {#if (entry.boost_count ?? 0) > 0}
+                                    <span
+                                        class="text-xs font-bold text-sky-300"
+                                        title={m["servers.boost_supported"]()}
+                                    >
+                                        💎{(entry.boost_count ?? 0) >= 2
+                                            ? ` ×${entry.boost_count}`
+                                            : ""}
+                                    </span>
+                                {/if}
+                            </span>
+                        {:else if data.isEggCategory}
+                            <span class="entry-title">
+                                {#if preview?.linkable}
+                                    Egg #{entry.id}
+                                {:else if preview?.secret}
+                                    {m["leaderboards.secret_egg"]()} #{entry.id}
+                                {:else}
+                                    Egg #{entry.id}
+                                {/if}
+                            </span>
+                        {:else if profile?.linkable && entry.id}
+                            <span class="user-row">
+                                {#if profile.avatarUrl}
+                                    <img
+                                        src={profile.avatarUrl}
+                                        width="32"
+                                        height="32"
+                                        alt=""
+                                        class="avatar"
+                                        referrerpolicy="no-referrer"
+                                    />
+                                {/if}
+                                <span class="entry-title">{profile.displayName}</span>
+                                {#if profile.isSupporter}
+                                    <SupporterBadge />
+                                {/if}
+                            </span>
+                        {:else}
+                            <span class="entry-title">
+                                {profile?.displayName ?? m["app.common.private_user"]()}
+                            </span>
+                        {/if}
+                    </div>
+                    <span class="podium-score">{entry.count}</span>
+                </div>
+                {#if data.isEggCategory && preview?.snippet}
+                    <p class="snippet">
+                        <EggMarkdown text={preview.snippet} inlineOnly interactive={false} />
+                    </p>
+                {/if}
+            {/snippet}
+
             <section class="podium">
                 {#each podium as entry, idx (`${idx}:${entry.id}`)}
                     {@const profile =
                         data.isEggCategory || data.isServerCategory
                             ? null
-                            : data.profiles[`row:${idx}`]}
+                            : (data.profiles[`row:${idx}`] ?? null)}
                     {@const guildSummary = data.isServerCategory
-                        ? data.guildSummaries[entry.id]
+                        ? (data.guildSummaries[entry.id] ?? null)
                         : null}
-                    {@const preview = data.isEggCategory ? data.eggPreviews[entry.id] : null}
-                    <div class={`podium-card rank-${entry.rank}`}>
-                        <div
-                            class="podium-main"
-                            use:autoWrapPodium={`${data.category}:${idx}:${entry.id}:${entry.count}`}
+                    {@const preview = data.isEggCategory
+                        ? (data.eggPreviews[entry.id] ?? null)
+                        : null}
+                    {@const href = entryHref(entry, profile, preview)}
+                    {#if href}
+                        <a
+                            href={resolve(href as "/")}
+                            class={`podium-card clickable rank-${entry.rank}`}
                         >
-                            <span class="medal">{medal(entry.rank)}</span>
-                            <div class="podium-identity">
-                                {#if data.isServerCategory}
-                                    <a
-                                        href={resolve(localizedHref(`/servers/${entry.id}`) as "/")}
-                                        class="user-row hover:underline"
-                                    >
-                                        {#if guildSummary?.iconUrl}
-                                            <img
-                                                src={guildSummary.iconUrl}
-                                                alt=""
-                                                class="avatar"
-                                                referrerpolicy="no-referrer"
-                                            />
-                                        {/if}
-                                        <span class="entry-title">
-                                            {guildSummary?.name ?? `Server #${entry.id.slice(-4)}`}
-                                        </span>
-                                        {#if (entry.boost_count ?? 0) > 0}
-                                            <span
-                                                class="text-xs font-bold text-sky-300"
-                                                title={m["servers.boost_supported"]()}
-                                            >
-                                                💎{(entry.boost_count ?? 0) >= 2
-                                                    ? ` ×${entry.boost_count}`
-                                                    : ""}
-                                            </span>
-                                        {/if}
-                                    </a>
-                                {:else if data.isEggCategory}
-                                    {#if preview?.linkable}
-                                        <a
-                                            href={resolve(
-                                                localizedHref(`/eggs/${entry.id}`) as "/"
-                                            )}
-                                            class="entry-title hover:underline"
-                                        >
-                                            Egg #{entry.id}
-                                        </a>
-                                    {:else}
-                                        <span class="entry-title">
-                                            {#if preview?.secret}
-                                                ⭐ {m["leaderboards.secret_egg"]()} #{entry.id}
-                                            {:else}
-                                                🌶️ Egg #{entry.id}
-                                            {/if}
-                                        </span>
-                                    {/if}
-                                {:else if profile?.linkable && entry.id}
-                                    <a
-                                        href={resolve(localizedHref(`/users/${entry.id}`) as "/")}
-                                        class="user-row hover:underline"
-                                    >
-                                        {#if profile.avatarUrl}
-                                            <img
-                                                src={profile.avatarUrl}
-                                                alt=""
-                                                class="avatar"
-                                                referrerpolicy="no-referrer"
-                                            />
-                                        {/if}
-                                        <span class="entry-title">{profile.displayName}</span>
-                                        {#if profile.isSupporter}
-                                            <SupporterBadge />
-                                        {/if}
-                                    </a>
-                                {:else}
-                                    <span class="entry-title">
-                                        {profile?.displayName ?? m["app.common.private_user"]()}
-                                    </span>
-                                {/if}
-                            </div>
-                            <span class="podium-score">{entry.count}</span>
+                            {@render podiumBody(entry, idx, profile, guildSummary, preview)}
+                        </a>
+                    {:else}
+                        <div class={`podium-card rank-${entry.rank}`}>
+                            {@render podiumBody(entry, idx, profile, guildSummary, preview)}
                         </div>
-                        {#if data.isEggCategory && preview?.snippet}
-                            <p class="snippet">
-                                <EggMarkdown
-                                    text={preview.snippet}
-                                    inlineOnly
-                                    interactive={false}
-                                />
-                            </p>
-                        {/if}
-                    </div>
+                    {/if}
                 {/each}
             </section>
         {/if}
 
-        <section class="table-wrap">
-            <table class="lb-table">
-                <thead>
-                    <tr>
-                        <th>{m["leaderboards.rank"]()}</th>
-                        <th>
-                            {data.isServerCategory
-                                ? m["leaderboards.server"]()
-                                : data.isEggCategory
-                                  ? m["leaderboards.egg"]()
-                                  : m["leaderboards.player"]()}
-                        </th>
-                        <th class="text-right">{m["leaderboards.score"]()}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each entries as entry, idx (`${idx}:${entry.id}`)}
-                        {@const profile = data.profiles[`row:${idx}`] ?? null}
+        {#if restEntries.length > 0}
+            <section class="lb-wrap">
+                <div class="lb-header" aria-hidden="true">
+                    <span class="rank-col">{m["leaderboards.rank"]()}</span>
+                    <span>
+                        {data.isServerCategory
+                            ? m["leaderboards.server"]()
+                            : data.isEggCategory
+                              ? m["leaderboards.egg"]()
+                              : m["leaderboards.player"]()}
+                    </span>
+                    <span class="score-col">{m["leaderboards.score"]()}</span>
+                    <span class="chevron-col"></span>
+                </div>
+                <ol class="lb-list">
+                    {#each restEntries as entry, sliceIdx (`${sliceIdx + 3}:${entry.id}`)}
+                        {@const rowIdx = sliceIdx + 3}
+                        {@const profile = data.profiles[`row:${rowIdx}`] ?? null}
                         {@const guildSummary = data.isServerCategory
                             ? (data.guildSummaries[entry.id] ?? null)
                             : null}
-                        {@const preview = data.isEggCategory ? data.eggPreviews[entry.id] : null}
-                        <tr>
-                            <td class="rank-cell">{medal(entry.rank)}</td>
-                            <td>
+                        {@const preview = data.isEggCategory
+                            ? (data.eggPreviews[entry.id] ?? null)
+                            : null}
+                        {@const href = entryHref(entry, profile, preview)}
+                        {#snippet rowBody()}
+                            <span class="rank-col">{medal(entry.rank)}</span>
+                            <div class="min-w-0">
                                 {#if data.isServerCategory}
                                     <div class="flex flex-col gap-0.5">
-                                        <a
-                                            href={resolve(
-                                                localizedHref(`/servers/${entry.id}`) as "/"
-                                            )}
-                                            class="user-row hover:underline"
-                                        >
+                                        <span class="user-row-left">
                                             {#if guildSummary?.iconUrl}
                                                 <img
                                                     src={guildSummary.iconUrl}
+                                                    width="24"
+                                                    height="24"
                                                     alt=""
                                                     class="avatar-sm"
                                                     referrerpolicy="no-referrer"
                                                 />
                                             {/if}
-                                            <span class="font-bold text-white">
+                                            <span class="truncate font-bold text-white">
                                                 {guildSummary?.name ??
                                                     `Server #${entry.id.slice(-4)}`}
                                             </span>
@@ -297,23 +314,18 @@
                                                         : ""}
                                                 </span>
                                             {/if}
-                                        </a>
+                                        </span>
                                         {#if entry.collections_count !== undefined}
                                             <span class="text-xs text-gray-400">
-                                                🥚 {entry.collections_count}
+                                                {entry.collections_count}
                                                 {m["app.common.collections"]()}
                                             </span>
                                         {/if}
                                     </div>
                                 {:else if data.isEggCategory}
-                                    <div class="flex flex-col">
+                                    <div class="flex min-w-0 flex-col">
                                         {#if preview?.linkable}
-                                            <a
-                                                href={resolve(
-                                                    localizedHref(`/eggs/${entry.id}`) as "/"
-                                                )}
-                                                class="font-bold text-white hover:text-blurple-light hover:underline"
-                                            >
+                                            <span class="truncate font-bold text-white">
                                                 Egg #{entry.id}
                                                 {#if preview.snippet}
                                                     <span class="ml-2 font-normal text-gray-300">
@@ -324,13 +336,13 @@
                                                         />
                                                     </span>
                                                 {/if}
-                                            </a>
+                                            </span>
                                         {:else}
                                             <span class="font-bold text-gray-200">
                                                 {#if preview?.secret}
-                                                    ⭐ {m["leaderboards.secret_egg"]()} #{entry.id}
+                                                    {m["leaderboards.secret_egg"]()} #{entry.id}
                                                 {:else}
-                                                    🌶️ Egg #{entry.id}
+                                                    Egg #{entry.id}
                                                 {/if}
                                             </span>
                                         {/if}
@@ -346,37 +358,50 @@
                                         {/if}
                                     </div>
                                 {:else if profile?.linkable && entry.id}
-                                    <a
-                                        href={resolve(localizedHref(`/users/${entry.id}`) as "/")}
-                                        class="user-row hover:underline"
-                                    >
+                                    <span class="user-row-left">
                                         {#if profile.avatarUrl}
                                             <img
                                                 src={profile.avatarUrl}
+                                                width="24"
+                                                height="24"
                                                 alt=""
                                                 class="avatar-sm"
                                                 referrerpolicy="no-referrer"
                                             />
                                         {/if}
-                                        <span class="font-bold text-white"
+                                        <span class="truncate font-bold text-white"
                                             >{profile.displayName}</span
                                         >
                                         {#if profile.isSupporter}
                                             <SupporterBadge />
                                         {/if}
-                                    </a>
+                                    </span>
                                 {:else}
                                     <span class="font-semibold text-gray-300">
                                         {profile?.displayName ?? m["app.common.private_user"]()}
                                     </span>
                                 {/if}
-                            </td>
-                            <td class="score-cell">{entry.count}</td>
-                        </tr>
+                            </div>
+                            <span class="score-col">{entry.count}</span>
+                            <span class="chevron-col" aria-hidden="true">
+                                {#if href}›{/if}
+                            </span>
+                        {/snippet}
+                        <li class="lb-item">
+                            {#if href}
+                                <a href={resolve(href as "/")} class="lb-row clickable">
+                                    {@render rowBody()}
+                                </a>
+                            {:else}
+                                <div class="lb-row">
+                                    {@render rowBody()}
+                                </div>
+                            {/if}
+                        </li>
                     {/each}
-                </tbody>
-            </table>
-        </section>
+                </ol>
+            </section>
+        {/if}
     {/if}
 </main>
 
@@ -384,19 +409,15 @@
     @reference "../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
+        @apply mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pb-16 text-left;
     }
 
     .page-head h1 {
         @apply text-3xl font-extrabold text-white sm:text-4xl;
     }
 
-    .sub {
-        @apply mt-1 text-sm text-gray-300 sm:text-base;
-    }
-
     .tabs {
-        @apply flex flex-wrap justify-center gap-2 border-b border-white/10 pb-2 sm:justify-start;
+        @apply flex flex-wrap gap-2 border-b border-white/10 pb-2;
 
         a {
             @apply rounded-xl px-4 py-2 text-sm font-bold text-gray-300 transition hover:bg-mist-800 hover:text-white;
@@ -408,7 +429,7 @@
     }
 
     .self-banner {
-        @apply flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-blurple-light/40 bg-blurple/15 px-5 py-3 sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blurple-light/40 bg-blurple/15 px-5 py-3;
     }
 
     .podium {
@@ -416,7 +437,11 @@
     }
 
     .podium-card {
-        @apply flex flex-col items-center gap-2 rounded-2xl border border-white/10 bg-mist-800/95 p-4 text-center shadow-lg sm:p-5;
+        @apply flex flex-col items-center gap-2 rounded-2xl border border-white/10 bg-mist-800/95 p-4 text-center shadow-lg transition sm:p-5;
+
+        &.clickable {
+            @apply cursor-pointer hover:border-blurple-light/60;
+        }
 
         &.rank-1 {
             @apply border-yellow-400/50 bg-yellow-500/10;
@@ -464,11 +489,15 @@
     }
 
     .podium-score {
-        @apply shrink-0 rounded-full bg-black/40 px-3 py-1 font-mono text-sm font-extrabold text-white sm:mt-auto;
+        @apply shrink-0 font-mono text-sm font-extrabold text-gray-200 sm:mt-auto;
     }
 
     .user-row {
         @apply inline-flex min-w-0 items-center justify-center gap-2;
+    }
+
+    .user-row-left {
+        @apply inline-flex min-w-0 items-center gap-2;
     }
 
     .avatar {
@@ -494,40 +523,43 @@
     }
 
     .avatar-sm {
-        @apply size-6 rounded-full object-cover;
+        @apply size-6 shrink-0 rounded-full object-cover;
     }
 
-    .table-wrap {
-        @apply overflow-x-auto rounded-2xl border border-white/10 bg-mist-800/90 shadow-lg;
+    .lb-wrap {
+        @apply overflow-hidden rounded-2xl border border-white/10 bg-mist-800/90 shadow-lg;
     }
 
-    .lb-table {
-        @apply w-full border-collapse text-sm;
+    .lb-header {
+        @apply grid grid-cols-[3.5rem_1fr_auto_1rem] items-center gap-3 border-b border-white/10 px-4 py-2.5 text-xs font-bold tracking-wide text-gray-400 uppercase;
+    }
 
-        th,
-        td {
-            @apply border-b border-white/5 px-4 py-3 text-left;
-        }
+    .lb-list {
+        @apply m-0 list-none p-0;
+    }
 
-        th {
-            @apply text-xs font-bold tracking-wide text-gray-400 uppercase;
-        }
+    .lb-item {
+        @apply list-none border-b border-white/5 last:border-b-0;
+    }
 
-        tbody tr:last-child td {
-            @apply border-b-0;
-        }
+    .lb-row {
+        @apply grid grid-cols-[3.5rem_1fr_auto_1rem] items-center gap-3 px-4 py-3 text-left text-sm;
 
-        tbody tr:hover {
-            @apply bg-white/5;
+        &.clickable {
+            @apply cursor-pointer transition hover:bg-white/5;
         }
     }
 
-    .rank-cell {
-        @apply w-16 font-mono font-bold text-gray-200;
+    .rank-col {
+        @apply font-mono font-bold text-gray-200;
     }
 
-    .score-cell {
+    .score-col {
         @apply text-right font-mono font-extrabold text-white;
+    }
+
+    .chevron-col {
+        @apply text-right text-gray-400;
     }
 
     .empty-box {

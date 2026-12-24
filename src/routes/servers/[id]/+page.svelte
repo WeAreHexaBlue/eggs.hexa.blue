@@ -50,7 +50,14 @@
     <header class="server-head" class:boosted={data.boost.boost_tier >= 1}>
         <div class="identity">
             {#if data.summary.iconUrl}
-                <img src={data.summary.iconUrl} alt="" class="icon" referrerpolicy="no-referrer" />
+                <img
+                    src={data.summary.iconUrl}
+                    width="64"
+                    height="64"
+                    alt=""
+                    class="icon"
+                    referrerpolicy="no-referrer"
+                />
             {:else}
                 <span class="icon-fallback" aria-hidden="true">
                     {serverName.slice(0, 1).toUpperCase()}
@@ -59,7 +66,7 @@
             <div class="min-w-0">
                 <div class="name-row">
                     <h1>{serverName}</h1>
-                    <span class="lang-pill">{data.server.lang.toUpperCase()}</span>
+                    <span class="lang-meta">{data.server.lang.toUpperCase()}</span>
                     {#if data.server.public_rank}
                         <span class="rank-pill">#{data.server.public_rank}</span>
                     {/if}
@@ -120,19 +127,19 @@
 
     <section class="stats-strip">
         <div class="stat-box">
-            <span class="stat-label">🥚 {m["servers.stats.eggs"]()}</span>
+            <span class="stat-label">{m["servers.stats.eggs"]()}</span>
             <span class="stat-value">{data.server.egg_count}</span>
         </div>
         <div class="stat-box">
-            <span class="stat-label">🧺 {m["servers.stats.collections"]()}</span>
+            <span class="stat-label">{m["servers.stats.collections"]()}</span>
             <span class="stat-value">{data.server.collections_count}</span>
         </div>
         <div class="stat-box">
-            <span class="stat-label">▲ {m["servers.stats.votes"]()}</span>
+            <span class="stat-label">{m["servers.stats.votes"]()}</span>
             <span class="stat-value">{data.server.total_vote_score}</span>
         </div>
         <div class="stat-box">
-            <span class="stat-label">⚔️ {m["servers.stats.wins"]()}</span>
+            <span class="stat-label">{m["servers.stats.wins"]()}</span>
             <span class="stat-value">{data.server.battle_wins_count}</span>
         </div>
     </section>
@@ -140,7 +147,7 @@
     {#if data.highlights.length > 0}
         <section class="grid gap-4">
             <h2 class="text-2xl font-extrabold text-white">
-                🍳 {m["servers.detail.eggboard_highlights"]()}
+                {m["servers.detail.eggboard_highlights"]()}
             </h2>
             <div class="eggs-grid">
                 {#each data.highlights as item (item.id)}
@@ -224,7 +231,7 @@
     @reference "../../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-left;
     }
 
     .crumbs {
@@ -236,7 +243,7 @@
     }
 
     .server-head {
-        @apply flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl sm:flex-row sm:flex-wrap sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl;
 
         &.boosted {
             @apply border-sky-400/45;
@@ -248,11 +255,11 @@
     }
 
     .identity {
-        @apply flex min-w-0 flex-col items-center gap-3 sm:flex-row sm:gap-4;
+        @apply flex min-w-0 items-center gap-4;
     }
 
     .name-row {
-        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-start;
+        @apply flex flex-wrap items-center gap-2;
     }
 
     .icon,
@@ -264,8 +271,8 @@
         @apply flex items-center justify-center bg-blurple/40 text-2xl font-extrabold text-white;
     }
 
-    .lang-pill {
-        @apply rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-bold text-gray-200;
+    .lang-meta {
+        @apply font-mono text-xs font-semibold text-gray-400;
     }
 
     .rank-pill {
@@ -289,7 +296,7 @@
     }
 
     .stat-box {
-        @apply flex flex-col items-center gap-1 rounded-2xl border border-white/10 bg-mist-800/90 p-4 shadow-lg sm:items-start;
+        @apply flex flex-col items-start gap-1 rounded-2xl border border-white/10 bg-mist-800/90 p-4 shadow-lg;
     }
 
     .stat-label {
@@ -301,7 +308,7 @@
     }
 
     .section-head {
-        @apply flex flex-col items-center justify-between gap-3 sm:flex-row sm:flex-wrap;
+        @apply flex flex-wrap items-center justify-between gap-3;
     }
 
     .sort-pills {

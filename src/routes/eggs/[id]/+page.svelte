@@ -145,12 +145,14 @@
     let clearAttachment = $state(false);
     let saving = $state(false);
     let deleting = $state(false);
+    let confirmDelete = $state(false);
     let manageError = $state<string | null>(null);
 
     $effect(() => {
         void egg.id;
         editOpen = false;
         reportOpen = false;
+        confirmDelete = false;
         manageError = null;
         reportStatus = null;
         cartonNotice = null;
@@ -347,7 +349,6 @@
 
     async function deleteEgg() {
         if (deleting) return;
-        if (!window.confirm(m["eggs.detail.delete_confirm"]({ id: String(egg.id) }))) return;
         deleting = true;
         manageError = null;
         try {
@@ -357,9 +358,11 @@
             } else {
                 const err = await readApiError(res, "Could not delete Egg.");
                 manageError = err.message;
+                confirmDelete = false;
             }
         } catch {
             manageError = "Could not delete Egg.";
+            confirmDelete = false;
         } finally {
             deleting = false;
         }
@@ -397,7 +400,7 @@
 
     {#if blockedByExplicit}
         <section class="gate-card">
-            <h2>🌶️ {m["explicit.gate_title"]()}</h2>
+            <h2>{m["explicit.gate_title"]()}</h2>
             <p>{m["explicit.gate_desc"]()}</p>
             <button type="button" class="btn-danger" onclick={() => (explicitModalOpen = true)}>
                 {m["explicit.enable_btn"]()}
@@ -422,7 +425,7 @@
                         </span>
                     {/if}
                 </div>
-                <span class="lang-pill">{ratingLabel(egg.rating)} · {egg.lang.toUpperCase()}</span>
+                <span class="lang-meta">{egg.lang.toUpperCase()}</span>
             </header>
 
             {#if egg.text}
@@ -496,8 +499,8 @@
                             onclick={toggleShowcasePin}
                         >
                             {isPinned
-                                ? `📌 ${m["eggs.detail.pinned"]()} (${showcaseCount}/${showcaseLimit})`
-                                : `📌 ${m["eggs.detail.pin_showcase"]()} (${showcaseCount}/${showcaseLimit})`}
+                                ? `${m["eggs.detail.pinned"]()} (${showcaseCount}/${showcaseLimit})`
+                                : `${m["eggs.detail.pin_showcase"]()} (${showcaseCount}/${showcaseLimit})`}
                         </button>
                     {/if}
                     {#if data.viewerDiscordId}
@@ -505,7 +508,7 @@
                             href={resolve(localizedHref(`/battles?egg_a=${egg.id}`) as "/")}
                             class="btn-primary"
                         >
-                            ⚔️ {m["eggs.detail.battle_this"]()}
+                            {m["eggs.detail.battle_this"]()}
                         </a>
                     {/if}
                     {#if data.viewerDiscordId}
@@ -514,21 +517,39 @@
                             class="btn-muted"
                             onclick={() => (reportOpen = !reportOpen)}
                         >
-                            🚩 {m["eggs.detail.report"]()}
+                            {m["eggs.detail.report"]()}
                         </button>
                     {/if}
                     {#if data.canManage}
                         <button type="button" class="btn-muted" onclick={openEdit}>
-                            ✏️ {m["eggs.detail.edit"]()}
+                            {m["eggs.detail.edit"]()}
                         </button>
-                        <button
-                            type="button"
-                            class="btn-danger"
-                            disabled={deleting}
-                            onclick={deleteEgg}
-                        >
-                            🗑️ {m["eggs.detail.delete"]()}
-                        </button>
+                        {#if confirmDelete}
+                            <button
+                                type="button"
+                                class="btn-danger"
+                                disabled={deleting}
+                                onclick={deleteEgg}
+                            >
+                                {m["eggs.detail.delete_confirm_btn"]()}
+                            </button>
+                            <button
+                                type="button"
+                                class="btn-muted"
+                                disabled={deleting}
+                                onclick={() => (confirmDelete = false)}
+                            >
+                                {m["app.common.cancel"]()}
+                            </button>
+                        {:else}
+                            <button
+                                type="button"
+                                class="btn-danger-ghost"
+                                onclick={() => (confirmDelete = true)}
+                            >
+                                {m["eggs.detail.delete"]()}
+                            </button>
+                        {/if}
                     {/if}
                 </div>
             </div>
@@ -620,7 +641,7 @@
                     {/if}
                     <label class="check-row">
                         <input type="checkbox" bind:checked={editSecret} />
-                        <span>⭐ {m["eggs.detail.edit_secret"]()}</span>
+                        <span>{m["eggs.detail.edit_secret"]()}</span>
                     </label>
                     <div class="flex justify-end gap-2">
                         <button type="button" class="btn-muted" onclick={() => (editOpen = false)}>
@@ -644,6 +665,8 @@
                             {#if data.creatorProfile.avatarUrl}
                                 <img
                                     src={data.creatorProfile.avatarUrl}
+                                    width="28"
+                                    height="28"
                                     alt=""
                                     class="avatar"
                                     referrerpolicy="no-referrer"
@@ -720,7 +743,7 @@
     @reference "../../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 pb-16 text-center sm:text-left;
+        @apply mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 pb-16 text-left;
     }
 
     .crumbs {
@@ -732,7 +755,7 @@
     }
 
     .gate-card {
-        @apply grid justify-items-center gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-center sm:justify-items-start sm:text-left;
+        @apply grid justify-items-start gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-left;
 
         h2 {
             @apply text-xl font-bold text-white;
@@ -748,7 +771,7 @@
     }
 
     .detail-head {
-        @apply flex flex-col items-center gap-3 sm:flex-row sm:flex-wrap sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-3;
 
         h1 {
             @apply text-2xl font-extrabold text-white sm:text-3xl;
@@ -756,15 +779,15 @@
     }
 
     .badges {
-        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-start;
+        @apply flex flex-wrap items-center gap-2;
     }
 
     .badge {
         @apply rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-gray-100;
     }
 
-    .lang-pill {
-        @apply rounded-lg bg-black/40 px-2.5 py-1 text-xs font-bold text-gray-300;
+    .lang-meta {
+        @apply font-mono text-xs font-semibold text-gray-400;
     }
 
     .egg-body {
@@ -772,7 +795,7 @@
     }
 
     .actions-bar {
-        @apply flex flex-col items-center gap-3 border-t border-white/10 pt-4 sm:flex-row sm:flex-wrap sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4;
     }
 
     .vote-box {
@@ -800,7 +823,7 @@
     }
 
     .action-buttons {
-        @apply flex flex-wrap items-center justify-center gap-2 sm:justify-end;
+        @apply flex flex-wrap items-center gap-2;
     }
 
     .btn-primary {
@@ -812,7 +835,11 @@
     }
 
     .btn-danger {
-        @apply cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-500 sm:text-sm;
+        @apply cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-500 disabled:opacity-60 sm:text-sm;
+    }
+
+    .btn-danger-ghost {
+        @apply cursor-pointer rounded-xl border border-red-400/35 px-3.5 py-2 text-xs font-semibold text-red-300 transition hover:border-red-400/60 hover:bg-red-500/15 sm:text-sm;
     }
 
     .inline-form {
@@ -837,7 +864,7 @@
     }
 
     .meta-box {
-        @apply rounded-xl bg-black/25 p-3.5 text-center sm:text-left;
+        @apply rounded-xl bg-black/25 p-3.5 text-left;
 
         h3 {
             @apply mb-1.5 text-xs font-bold tracking-wide text-gray-400 uppercase;
@@ -845,7 +872,7 @@
     }
 
     .creator-link {
-        @apply inline-flex items-center justify-center gap-2 text-sm font-bold text-white hover:text-blurple-light hover:underline sm:justify-start;
+        @apply inline-flex items-center gap-2 text-sm font-bold text-white hover:text-blurple-light hover:underline;
     }
 
     .avatar {

@@ -10,14 +10,14 @@
 <footer class="footer">
     <span class="flex items-center gap-4">
         <a href={resolve(localizedHref("/"))} class="brand">
-            <img src={seggsFlat} class="size-15" alt="" />
+            <img src={seggsFlat} width="60" height="60" class="size-15" alt="" />
             <span class="hidden title md:block">{m.seggs()}</span>
         </a>
 
         <span class="separator" aria-hidden="true"></span>
 
         <a href="https://hexa.blue/" class="brand">
-            <img src={hbWhite} class="size-15" alt="" />
+            <img src={hbWhite} width="60" height="60" class="size-15" alt="" />
             <span class="hidden font-inter title font-black md:block">{m.hexablue()}</span>
         </a>
     </span>
@@ -47,7 +47,7 @@
 
     .footer {
         @apply mx-auto mt-auto grid w-full;
-        @apply justify-items-center gap-y-4;
+        @apply justify-items-center gap-y-4 text-center;
         @apply rounded-t-4xl bg-mist-800 px-6 py-6 md:px-0;
     }
 

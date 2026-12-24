@@ -81,7 +81,7 @@
 
 <div class="stats-grid">
     <section class="stat-card">
-        <h3>🥚 {m["stats.collection"]()}</h3>
+        <h3>{m["stats.collection"]()}</h3>
         <div class="big-num">
             {stats.collected} <span class="muted">/ {stats.total_eggs} ({collectionPct}%)</span>
         </div>
@@ -100,7 +100,7 @@
             <div>
                 <dt>{m["stats.daily_streak"]()}</dt>
                 <dd>
-                    🔥 {stats.daily_streak ?? 0}d
+                    {stats.daily_streak ?? 0}d
                     {#if (stats.daily_best_streak ?? 0) > 0}
                         <span class="muted">
                             ({m["stats.daily_streak_best"]({
@@ -114,7 +114,7 @@
     </section>
 
     <section class="stat-card">
-        <h3>✨ {m["stats.creations"]()}</h3>
+        <h3>{m["stats.creations"]()}</h3>
         <div class="big-num">{stats.created}</div>
         <dl class="rows">
             <div>
@@ -138,66 +138,75 @@
                 <dd>{stats.created_rank ? `#${stats.created_rank}` : m["stats.unranked"]()}</dd>
             </div>
             {#if stats.top_collected}
-                <div>
-                    <dt>{m["stats.top_collected"]()}</dt>
-                    <dd>
-                        {#if canLinkEgg(stats.top_collected.id)}
+                {#if canLinkEgg(stats.top_collected.id)}
+                    <div class="stat-row-link">
+                        <dt>{m["stats.top_collected"]()}</dt>
+                        <dd>
                             <a
                                 href={resolve(
                                     localizedHref(`/eggs/${stats.top_collected.id}`) as "/"
                                 )}
-                                class="egg-link"
+                                class="stat-row-anchor"
                             >
-                                #{stats.top_collected.id}
+                                #{stats.top_collected.id} ({stats.top_collected.count})
+                                <span class="chevron" aria-hidden="true">›</span>
                             </a>
-                        {:else}
-                            <span>⭐ #{stats.top_collected.id}</span>
-                        {/if}
-                        ({stats.top_collected.count})
-                    </dd>
-                </div>
+                        </dd>
+                    </div>
+                {:else}
+                    <div>
+                        <dt>{m["stats.top_collected"]()}</dt>
+                        <dd>#{stats.top_collected.id} ({stats.top_collected.count})</dd>
+                    </div>
+                {/if}
             {/if}
             {#if stats.top_voted}
-                <div>
-                    <dt>{m["stats.top_voted"]()}</dt>
-                    <dd>
-                        {#if canLinkEgg(stats.top_voted.id)}
+                {#if canLinkEgg(stats.top_voted.id)}
+                    <div class="stat-row-link">
+                        <dt>{m["stats.top_voted"]()}</dt>
+                        <dd>
                             <a
                                 href={resolve(localizedHref(`/eggs/${stats.top_voted.id}`) as "/")}
-                                class="egg-link"
+                                class="stat-row-anchor"
                             >
-                                #{stats.top_voted.id}
+                                #{stats.top_voted.id} (+{stats.top_voted.score})
+                                <span class="chevron" aria-hidden="true">›</span>
                             </a>
-                        {:else}
-                            <span>⭐ #{stats.top_voted.id}</span>
-                        {/if}
-                        (+{stats.top_voted.score})
-                    </dd>
-                </div>
+                        </dd>
+                    </div>
+                {:else}
+                    <div>
+                        <dt>{m["stats.top_voted"]()}</dt>
+                        <dd>#{stats.top_voted.id} (+{stats.top_voted.score})</dd>
+                    </div>
+                {/if}
             {/if}
             {#if stats.top_winner}
-                <div>
-                    <dt>{m["stats.top_winner"]()}</dt>
-                    <dd>
-                        {#if canLinkEgg(stats.top_winner.id)}
+                {#if canLinkEgg(stats.top_winner.id)}
+                    <div class="stat-row-link">
+                        <dt>{m["stats.top_winner"]()}</dt>
+                        <dd>
                             <a
                                 href={resolve(localizedHref(`/eggs/${stats.top_winner.id}`) as "/")}
-                                class="egg-link"
+                                class="stat-row-anchor"
                             >
-                                #{stats.top_winner.id}
+                                #{stats.top_winner.id} ({stats.top_winner.count}W)
+                                <span class="chevron" aria-hidden="true">›</span>
                             </a>
-                        {:else}
-                            <span>⭐ #{stats.top_winner.id}</span>
-                        {/if}
-                        ({stats.top_winner.count}W)
-                    </dd>
-                </div>
+                        </dd>
+                    </div>
+                {:else}
+                    <div>
+                        <dt>{m["stats.top_winner"]()}</dt>
+                        <dd>#{stats.top_winner.id} ({stats.top_winner.count}W)</dd>
+                    </div>
+                {/if}
             {/if}
         </dl>
     </section>
 
     <section class="stat-card">
-        <h3>⚔️ {m["stats.battles"]()}</h3>
+        <h3>{m["stats.battles"]()}</h3>
         <div class="big-num">
             {stats.wins}W <span class="muted">· {stats.losses}L · {stats.ties}T</span>
         </div>
@@ -221,7 +230,7 @@
 {#if displayedAchievements.length > 0}
     <section class="achievements-card">
         <h3>
-            🏆 {m["stats.achievements.title"]()}
+            {m["stats.achievements.title"]()}
             <span class="muted">
                 ({unlockedAchievements.length} / {stats.achievements?.length ?? 0})
             </span>
@@ -264,7 +273,7 @@
     }
 
     .badges-grid {
-        @apply flex flex-wrap justify-center gap-2 sm:justify-start;
+        @apply flex flex-wrap gap-2;
     }
 
     .ach-pill {
@@ -276,11 +285,11 @@
     }
 
     .ach-progress {
-        @apply rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-gray-300;
+        @apply text-xs font-medium text-gray-400;
     }
 
     .stat-card {
-        @apply flex flex-col gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 text-center shadow-lg sm:text-left;
+        @apply flex flex-col gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 text-left shadow-lg;
 
         h3 {
             @apply text-lg font-bold text-white;
@@ -304,10 +313,28 @@
     }
 
     .rows {
-        @apply grid gap-1.5 text-left text-sm;
+        @apply grid gap-1 text-left text-sm;
 
         div {
             @apply flex items-center justify-between gap-2 border-b border-white/5 pb-1 last:border-b-0 last:pb-0;
+        }
+
+        .stat-row-link {
+            @apply relative -mx-2 rounded-lg px-2 py-1 transition hover:bg-white/5;
+
+            &:has(.stat-row-anchor:focus-visible) {
+                @apply ring-2 ring-white;
+            }
+        }
+
+        .stat-row-anchor {
+            @apply inline-flex items-center gap-1 font-semibold text-gray-100 focus-visible:outline-none;
+
+            &::after {
+                content: "";
+                position: absolute;
+                inset: 0;
+            }
         }
 
         dt {
@@ -315,11 +342,11 @@
         }
 
         dd {
-            @apply font-semibold text-gray-100;
+            @apply inline-flex items-center gap-1 font-semibold text-gray-100;
         }
     }
 
-    .egg-link {
-        @apply text-blurple-light hover:underline;
+    .chevron {
+        @apply text-gray-400;
     }
 </style>

@@ -13,14 +13,20 @@ import {
     resolveWebUserProfiles,
     type WebUserProfile
 } from "$lib/server/web-profiles";
-import { buildAllowedRatings, normalizeEggSort } from "$lib/web-app";
+import {
+    buildAllowedRatings,
+    DAILY_COLLAPSED_COOKIE_NAME,
+    normalizeEggSort,
+    resolveDailyCollapsed
+} from "$lib/web-app";
 
 const PAGE_SIZE = 24;
 
-export async function load({ url, parent, depends }) {
+export async function load({ url, parent, depends, cookies }) {
     depends("app:eggs");
     const { viewerDiscordId, viewerIsGlobalMod, viewerIsSupporter, showExplicit } = await parent();
     const viewerUserId = viewerDiscordId ? BigInt(viewerDiscordId) : null;
+    const dailyCollapsed = resolveDailyCollapsed(cookies.get(DAILY_COLLAPSED_COOKIE_NAME));
 
     const tabParam = url.searchParams.get("tab") ?? "explore";
     const tab: "explore" | "collected" | "created" | "favorites" =
@@ -81,6 +87,7 @@ export async function load({ url, parent, depends }) {
             creatorProfiles: {} as Record<string, WebUserProfile>,
             languages,
             daily: null,
+            dailyCollapsed,
             activeEvents,
             needsSignIn: true
         };
@@ -170,6 +177,7 @@ export async function load({ url, parent, depends }) {
         creatorProfiles,
         languages,
         daily,
+        dailyCollapsed,
         activeEvents,
         needsSignIn: false
     };

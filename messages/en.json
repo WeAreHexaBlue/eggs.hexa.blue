@@ -22,46 +22,47 @@
             "unread_notifications": "{count} unread notifications",
             "collection": "My Collection",
             "my_eggs": "My Eggs",
-            "supporter": "💎 Supporter",
+            "supporter": "Supporter",
             "signin": "Sign in with Discord",
             "signin_short": "Sign in",
             "signout": "Log out",
-            "signout_confirm": "Are you sure you want to log out?"
+            "signout_confirm": "Are you sure you want to log out?",
+            "signout_confirm_btn": "Confirm log out"
         }
     },
     "placeholder": "Work in progress...",
     "back": "Back",
     "home": {
-        "hero": "A silly <b>content-sharing Discord bot</b> that <b>grows your community</b>!",
+        "hero": "A silly <b>content-sharing Discord bot</b> that <b>grows your community</b>.",
         "about": {
             "title": "About Server Eggs",
-            "desc": "<b>Server Eggs</b> lets your server <b>create and share content</b>, which is called \"<b>Egg</b>s\", containing text, media, or both.<br />These <b>Egg</b>s are then obtainable <b>anywhere the bot is present</b>, and, if they were created in a <b>public server</b>, users who see the <b>Egg</b> can join it, which helps to <b>grow your community</b>!"
+            "desc": "<b>Server Eggs</b> lets members create and share content called \"<b>Egg</b>s\"—text, media, or both.<br />Eggs appear across every server with the bot, and Eggs from <b>public servers</b> include an invite to help grow your community."
         },
         "features": {
             "title": "Features",
             "fun": {
-                "title": "Fun to use!",
-                "desc": "Everyone who uses <b>Server Eggs</b> falls in love with it!<br />Its beautiful, yet simple concept is what your server's members have always wished for!"
+                "title": "Share across servers",
+                "desc": "Create an <b>Egg</b> in your server and let anyone using <b>Server Eggs</b> discover and collect it."
             },
             "customizable": {
-                "title": "Customizable!",
-                "desc": "<b>Server Eggs</b> offers <b>plenty of configuration options</b> for Server Managers and users alike!<br /><b>Language</b> settings, <b>privacy</b> settings, and more!"
+                "title": "Customizable",
+                "desc": "Configure <b>languages</b>, <b>privacy</b>, <b>content ratings</b>, <b>Eggboard</b>, and <b>battle timers</b> per server or per user."
             },
             "friendly": {
-                "title": "User-friendly!",
-                "desc": "From the moment your community comes in contact with <b>Server Eggs</b>, they'll know how to use it.<br />With an extensively detailed <code>/help</code> command, and simple basic <code>/create</code> and <code>/get</code> commands, you couldn't possibly mess up!"
+                "title": "Simple commands",
+                "desc": "Create Eggs with <code>/create</code>, collect random ones with <code>/get</code>, and check <code>/help</code> anytime."
             },
             "mod": {
-                "title": "Moderation-ready!",
-                "desc": "With <i>user-generated content</i> come great risks and responsibilities, and <b>we know how to handle them</b>.<br /><b>Server Eggs</b> provides users and Server Managers with <b>plenty of tools</b> to ensure <b>content safety</b>.<br />A <b>global report system</b>, <b>per-server</b> and <b>channel filtering</b> and <b>content ratings</b> are just some of the effort we put into making sure everyone has a good experience."
+                "title": "Built-in moderation",
+                "desc": "<b>Global reports</b>, <b>content ratings</b>, and <b>per-server</b> or <b>per-channel filters</b> keep your server in control of what appears."
             },
             "extras": {
-                "title": "Extra-fun features!",
-                "desc": "<b>Collect Eggs</b> and pit them against your friends' in a <b>battle</b> whose outcome is decided by the community's votes.<br />Climb the <b>leaderboards</b> for <b>Egg collections</b>, <b>creations</b>, and <b>battle wins</b>! The fun never ends!"
+                "title": "Battles & leaderboards",
+                "desc": "<b>Collect Eggs</b>, vote in community <b>battles</b>, challenge friends 1v1, and climb the <b>leaderboards</b>."
             },
             "premium": {
-                "title": "Supporter-only perks!",
-                "desc": "If you decide to <b>support Server Eggs's open source mission</b> for just <i>{price}/mo</i> (the minimum price that Discord allows), you unlock <b>extra perks</b> across Discord and the web: a <b>💎 Supporter badge</b>, a <b>Daily Egg</b> in your DMs, <b>25% Secret Egg odds</b>, <b>relaxed rate-limits</b>, and <b>no donation reminders</b>!",
+                "title": "Supporter perks",
+                "desc": "Support Server Eggs for <i>{price}/mo</i> (Discord's minimum price) to unlock a <b>💎 Supporter badge</b>, <b>daily Egg upgrades</b>, <b>25% Secret Egg odds</b>, a <b>Server Boost</b>, and <b>relaxed rate-limits</b>.",
                 "cta": "View Supporter perks"
             }
         },
@@ -74,8 +75,8 @@
             "source": "Source"
         },
         "cta": {
-            "title": "What are you waiting for?",
-            "button": "Add <b>Server Eggs</b>!",
+            "title": "Add Server Eggs to your server",
+            "button": "Add <b>Server Eggs</b>",
             "explore": "Explore Eggs"
         }
     },
@@ -115,7 +116,7 @@
                 },
                 "description": {
                     "title": "Server Description",
-                    "desc": "A short, enticing description shown with your server's Eggs.",
+                    "desc": "Shown with your server's Eggs.",
                     "placeholder": "Insert a description here..."
                 },
                 "characters": "{count}/300"
@@ -161,7 +162,7 @@
             },
             "eggboard": {
                 "title": "Eggboard",
-                "desc": "Automatically showcase messages that receive enough 🥚 reactions as Eggs in a dedicated channel.",
+                "desc": "Showcase messages that reach the 🥚 reaction threshold as Eggs.",
                 "channel": {
                     "title": "Eggboard Channel",
                     "desc": "Pick a text channel to showcase starred messages, or disable Eggboard."
@@ -169,39 +170,39 @@
                 "none": "Disabled",
                 "threshold": {
                     "title": "Reaction Threshold",
-                    "desc": "Number of 🥚 reactions needed (excluding bots and the author)."
+                    "desc": "Excludes bots and the author."
                 },
                 "reactions": "🥚 Reactions",
                 "secret": {
                     "title": "Secret at 2× Threshold",
-                    "desc": "Automatically promote an Eggboard Egg to Secret once it reaches twice the reaction threshold."
+                    "desc": "Promote to Secret at twice the threshold."
                 }
             },
             "boost": {
                 "title": "Supporter Server Boost Perks",
-                "desc": "Unlocked when at least 1 active 💎 Supporter boosts this server with /boost set.",
-                "tier_0": "No active boosts — perks are paused (saved settings stay intact).",
-                "tier_1": "Tier 1 Active ({count} boost) — 1.5× rate-limits, custom Eggboard emoji, and 6h–24h Auto-Drop unlocked.",
-                "tier_2": "Tier 2 Super-Boosted ({count} boosts) — 2× rate-limits, custom Eggboard emoji, and 3h–24h Auto-Drop unlocked!",
+                "desc": "Unlocked with at least 1 active Supporter boost (/boost set).",
+                "tier_0": "No active boosts — perks paused.",
+                "tier_1": "Tier 1 ({count} boost) · 1.5× rate-limits",
+                "tier_2": "Tier 2 ({count} boosts) · 2× rate-limits",
                 "boosted_by": "Boosted by:",
                 "private_boosters": "{count} private booster(s)",
                 "emoji": {
                     "title": "Custom Eggboard Emoji",
-                    "desc": "Replace 🥚 with a Unicode emoji or custom emoji from this server. Leave blank for 🥚.",
+                    "desc": "Unicode or custom server emoji. Leave blank for 🥚.",
                     "placeholder": "🥚"
                 },
                 "auto_drop_channel": {
                     "title": "Auto-Drop Egg Channel",
-                    "desc": "Periodically drop a random Egg into this channel (respects channel NSFW/rating rules).",
+                    "desc": "Periodically post a random Egg here. Respects channel rating rules.",
                     "none": "Disabled"
                 },
                 "auto_drop_interval": {
                     "title": "Auto-Drop Interval",
-                    "desc": "How often to post a random Egg (3h requires Tier 2 — 2+ active boosts).",
+                    "desc": "3h requires Tier 2 (2+ boosts).",
                     "hours": "Every {hours}h",
                     "tier_2_suffix": "(Tier 2)"
                 },
-                "paused_note": "Saved settings are soft-paused until a 💎 Supporter boosts this server again."
+                "paused_note": "Saved settings stay paused until boosted again."
             },
             "save": "Save changes",
             "reset": "Reset",
@@ -251,16 +252,16 @@
     "explicit": {
         "badge": "18+ Explicit",
         "modal_title": "Enable 18+ Explicit Content?",
-        "modal_desc": "Eggs rated Explicit may contain adult or NSFW content intended strictly for users 18 years or older. Explicit media stays blurred until clicked, and this preference is saved in a local browser cookie.",
+        "modal_desc": "Explicit Eggs may contain 18+ content. Media stays blurred until clicked.",
         "modal_confirm": "I am 18+ — Show Explicit",
         "modal_cancel": "Keep Hidden",
-        "enable_btn": "Show 18+ Content (Off)",
-        "disable_btn": "18+ Content Enabled",
+        "enable_btn": "18+ Off",
+        "disable_btn": "18+ On",
         "gate_title": "18+ Explicit Content Hidden",
-        "gate_desc": "This content is rated Explicit. Enable 18+ mode in your browser to view it.",
+        "gate_desc": "Enable 18+ mode in your browser to view this Egg.",
         "reveal_media": "Click to reveal",
-        "questionable_warning": "⚠️ Questionable Content",
-        "explicit_warning": "🌶️ Explicit Content (18+)"
+        "questionable_warning": "Questionable Content",
+        "explicit_warning": "Explicit Content (18+)"
     },
     "app": {
         "common": {
@@ -314,23 +315,23 @@
         },
         "daily": {
             "title": "Daily Egg",
-            "desc": "Claim 1 guaranteed-uncollected Egg every day (resets at 00:00 UTC) and build your streak! Day 7, 14, 21… unlock boosted Secret Egg odds (25% free / 50% Supporter).",
-            "desc_supporter": "Your Supporter Daily perks are active: auto-DM delivery if unclaimed, 1× Swap Reroll per day, 2 automatic Streak Freezes per week, and 25% Secret odds (50% on Day-7 milestones)!",
-            "signin_desc": "Sign in with Discord to claim a free guaranteed-uncollected Egg every day and track your streak.",
+            "desc": "One uncollected Egg per day. Resets at 00:00 UTC.",
+            "desc_supporter": "One uncollected Egg per day, with 1 daily reroll and 2 weekly streak freezes.",
+            "signin_desc": "Sign in to claim a daily Egg and track your streak.",
             "claim_btn": "Claim Today's Egg",
             "claiming": "Claiming…",
             "reroll_btn": "Reroll Today's Egg (1 left)",
             "rerolling": "Rerolling…",
             "rerolled_done": "Daily reroll used today",
-            "streak_pill": "🔥 {streak}-day streak",
+            "streak_pill": "{streak}d streak",
             "best_pill": "Best: {best}d",
-            "milestone_pill": "🎉 Day {streak} Milestone · {chance}% Secret odds",
-            "freeze_pill": "❄️ {remaining}/{max} Streak Freezes left this week",
-            "freeze_needed": "❄️ {count} Streak Freeze(s) will auto-save your streak on claim!",
-            "freeze_used": "❄️ {count} Supporter Streak Freeze(s) saved your streak!",
-            "milestone_hit": "🎉 Day {streak} Milestone reached — boosted Secret odds were active!",
-            "rerolled_notice": "🔁 Swapped out Egg #{id} using your Supporter Daily Reroll.",
-            "reset_in": "Next Daily Egg in {time} (00:00 UTC)",
+            "milestone_pill": "Day {streak} milestone · {chance}% Secret odds",
+            "freeze_pill": "{remaining}/{max} freezes",
+            "freeze_needed": "{count} freeze(s) will save your streak",
+            "freeze_used": "{count} Streak Freeze(s) saved your streak.",
+            "milestone_hit": "Day {streak} milestone — boosted Secret odds active.",
+            "rerolled_notice": "Swapped out Egg #{id}.",
+            "reset_in": "Next in {time}",
             "explicit_hidden": "Today's Daily Egg (#{id}) is rated Explicit. Enable 18+ content to view it here.",
             "no_eggs": "No matching Eggs are available to claim right now.",
             "view_egg": "View Egg #{id}",
@@ -339,16 +340,16 @@
             "claimed_pill": "Claimed today"
         },
         "random": {
-            "title": "Get Random Egg",
-            "desc": "Roll a random Egg directly on the web! Signed-in users automatically collect what they find (with a 2% chance for Secret Eggs).",
-            "desc_supporter": "Roll a random Egg directly on the web! Your Supporter perk is active: 25% Secret Egg chance and faster cooldowns.",
+            "title": "Random Egg",
+            "desc": "2% Secret odds",
+            "desc_supporter": "25% Secret odds · 2.5s cooldown",
             "supporter_boost": "Supporter Boost · 25% Secret chance · 2.5s cooldown",
             "roll_btn": "Roll Random Egg",
             "roll_cooldown": "Wait {seconds}s…",
-            "new_collected": "✨ Added to your collection!",
+            "new_collected": "Added to collection",
             "already_collected": "Already in your collection",
-            "secret_found": "⭐ SECRET EGG FOUND!",
-            "preview_only": "Preview mode — sign in to collect rolled Eggs."
+            "secret_found": "Secret Egg",
+            "preview_only": "Sign in to collect rolled Eggs."
         },
         "search": {
             "placeholder": "Search Egg text or #ID…",
@@ -391,6 +392,7 @@
             "edit": "Edit Egg",
             "delete": "Delete Egg",
             "delete_confirm": "Delete Egg #{id}? This cannot be undone.",
+            "delete_confirm_btn": "Confirm delete",
             "edit_text": "Egg text",
             "edit_link": "Media URL",
             "edit_credit": "Media credit",
@@ -450,12 +452,18 @@
         },
         "create_challenge": {
             "title": "Create Challenge Link",
-            "desc": "Pick one of your Eggs (or choose random) and send the invite link to a friend. Winner steals the loser's Egg!",
+            "desc": "Winner steals the loser's Egg.",
             "pick_egg": "Your Egg",
             "random_egg": "Random MMR-ready Egg from my pool",
             "submit": "Create Invite Link",
             "ready": "Challenge invite created!",
             "open_invite": "Open Invite"
+        },
+        "challenge_status": {
+            "open": "Open",
+            "accepted": "Accepted",
+            "cancelled": "Cancelled",
+            "expired": "Expired"
         },
         "challenges": {
             "outgoing": "Sent Challenges",
@@ -471,10 +479,10 @@
             "vote_b": "Vote Egg B",
             "voted": "Your vote",
             "winner_egg": "Winner: Egg #{id}",
-            "winner_tie": "Match ended in a Tie!",
+            "winner_tie": "Match ended in a tie.",
             "winner_user": "Winning Challenger",
             "steal_btn": "Steal Opponent's Egg",
-            "steal_done": "Claimed! Opponent's Egg was added to your collection.",
+            "steal_done": "Added opponent's Egg to your collection.",
             "stolen_badge": "Egg Stolen",
             "new_battle": "New Battle",
             "rematch_same": "Rematch Same Eggs",
@@ -521,12 +529,12 @@
         "title": "My Profile - Server Eggs",
         "subtitle": "Your personal Server Eggs statistics, collection links, and account preferences.",
         "view_public": "Public Profile",
-        "view_collection": "Open Collection",
-        "view_favorites": "Open Favorites",
-        "view_created": "Open Created Eggs",
+        "view_collection": "Collection",
+        "view_favorites": "Favorites",
+        "view_created": "Created",
         "showcase": {
-            "title": "My Showcase Eggs",
-            "empty": "Pin up to {limit} collected or created Eggs from any Egg page to showcase them on your public profile and /stats.",
+            "title": "Showcase",
+            "empty": "Pin up to {limit} Eggs from any Egg page.",
             "unpin": "Unpin",
             "unpinning": "Unpinning…",
             "hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit} (still saved if you resubscribe)."
@@ -535,39 +543,39 @@
             "active_title": "Supporter Active",
             "active_desc": "Thank you for supporting Server Eggs! Your 💎 badge, upgraded Daily Egg (auto-DM, 1× Swap Reroll, 2 weekly Streak Freezes, 50% milestone Secret odds), 25% Secret odds, faster cooldowns, and quiet DMs are enabled.",
             "inactive_title": "Support Server Eggs",
-            "inactive_desc": "Help keep Server Eggs running for {price}/mo and unlock a 💎 badge, upgraded Daily Eggs (auto-DM, 1× Reroll, Streak Freezes), 25% Secret odds, and faster cooldowns.",
+            "inactive_desc": "Support Server Eggs for {price}/mo to unlock extra perks.",
             "view_perks": "View perks",
             "learn_more": "Learn more"
         },
         "boost": {
             "title": "Server Boost",
             "active_desc": "Boosting {name} ({count} active boost(s), Tier {tier}). Use /boost set in another server to switch (7-day cooldown).",
-            "empty_desc": "Run /boost set in any Discord server to unlock a custom Eggboard emoji, Auto-Drop Egg channel, and boosted guild rate-limits!",
+            "empty_desc": "Run /boost set in any server to unlock custom Eggboard emoji, Auto-Drop, and higher rate-limits.",
             "remove": "Remove Boost"
         },
         "notifications": {
             "title": "Notifications",
             "empty": "No creator milestone notifications yet.",
             "mark_all_read": "Mark all read",
-            "collection": "🎉 Egg #{id} reached {count} collectors!",
-            "vote": "▲ Egg #{id} reached +{count} vote score!",
-            "eggboard_secret": "💎 Egg #{id} was promoted to Secret on the Eggboard!",
-            "battle_win": "⚔️ Egg #{id} reached {count} battle win(s)!"
+            "collection": "Egg #{id} reached {count} collectors",
+            "vote": "Egg #{id} reached +{count} vote score",
+            "eggboard_secret": "Egg #{id} was promoted to Secret on the Eggboard",
+            "battle_win": "Egg #{id} reached {count} battle win(s)"
         },
         "settings": {
             "title": "Account Preferences",
             "public": "Public Profile & Creator Credit",
-            "public_desc": "Allow your Discord username and profile link to appear publicly on Eggs and leaderboards.",
+            "public_desc": "Show your username and profile link on Eggs and leaderboards.",
             "allow_explicit_dms": "Allow Explicit Daily DMs",
-            "allow_explicit_dms_desc": "Allow Discord supporter daily Eggs to include EXPLICIT-rated Eggs in DMs.",
+            "allow_explicit_dms_desc": "Include EXPLICIT-rated Eggs in Daily DMs.",
             "lang": "Bot Language",
             "explicit_web": "Show 18+ Explicit Content on Web",
-            "explicit_web_desc": "Browser cookie preference for viewing EXPLICIT-rated Eggs and battles here.",
+            "explicit_web_desc": "Saved in a local browser cookie.",
             "notifications_heading": "Creator Milestone Notifications",
             "notify_web": "Web Inbox",
             "notify_web_desc": "Show Egg milestone alerts in your profile inbox and account badge.",
             "notify_dm": "Discord DMs",
-            "notify_dm_desc": "Send Egg milestone alerts to your Discord DMs (falls back to web inbox if DMs are closed).",
+            "notify_dm_desc": "Falls back to web inbox if DMs are closed.",
             "notify_collections": "Collection Milestones (10 / 50 / 100 / 500)",
             "notify_collections_desc": "Notify when your created Eggs hit collector milestones.",
             "notify_votes": "Vote Milestones (+10 / +25 / +50 / +100)",
@@ -647,8 +655,8 @@
         "no_description": "No description yet.",
         "view_server": "View Server",
         "join_server": "Join Server",
-        "boost_supported": "Supported Server",
-        "boost_tier_2": "Super-Boosted ×{count}",
+        "boost_supported": "Supported",
+        "boost_tier_2": "Tier 2 ×{count}",
         "stats": {
             "eggs": "Eggs",
             "collections": "Collections",
@@ -670,60 +678,60 @@
     "supporter": {
         "page_title": "Supporter - Server Eggs",
         "title": "Server Eggs Supporter",
-        "subtitle": "Keep Server Eggs running and support open-source development for {price}/mo — the minimum subscription price Discord allows.",
+        "subtitle": "Support open-source development for {price}/mo — Discord's minimum subscription price.",
         "price_pill": "{price} / month on Discord",
         "badge_label": "Supporter",
         "badge_title": "Server Eggs Supporter",
-        "active_banner_title": "Thank you — your Supporter subscription is active!",
-        "active_banner_desc": "All of your perks are live on both Discord and the web, including your 💎 Supporter badge, upgraded Daily Egg (auto-DM delivery, 1× Swap Reroll, 2 weekly Streak Freezes, 50% Day-7 milestone Secret odds), 25% Secret Egg odds, faster cooldowns, and no donation reminders.",
+        "active_banner_title": "Supporter active",
+        "active_banner_desc": "Your perks are live on Discord and the web.",
         "go_roll": "Roll Random Egg",
         "manage_profile": "My Profile",
-        "subscribe_cta": "Subscribe on Discord Store",
+        "subscribe_cta": "Subscribe — {price}/mo",
         "kofi_cta": "Leave a tip on Ko-fi",
         "signin_hint": "Already subscribed?",
         "perks_title": "What's included",
         "perks": {
             "badge": {
-                "title": "Supporter Badge Everywhere",
-                "desc": "Show off a 💎 Supporter badge on your profile, /stats, leaderboards, Eggs, and challenges across Discord and the web (respects private profiles)."
+                "title": "Supporter badge",
+                "desc": "Shown on your profile, /stats, leaderboards, Eggs, and challenges (respects private profiles)."
             },
             "daily": {
                 "title": "Upgraded Daily Egg",
-                "desc": "Everyone gets a free /daily Egg with streaks — Supporters add auto-DM delivery when unclaimed, 1× daily Swap Reroll, 2 automatic Streak Freezes per week, and 50% Secret odds on Day-7 milestones (Explicit Eggs stay opt-in)."
+                "desc": "Auto-DM delivery when unclaimed, 1 daily reroll, 2 weekly streak freezes, and 50% Secret odds on Day-7 milestones."
             },
             "secret": {
-                "title": "25% Secret Egg Chance",
-                "desc": "Boosted odds of finding rare Secret Eggs whenever you roll randomly — up from 2% on both Discord and the web."
+                "title": "25% Secret Egg odds",
+                "desc": "Up from 2% on random rolls across Discord and the web."
             },
             "limits": {
-                "title": "Relaxed Rate-Limits",
-                "desc": "Double Discord command limits plus halved web cooldowns (2.5s rolls, battles, and challenges; 7.5s reports)."
+                "title": "Relaxed rate-limits",
+                "desc": "2× Discord command limits and halved web cooldowns (2.5s rolls, battles, and challenges; 7.5s reports)."
             },
             "quiet": {
-                "title": "Zero Donation Reminders",
-                "desc": "Supporters never receive donation reminder DMs after creating Eggs."
+                "title": "No donation reminders",
+                "desc": "No reminder DMs after creating Eggs."
             },
             "showcase": {
-                "title": "6 Showcase Egg Slots",
-                "desc": "Pin up to 6 of your favorite collected or created Eggs to your public profile and /stats (double the free limit of 3)."
+                "title": "6 Showcase slots",
+                "desc": "Double the free limit of 3 pinned Eggs on your profile and /stats."
             },
             "boost": {
-                "title": "Boost 1 Server (Stackable!)",
-                "desc": "Use /boost set to give any server a 💎 badge, custom Eggboard emoji, scheduled Auto-Drop Egg channel, and 1.5× guild rate-limits. Two or more Supporters boosting the same server unlock Tier 2 (2× rate-limits + 3h Auto-Drop)!"
+                "title": "Boost 1 server",
+                "desc": "Use /boost set for a 💎 badge, custom Eggboard emoji, Auto-Drop channel, and 1.5× guild rate-limits. 2+ boosts unlock Tier 2 (2× rate-limits and 3h Auto-Drop)."
             }
         },
         "fair_play_title": "Strictly fair & open source",
-        "fair_play_desc": "Server Eggs is free, open-source software under GPL-3.0. Supporter perks never influence battle votes or outcomes, and all billing and payment details are handled directly by Discord."
+        "fair_play_desc": "Server Eggs is open-source (GPL-3.0). Supporter perks never affect battle votes or outcomes, and billing is handled by Discord."
     },
     "events": {
         "page_title": "Seasonal Events - Server Eggs",
         "title": "Seasonal Egg Hunts",
-        "subtitle": "Tag your new Eggs with the active event #tag to climb the hunt leaderboard and compete for top spots!",
+        "subtitle": "Tag Eggs with an active event #tag to enter.",
         "active_heading": "Active Hunts",
         "upcoming_heading": "Upcoming Hunts",
         "past_heading": "Past Hunts",
-        "empty_title": "No seasonal events scheduled right now.",
-        "empty_desc": "Check back soon for the next community Egg Hunt!",
+        "empty_title": "No events scheduled.",
+        "empty_desc": "Check back later for the next Egg Hunt.",
         "ends_in": "Ends in {time}",
         "starts_in": "Starts in {time}",
         "ended_label": "Event ended",
@@ -752,7 +760,7 @@
         ],
         "top_creators": "Top Hunt Creators",
         "top_eggs": "Top Voted Event Eggs",
-        "no_entries": "No Eggs tagged #{tag} during this event window yet — be the first!",
+        "no_entries": "No Eggs tagged #{tag} yet.",
         "creator_score": [
             {
                 "declarations": [

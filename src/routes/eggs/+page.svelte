@@ -21,6 +21,7 @@
     import {
         EGG_SORT_OPTIONS,
         formatCountdown,
+        setDailyCollapsedCookie,
         setExplicitCookie,
         type EggSortOption
     } from "$lib/web-app";
@@ -41,8 +42,8 @@
     let nowMs = $state(Date.now());
 
     // Daily Egg state
-    const DAILY_COLLAPSE_STORAGE_KEY = "seggs:daily-collapsed";
-    let dailyCollapsed = $state(false);
+    let dailyCollapsedOverride = $state<boolean | null>(null);
+    const dailyCollapsed = $derived(dailyCollapsedOverride ?? data.dailyCollapsed);
     let dailyOverride = $state<DailyStatusPayload | null>(null);
     let dailyClaiming = $state(false);
     let dailyRerolling = $state(false);
@@ -52,12 +53,9 @@
     let dailyLastResetDay = "";
 
     function toggleDailyCollapsed() {
-        dailyCollapsed = !dailyCollapsed;
-        try {
-            window.localStorage.setItem(DAILY_COLLAPSE_STORAGE_KEY, dailyCollapsed ? "1" : "0");
-        } catch {
-            // Ignore storage errors (e.g. private browsing restrictions)
-        }
+        const next = !dailyCollapsed;
+        dailyCollapsedOverride = next;
+        setDailyCollapsedCookie(next);
     }
 
     const daily = $derived(dailyOverride ?? data.daily);
@@ -155,11 +153,6 @@
     let refresher: AutoRefreshHandle | null = null;
 
     onMount(() => {
-        try {
-            dailyCollapsed = window.localStorage.getItem(DAILY_COLLAPSE_STORAGE_KEY) === "1";
-        } catch {
-            // Ignore storage errors
-        }
         refresher = startAutoRefresh({
             intervalMs: 30_000,
             minVisibilityGapMs: 15_000,
@@ -191,7 +184,6 @@
         rolledCreatorProfile: WebUserProfile | null;
         rolledCollected: boolean;
         rollRating: string;
-        dailyCollapsed?: boolean;
     }
 
     export const snapshot: Snapshot<EggsPageSnapshot> = {
@@ -199,17 +191,13 @@
             rolledEgg: $state.snapshot(rolledEgg),
             rolledCreatorProfile: $state.snapshot(rolledCreatorProfile),
             rolledCollected,
-            rollRating,
-            dailyCollapsed
+            rollRating
         }),
         restore: (value) => {
             rolledEgg = value.rolledEgg;
             rolledCreatorProfile = value.rolledCreatorProfile;
             rolledCollected = value.rolledCollected;
             rollRating = value.rollRating;
-            if (typeof value.dailyCollapsed === "boolean") {
-                dailyCollapsed = value.dailyCollapsed;
-            }
         }
     };
 
@@ -507,294 +495,16 @@
 
 <main class="shell">
     <header class="page-head">
-        <div>
-            <h1>{m["eggs.title"]()}</h1>
-            <p class="sub">{m["eggs.subtitle"]()}</p>
-        </div>
+        <h1>{m["eggs.title"]()}</h1>
         <button
             type="button"
             class="explicit-toggle"
             class:active={data.showExplicit}
             onclick={toggleExplicit}
         >
-            🌶️ {data.showExplicit ? m["explicit.disable_btn"]() : m["explicit.enable_btn"]()}
+            {data.showExplicit ? m["explicit.disable_btn"]() : m["explicit.enable_btn"]()}
         </button>
     </header>
-
-    <section class="daily-panel" class:collapsed={dailyCollapsed}>
-        <div class="daily-header-row">
-            <div class="random-title-row">
-                <h2>🥚 {m["eggs.daily.title"]()}</h2>
-                {#if daily}
-                    <span class="pill-streak">
-                        {m["eggs.daily.streak_pill"]({ streak: String(daily.status.streak) })}
-                    </span>
-                    {#if daily.status.best_streak > daily.status.streak}
-                        <span class="pill-info">
-                            🏆 {m["eggs.daily.best_pill"]({
-                                best: String(daily.status.best_streak)
-                            })}
-                        </span>
-                    {/if}
-                    {#if daily.status.is_supporter}
-                        <span class="pill-supporter">
-                            {m["eggs.daily.freeze_pill"]({
-                                remaining: String(daily.status.freezes_remaining),
-                                max: String(daily.status.freezes_max)
-                            })}
-                        </span>
-                    {/if}
-                    {#if dailyCollapsed && daily.status.claimed_today}
-                        <span class="pill-new">✓ {m["eggs.daily.claimed_pill"]()}</span>
-                        {#if dailyCountdown}
-                            <span class="pill-info">⏳ {dailyCountdown.label}</span>
-                        {/if}
-                    {/if}
-                {/if}
-            </div>
-            <button
-                type="button"
-                class="collapse-btn"
-                aria-expanded={!dailyCollapsed}
-                aria-controls="daily-egg-body"
-                onclick={toggleDailyCollapsed}
-            >
-                <span>{dailyCollapsed ? m["eggs.daily.expand"]() : m["eggs.daily.collapse"]()}</span
-                >
-                <span aria-hidden="true">{dailyCollapsed ? "▸" : "▾"}</span>
-            </button>
-        </div>
-
-        {#if !dailyCollapsed}
-            <div id="daily-egg-body" class="daily-body">
-                <p class="daily-desc">
-                    {#if !data.viewerDiscordId}
-                        {m["eggs.daily.signin_desc"]()}
-                    {:else if daily?.status.is_supporter}
-                        {m["eggs.daily.desc_supporter"]()}
-                    {:else}
-                        {m["eggs.daily.desc"]()}
-                    {/if}
-                </p>
-
-                {#if !data.viewerDiscordId}
-                    <div class="random-controls">
-                        <button type="button" class="roll-btn" onclick={signInHere}>
-                            {m["app.common.sign_in_cta"]()}
-                        </button>
-                    </div>
-                {:else if daily}
-                    {#if !daily.status.claimed_today}
-                        <div class="roll-banners">
-                            {#if daily.status.next_claim_is_milestone}
-                                <span class="pill-secret">
-                                    {m["eggs.daily.milestone_pill"]({
-                                        streak: String(daily.status.next_claim_streak),
-                                        chance: String(
-                                            Math.round(daily.status.next_claim_secret_chance * 100)
-                                        )
-                                    })}
-                                </span>
-                            {/if}
-                            {#if daily.status.freezes_needed > 0}
-                                <span class="pill-supporter">
-                                    {m["eggs.daily.freeze_needed"]({
-                                        count: String(daily.status.freezes_needed)
-                                    })}
-                                </span>
-                            {/if}
-                        </div>
-                        <div class="random-controls">
-                            <button
-                                type="button"
-                                class="roll-btn"
-                                disabled={dailyClaiming}
-                                onclick={claimDaily}
-                            >
-                                {dailyClaiming
-                                    ? m["eggs.daily.claiming"]()
-                                    : `🥚 ${m["eggs.daily.claim_btn"]()}`}
-                            </button>
-                        </div>
-                    {:else}
-                        <div class="daily-claimed-bar">
-                            {#if dailyCountdown}
-                                <span class="pill-info">
-                                    ⏳ {m["eggs.daily.reset_in"]({ time: dailyCountdown.label })}
-                                </span>
-                            {/if}
-                            {#if daily.status.can_reroll}
-                                <button
-                                    type="button"
-                                    class="btn-diamond-sm"
-                                    disabled={dailyRerolling}
-                                    onclick={rerollDaily}
-                                >
-                                    {dailyRerolling
-                                        ? m["eggs.daily.rerolling"]()
-                                        : `🔁 ${m["eggs.daily.reroll_btn"]()}`}
-                                </button>
-                            {:else if daily.status.is_supporter && daily.status.rerolled_today}
-                                <span class="pill-info">🔁 {m["eggs.daily.rerolled_done"]()}</span>
-                            {/if}
-                        </div>
-                        {#if dailyNotice}
-                            <p class="daily-notice">{dailyNotice}</p>
-                        {/if}
-                        {#if daily.egg}
-                            {#key daily.egg.id}
-                                <div class="roll-result">
-                                    <EggCard
-                                        egg={daily.egg}
-                                        creatorProfile={daily.creator_profile}
-                                        canVote={true}
-                                        compact={false}
-                                    />
-                                </div>
-                            {/key}
-                        {:else if daily.egg_redacted === "explicit" && daily.status.daily_egg_id}
-                            <div class="daily-redacted">
-                                <span>
-                                    🌶️ {m["eggs.daily.explicit_hidden"]({
-                                        id: String(daily.status.daily_egg_id)
-                                    })}
-                                </span>
-                                <a
-                                    href={resolve(
-                                        localizedHref(`/eggs/${daily.status.daily_egg_id}`) as "/"
-                                    )}
-                                    class="jump-link"
-                                >
-                                    {m["eggs.daily.view_egg"]({
-                                        id: String(daily.status.daily_egg_id)
-                                    })} →
-                                </a>
-                            </div>
-                        {/if}
-                    {/if}
-                {/if}
-
-                {#if dailyError}
-                    <p class="error-msg">{dailyError}</p>
-                {/if}
-            </div>
-        {/if}
-    </section>
-
-    <section class="random-panel">
-        <div class="random-copy">
-            <div class="random-title-row">
-                <h2>🎲 {m["eggs.random.title"]()}</h2>
-                {#if data.viewerIsSupporter}
-                    <span class="pill-supporter">💎 {m["eggs.random.supporter_boost"]()}</span>
-                {/if}
-            </div>
-            <p>
-                {data.viewerIsSupporter
-                    ? m["eggs.random.desc_supporter"]()
-                    : m["eggs.random.desc"]()}
-            </p>
-        </div>
-        <div class="random-controls">
-            <select
-                class="field-select"
-                bind:value={rollRating}
-                aria-label={m["app.common.rating"]()}
-            >
-                <option value="">{m["eggs.filters.rating_all"]()}</option>
-                <option value="SAFE">{ratingLabel("SAFE")}</option>
-                <option value="QUESTIONABLE">{ratingLabel("QUESTIONABLE")}</option>
-                {#if data.showExplicit}
-                    <option value="EXPLICIT">{ratingLabel("EXPLICIT")}</option>
-                {/if}
-            </select>
-            <button
-                type="button"
-                class="roll-btn"
-                disabled={rolling || cooldownSeconds > 0}
-                onclick={rollRandomEgg}
-            >
-                {#if cooldownSeconds > 0}
-                    {m["eggs.random.roll_cooldown"]({ seconds: String(cooldownSeconds) })}
-                {:else}
-                    🎲 {m["eggs.random.roll_btn"]()}
-                {/if}
-            </button>
-        </div>
-
-        {#if rollError}
-            <p class="error-msg">{rollError}</p>
-        {/if}
-
-        {#if rolledEgg}
-            {#key rolledEgg.id}
-                <div class="roll-result">
-                    <div class="roll-banners">
-                        {#if rolledEgg.secret}
-                            <span class="pill-secret">{m["eggs.random.secret_found"]()}</span>
-                        {/if}
-                        {#if !data.viewerDiscordId}
-                            <span class="pill-info">{m["eggs.random.preview_only"]()}</span>
-                        {:else if rolledCollected}
-                            <span class="pill-new">{m["eggs.random.new_collected"]()}</span>
-                        {:else}
-                            <span class="pill-info">{m["eggs.random.already_collected"]()}</span>
-                        {/if}
-                    </div>
-                    <EggCard
-                        egg={rolledEgg}
-                        creatorProfile={rolledCreatorProfile}
-                        canVote={Boolean(data.viewerDiscordId)}
-                        compact={false}
-                    />
-                </div>
-            {/key}
-        {/if}
-    </section>
-
-    {#if data.activeEvents.length > 0}
-        <section class="grid gap-2.5">
-            {#each data.activeEvents as ev (ev.id)}
-                <div
-                    class="flex flex-col items-center justify-between gap-3 rounded-2xl border border-white/10 bg-mist-800/95 px-4 py-3 shadow-lg sm:flex-row"
-                    style:border-left={`4px solid ${ev.accent_color}`}
-                >
-                    <div class="min-w-0 text-center sm:text-left">
-                        <p class="text-sm font-extrabold text-white">
-                            {ev.emoji}
-                            {ev.name}
-                            <span
-                                class="ml-1.5 rounded-full border bg-black/35 px-2 py-0.5 text-xs font-bold"
-                                style:border-color={ev.accent_color}
-                                style:color={ev.accent_color}
-                            >
-                                #{ev.tag}
-                            </span>
-                        </p>
-                        {#if ev.description}
-                            <p class="mt-0.5 truncate text-xs text-gray-300">{ev.description}</p>
-                        {/if}
-                    </div>
-                    <div class="flex shrink-0 flex-wrap items-center justify-center gap-2">
-                        <a
-                            href={resolve(
-                                localizedHref(`/eggs?tag=${encodeURIComponent(ev.tag)}`) as "/"
-                            )}
-                            class="btn-primary text-xs"
-                        >
-                            {m["events.banner_filter"]({ tag: ev.tag })}
-                        </a>
-                        <a
-                            href={resolve(localizedHref("/events") as "/")}
-                            class="btn-muted text-xs"
-                        >
-                            {m["events.banner_leaderboard"]()} →
-                        </a>
-                    </div>
-                </div>
-            {/each}
-        </section>
-    {/if}
 
     <nav class="tabs" aria-label="Egg views">
         <a href={resolve(tabHref("explore") as "/")} class:active={data.tab === "explore"}>
@@ -810,6 +520,296 @@
             {m["eggs.tabs.created"]()}
         </a>
     </nav>
+
+    {#if data.tab === "explore"}
+        <div
+            class="explore-tools"
+            class:expanded={Boolean(
+                rolledEgg || (!dailyCollapsed && daily?.status.claimed_today && daily.egg)
+            )}
+        >
+            <section class="tool-panel" class:collapsed={dailyCollapsed}>
+                <div class="daily-header-row">
+                    <div class="tool-title-block">
+                        <h2>{m["eggs.daily.title"]()}</h2>
+                        {#if daily}
+                            <p class="tool-meta">
+                                {m["eggs.daily.streak_pill"]({
+                                    streak: String(daily.status.streak)
+                                })}
+                                {#if daily.status.best_streak > daily.status.streak}
+                                    · {m["eggs.daily.best_pill"]({
+                                        best: String(daily.status.best_streak)
+                                    })}
+                                {/if}
+                                {#if daily.status.is_supporter}
+                                    · {m["eggs.daily.freeze_pill"]({
+                                        remaining: String(daily.status.freezes_remaining),
+                                        max: String(daily.status.freezes_max)
+                                    })}
+                                {/if}
+                                {#if dailyCollapsed && daily.status.claimed_today}
+                                    · {m["eggs.daily.claimed_pill"]()}
+                                    {#if dailyCountdown}
+                                        · {dailyCountdown.label}
+                                    {/if}
+                                {/if}
+                            </p>
+                        {/if}
+                    </div>
+                    <button
+                        type="button"
+                        class="collapse-btn"
+                        aria-expanded={!dailyCollapsed}
+                        aria-controls="daily-egg-body"
+                        onclick={toggleDailyCollapsed}
+                    >
+                        <span>
+                            {dailyCollapsed ? m["eggs.daily.expand"]() : m["eggs.daily.collapse"]()}
+                        </span>
+                        <span aria-hidden="true">{dailyCollapsed ? "▸" : "▾"}</span>
+                    </button>
+                </div>
+
+                {#if !dailyCollapsed}
+                    <div id="daily-egg-body" class="daily-body">
+                        <p class="tool-desc">
+                            {#if !data.viewerDiscordId}
+                                {m["eggs.daily.signin_desc"]()}
+                            {:else if daily?.status.is_supporter}
+                                {m["eggs.daily.desc_supporter"]()}
+                            {:else}
+                                {m["eggs.daily.desc"]()}
+                            {/if}
+                        </p>
+
+                        {#if !data.viewerDiscordId}
+                            <div class="tool-controls">
+                                <button type="button" class="roll-btn" onclick={signInHere}>
+                                    {m["app.common.sign_in_cta"]()}
+                                </button>
+                            </div>
+                        {:else if daily}
+                            {#if !daily.status.claimed_today}
+                                {#if daily.status.next_claim_is_milestone || daily.status.freezes_needed > 0}
+                                    <div class="roll-banners">
+                                        {#if daily.status.next_claim_is_milestone}
+                                            <span class="pill-secret">
+                                                {m["eggs.daily.milestone_pill"]({
+                                                    streak: String(daily.status.next_claim_streak),
+                                                    chance: String(
+                                                        Math.round(
+                                                            daily.status.next_claim_secret_chance *
+                                                                100
+                                                        )
+                                                    )
+                                                })}
+                                            </span>
+                                        {/if}
+                                        {#if daily.status.freezes_needed > 0}
+                                            <span class="pill-supporter">
+                                                {m["eggs.daily.freeze_needed"]({
+                                                    count: String(daily.status.freezes_needed)
+                                                })}
+                                            </span>
+                                        {/if}
+                                    </div>
+                                {/if}
+                                <div class="tool-controls">
+                                    <button
+                                        type="button"
+                                        class="roll-btn"
+                                        disabled={dailyClaiming}
+                                        onclick={claimDaily}
+                                    >
+                                        {dailyClaiming
+                                            ? m["eggs.daily.claiming"]()
+                                            : m["eggs.daily.claim_btn"]()}
+                                    </button>
+                                </div>
+                            {:else}
+                                <div class="daily-claimed-bar">
+                                    {#if dailyCountdown}
+                                        <span class="tool-meta">
+                                            {m["eggs.daily.reset_in"]({
+                                                time: dailyCountdown.label
+                                            })}
+                                        </span>
+                                    {/if}
+                                    {#if daily.status.can_reroll}
+                                        <button
+                                            type="button"
+                                            class="btn-diamond-sm"
+                                            disabled={dailyRerolling}
+                                            onclick={rerollDaily}
+                                        >
+                                            {dailyRerolling
+                                                ? m["eggs.daily.rerolling"]()
+                                                : m["eggs.daily.reroll_btn"]()}
+                                        </button>
+                                    {:else if daily.status.is_supporter && daily.status.rerolled_today}
+                                        <span class="tool-meta">
+                                            {m["eggs.daily.rerolled_done"]()}
+                                        </span>
+                                    {/if}
+                                </div>
+                                {#if dailyNotice}
+                                    <p class="daily-notice">{dailyNotice}</p>
+                                {/if}
+                                {#if daily.egg}
+                                    {#key daily.egg.id}
+                                        <div class="roll-result">
+                                            <EggCard
+                                                egg={daily.egg}
+                                                creatorProfile={daily.creator_profile}
+                                                canVote={true}
+                                                compact={false}
+                                            />
+                                        </div>
+                                    {/key}
+                                {:else if daily.egg_redacted === "explicit" && daily.status.daily_egg_id}
+                                    <div class="daily-redacted">
+                                        <span>
+                                            {m["eggs.daily.explicit_hidden"]({
+                                                id: String(daily.status.daily_egg_id)
+                                            })}
+                                        </span>
+                                        <a
+                                            href={resolve(
+                                                localizedHref(
+                                                    `/eggs/${daily.status.daily_egg_id}`
+                                                ) as "/"
+                                            )}
+                                            class="jump-link"
+                                        >
+                                            {m["eggs.daily.view_egg"]({
+                                                id: String(daily.status.daily_egg_id)
+                                            })} →
+                                        </a>
+                                    </div>
+                                {/if}
+                            {/if}
+                        {/if}
+
+                        {#if dailyError}
+                            <p class="error-msg">{dailyError}</p>
+                        {/if}
+                    </div>
+                {/if}
+            </section>
+
+            <section class="tool-panel">
+                <div class="tool-title-block">
+                    <h2>{m["eggs.random.title"]()}</h2>
+                    <p class="tool-meta">
+                        {#if !data.viewerDiscordId}
+                            {m["eggs.random.preview_only"]()}
+                        {:else if data.viewerIsSupporter}
+                            {m["eggs.random.desc_supporter"]()}
+                        {:else}
+                            {m["eggs.random.desc"]()}
+                        {/if}
+                    </p>
+                </div>
+                <div class="tool-controls">
+                    <select
+                        class="field-select"
+                        bind:value={rollRating}
+                        aria-label={m["app.common.rating"]()}
+                    >
+                        <option value="">{m["eggs.filters.rating_all"]()}</option>
+                        <option value="SAFE">{ratingLabel("SAFE")}</option>
+                        <option value="QUESTIONABLE">{ratingLabel("QUESTIONABLE")}</option>
+                        {#if data.showExplicit}
+                            <option value="EXPLICIT">{ratingLabel("EXPLICIT")}</option>
+                        {/if}
+                    </select>
+                    <button
+                        type="button"
+                        class="roll-btn"
+                        disabled={rolling || cooldownSeconds > 0}
+                        onclick={rollRandomEgg}
+                    >
+                        {#if cooldownSeconds > 0}
+                            {m["eggs.random.roll_cooldown"]({ seconds: String(cooldownSeconds) })}
+                        {:else}
+                            {m["eggs.random.roll_btn"]()}
+                        {/if}
+                    </button>
+                </div>
+
+                {#if rollError}
+                    <p class="error-msg">{rollError}</p>
+                {/if}
+
+                {#if rolledEgg}
+                    {#key rolledEgg.id}
+                        <div class="roll-result">
+                            <div class="roll-banners">
+                                {#if rolledEgg.secret}
+                                    <span class="pill-secret">
+                                        {m["eggs.random.secret_found"]()}
+                                    </span>
+                                {/if}
+                                {#if !data.viewerDiscordId}
+                                    <span class="tool-meta">
+                                        {m["eggs.random.preview_only"]()}
+                                    </span>
+                                {:else if rolledCollected}
+                                    <span class="pill-new">
+                                        {m["eggs.random.new_collected"]()}
+                                    </span>
+                                {:else}
+                                    <span class="tool-meta">
+                                        {m["eggs.random.already_collected"]()}
+                                    </span>
+                                {/if}
+                            </div>
+                            <EggCard
+                                egg={rolledEgg}
+                                creatorProfile={rolledCreatorProfile}
+                                canVote={Boolean(data.viewerDiscordId)}
+                                compact={false}
+                            />
+                        </div>
+                    {/key}
+                {/if}
+            </section>
+        </div>
+
+        {#if data.activeEvents.length > 0}
+            <section class="grid gap-2.5">
+                {#each data.activeEvents as ev (ev.id)}
+                    <div class="event-banner">
+                        <a
+                            href={resolve(
+                                localizedHref(`/eggs?tag=${encodeURIComponent(ev.tag)}`) as "/"
+                            )}
+                            class="event-banner-link"
+                        >
+                            <span class="text-sm font-extrabold text-white">
+                                {ev.emoji}
+                                {ev.name}
+                            </span>
+                            <span
+                                class="rounded-full border bg-black/35 px-2 py-0.5 text-xs font-bold"
+                                style:border-color={ev.accent_color}
+                                style:color={ev.accent_color}
+                            >
+                                #{ev.tag}
+                            </span>
+                        </a>
+                        <a
+                            href={resolve(localizedHref("/events") as "/")}
+                            class="event-banner-secondary"
+                        >
+                            {m["events.banner_leaderboard"]()} →
+                        </a>
+                    </div>
+                {/each}
+            </section>
+        {/if}
+    {/if}
 
     <form
         method="GET"
@@ -832,7 +832,6 @@
                 placeholder={m["eggs.search.placeholder"]()}
                 class="field-input w-full min-w-0 sm:w-auto sm:flex-1"
             />
-            <button type="submit" class="btn-primary">{m["eggs.search.submit"]()}</button>
             {#if hasActiveFilters}
                 <button type="button" class="btn-muted" onclick={clearFilters}>
                     {m["eggs.search.clear"]()}
@@ -897,7 +896,7 @@
                     bind:checked={filterEggboard}
                     onchange={() => applyFilters({ replaceState: true })}
                 />
-                <span>🍳 {m["eggs.filters.eggboard_only"]()}</span>
+                <span>{m["eggs.filters.eggboard_only"]()}</span>
             </label>
 
             {#if data.tab !== "explore" && data.viewerDiscordId}
@@ -909,7 +908,7 @@
                         bind:checked={filterSecret}
                         onchange={() => applyFilters({ replaceState: true })}
                     />
-                    <span>⭐ {m["eggs.filters.secret_only"]()}</span>
+                    <span>{m["eggs.filters.secret_only"]()}</span>
                 </label>
             {/if}
         </div>
@@ -950,11 +949,10 @@
     </form>
 
     {#if data.jumpEggId}
-        <div class="jump-banner">
-            <a href={resolve(localizedHref(`/eggs/${data.jumpEggId}`) as "/")} class="jump-link">
-                🎯 {m["eggs.search.jump"]({ id: String(data.jumpEggId) })} →
-            </a>
-        </div>
+        <a href={resolve(localizedHref(`/eggs/${data.jumpEggId}`) as "/")} class="jump-banner">
+            <span class="jump-link">{m["eggs.search.jump"]({ id: String(data.jumpEggId) })}</span>
+            <span class="text-blurple-light" aria-hidden="true">›</span>
+        </a>
     {/if}
 
     {#if data.needsSignIn}
@@ -1007,19 +1005,15 @@
     @reference "../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-center sm:text-left;
+        @apply mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 text-left;
     }
 
     .page-head {
-        @apply flex flex-col items-center gap-4 sm:flex-row sm:flex-wrap sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-3;
 
         h1 {
             @apply text-3xl font-extrabold text-white sm:text-4xl;
         }
-    }
-
-    .sub {
-        @apply mt-1 text-sm text-gray-300 sm:text-base;
     }
 
     .explicit-toggle {
@@ -1030,40 +1024,52 @@
         }
     }
 
-    .daily-panel {
-        @apply grid justify-items-center gap-4 rounded-2xl border border-amber-400/35 bg-mist-800/95 p-5 shadow-xl sm:justify-items-stretch;
+    .explore-tools {
+        @apply grid grid-cols-1 gap-4 md:grid-cols-2;
+
+        &.expanded {
+            @apply md:grid-cols-1;
+        }
+    }
+
+    .tool-panel {
+        @apply flex flex-col gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-4 text-left shadow-lg;
 
         &.collapsed {
-            @apply py-3.5;
+            @apply py-3;
         }
 
         h2 {
-            @apply text-xl font-extrabold text-white;
+            @apply text-lg font-extrabold text-white;
         }
     }
 
+    .tool-title-block {
+        @apply grid gap-0.5;
+    }
+
+    .tool-meta {
+        @apply text-xs font-medium text-gray-400;
+    }
+
+    .tool-desc {
+        @apply text-xs text-gray-300;
+    }
+
     .daily-header-row {
-        @apply flex w-full flex-col items-center justify-between gap-2.5 sm:flex-row sm:items-center;
+        @apply flex w-full items-start justify-between gap-3;
     }
 
     .collapse-btn {
-        @apply inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-black/30 px-3 py-1.5 text-xs font-bold text-gray-200 transition hover:border-amber-400/50 hover:text-white;
+        @apply inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-black/30 px-3 py-1.5 text-xs font-bold text-gray-200 transition hover:border-white/30 hover:text-white;
     }
 
     .daily-body {
-        @apply grid w-full justify-items-center gap-4 sm:justify-items-stretch;
-    }
-
-    .daily-desc {
-        @apply text-sm text-gray-300;
-    }
-
-    .pill-streak {
-        @apply rounded-full border border-orange-400/45 bg-orange-500/20 px-3 py-1 text-xs font-bold text-orange-200;
+        @apply grid w-full gap-3;
     }
 
     .daily-claimed-bar {
-        @apply flex flex-wrap items-center justify-center gap-3 sm:justify-start;
+        @apply flex flex-wrap items-center gap-3;
     }
 
     .btn-diamond-sm {
@@ -1078,32 +1084,16 @@
         @apply flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-400/35 bg-red-500/10 px-4 py-3 text-xs font-semibold text-red-200;
     }
 
-    .random-panel {
-        @apply grid justify-items-center gap-4 rounded-2xl border border-blurple-light/35 bg-mist-800/95 p-5 shadow-xl sm:justify-items-stretch;
-
-        h2 {
-            @apply text-xl font-extrabold text-white;
-        }
-    }
-
-    .random-title-row {
-        @apply flex flex-wrap items-center justify-center gap-2.5 sm:justify-start;
-    }
-
     .pill-supporter {
         @apply rounded-full border border-sky-400/45 bg-sky-400/15 px-3 py-1 text-xs font-bold text-sky-200;
     }
 
-    .random-copy p {
-        @apply mt-1 text-sm text-gray-300;
-    }
-
-    .random-controls {
-        @apply flex flex-wrap items-center justify-center gap-3 sm:justify-start;
+    .tool-controls {
+        @apply flex flex-wrap items-center gap-2.5;
     }
 
     .roll-btn {
-        @apply cursor-pointer rounded-xl bg-blurple px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blurple-dark disabled:cursor-not-allowed disabled:opacity-60;
+        @apply cursor-pointer rounded-xl bg-blurple px-4 py-2 text-sm font-bold text-white transition hover:bg-blurple-dark disabled:cursor-not-allowed disabled:opacity-60;
     }
 
     .roll-result {
@@ -1111,7 +1101,7 @@
     }
 
     .roll-banners {
-        @apply flex flex-wrap justify-center gap-2 sm:justify-start;
+        @apply flex flex-wrap items-center gap-2;
     }
 
     .pill-new {
@@ -1122,8 +1112,27 @@
         @apply rounded-full bg-yellow-400/25 px-3 py-1 text-xs font-bold text-yellow-200;
     }
 
-    .pill-info {
-        @apply rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-gray-200;
+    .event-banner {
+        @apply relative isolate flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-mist-800/90 px-4 py-3 transition hover:border-blurple-light/60;
+
+        &:has(.event-banner-link:focus-visible) {
+            @apply ring-2 ring-blurple-light;
+        }
+    }
+
+    .event-banner-link {
+        @apply flex min-w-0 flex-wrap items-center gap-2 focus-visible:outline-none;
+
+        &::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+        }
+    }
+
+    .event-banner-secondary {
+        @apply relative z-10 shrink-0 text-xs font-bold text-blurple-light hover:underline;
     }
 
     .error-msg {
@@ -1131,7 +1140,7 @@
     }
 
     .tabs {
-        @apply flex flex-wrap justify-center gap-2 border-b border-white/10 pb-2 sm:justify-start;
+        @apply flex flex-wrap gap-2 border-b border-white/10 pb-2;
 
         a {
             @apply rounded-xl px-4 py-2 text-sm font-bold text-gray-300 transition hover:bg-mist-800 hover:text-white;
@@ -1147,11 +1156,11 @@
     }
 
     .search-row {
-        @apply flex flex-wrap justify-center gap-2 sm:justify-start;
+        @apply flex flex-wrap gap-2;
     }
 
     .filter-controls {
-        @apply flex flex-wrap items-center justify-center gap-2.5 sm:justify-start;
+        @apply flex flex-wrap items-center gap-2.5;
     }
 
     .field-input,
@@ -1172,7 +1181,7 @@
     }
 
     .jump-banner {
-        @apply rounded-xl border border-blurple-light/40 bg-blurple/15 px-4 py-2.5;
+        @apply flex items-center justify-between rounded-xl border border-blurple-light/40 bg-blurple/15 px-4 py-2.5 transition hover:bg-blurple/25;
     }
 
     .jump-link {

@@ -67,28 +67,25 @@
 <a href={resolve(localizedHref(`/battles/${battle.id}`) as "/")} class="battle-card">
     <div class="top-row">
         <div class="badges">
-            <span class="status-pill" class:open={isEffectivelyOpen}>
-                {isEffectivelyOpen ? m["battles.status.open"]() : m["battles.status.finished"]()}
-            </span>
             {#if isShowdown}
-                <span class="showdown-pill">🌐 {m["battles.type.showdown"]()}</span>
-            {:else}
-                <span class="meta-pill">
-                    {isChallenge
-                        ? `⚔️ ${m["battles.type.challenge"]()}`
-                        : `🎲 ${m["battles.type.public"]()}`}
-                </span>
-                <span class="meta-pill">{guildName}</span>
+                <span class="showdown-pill">{m["battles.type.showdown"]()}</span>
+            {:else if isChallenge}
+                <span class="meta-pill">{m["battles.type.challenge"]()}</span>
             {/if}
             {#if battle.stolen_at}
-                <span class="stolen-pill">🏴 {m["battles.detail.stolen_badge"]()}</span>
+                <span class="stolen-pill">{m["battles.detail.stolen_badge"]()}</span>
             {/if}
         </div>
         <span class="timer">
+            {#if !isShowdown}
+                <span class="guild-name">{guildName}</span>
+                <span aria-hidden="true">·</span>
+            {/if}
             {#if isEffectivelyOpen}
-                ⏳ {countdown.label}
+                <span class="live-dot" aria-hidden="true"></span>
+                <span>{countdown.label}</span>
             {:else}
-                🏁 {m["battles.countdown.ended"]()}
+                <span class="ended-text">{m["battles.countdown.ended"]()}</span>
             {/if}
         </span>
     </div>
@@ -186,23 +183,15 @@
     }
 
     .top-row {
-        @apply flex flex-col items-center gap-2 sm:flex-row sm:flex-wrap sm:justify-between;
+        @apply flex flex-wrap items-center justify-between gap-2;
     }
 
     .badges {
-        @apply flex flex-wrap items-center justify-center gap-1.5 sm:justify-start;
-    }
-
-    .status-pill {
-        @apply rounded-full bg-gray-500/25 px-2.5 py-0.5 text-xs font-bold text-gray-200;
-
-        &.open {
-            @apply bg-emerald-500/25 text-emerald-300;
-        }
+        @apply flex flex-wrap items-center gap-1.5;
     }
 
     .meta-pill {
-        @apply rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-gray-300;
+        @apply rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-gray-200;
     }
 
     .showdown-pill {
@@ -214,7 +203,19 @@
     }
 
     .timer {
-        @apply font-mono text-xs font-bold text-gray-200;
+        @apply ml-auto inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-gray-300;
+    }
+
+    .guild-name {
+        @apply max-w-36 truncate font-sans font-medium text-gray-400;
+    }
+
+    .live-dot {
+        @apply size-2 rounded-full bg-emerald-400;
+    }
+
+    .ended-text {
+        @apply font-sans font-medium text-gray-400;
     }
 
     .matchup {
