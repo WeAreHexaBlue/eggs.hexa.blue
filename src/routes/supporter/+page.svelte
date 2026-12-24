@@ -58,14 +58,19 @@
     <title>{m["supporter.page_title"]()}</title>
 </svelte:head>
 
-<PageHead title={m["supporter.page_title"]()} description={m["supporter.subtitle"]()} />
+<PageHead
+    title={m["supporter.page_title"]()}
+    description={m["supporter.subtitle"]({ price: data.supporterPrice })}
+/>
 
 <main class="shell">
     <section class="hero-card" class:active={data.viewerIsSupporter}>
         <div class="hero-top">
-            <span class="price-pill">{m["supporter.price_pill"]()}</span>
+            <span class="price-pill"
+                >{m["supporter.price_pill"]({ price: data.supporterPrice })}</span
+            >
             <h1>💎 {m["supporter.title"]()}</h1>
-            <p class="subtitle">{m["supporter.subtitle"]()}</p>
+            <p class="subtitle">{m["supporter.subtitle"]({ price: data.supporterPrice })}</p>
         </div>
 
         {#if data.viewerIsSupporter}

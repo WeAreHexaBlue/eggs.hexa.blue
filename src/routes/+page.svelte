@@ -12,6 +12,8 @@
     import card1 from "$lib/assets/cards/card1.webp";
     import card2 from "$lib/assets/cards/card2.webp";
 
+    let { data } = $props();
+
     const DISCOVERY_URL = "https://discord.com/discovery/applications/886686500845138041";
 
     const softwareApplication = {
@@ -147,7 +149,7 @@
             <span>
                 <h3>{m["home.features.premium.title"]()}</h3>
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                <p>{@html m["home.features.premium.desc"]()}</p>
+                <p>{@html m["home.features.premium.desc"]({ price: data.supporterPrice })}</p>
                 <a class="premium-link" href={resolve(localizedHref("/supporter") as "/")}>
                     {m["home.features.premium.cta"]()} →
                 </a>

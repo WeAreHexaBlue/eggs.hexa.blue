@@ -228,7 +228,7 @@
             <p>
                 {data.viewerIsSupporter
                     ? m["profile.supporter.active_desc"]()
-                    : m["profile.supporter.inactive_desc"]()}
+                    : m["profile.supporter.inactive_desc"]({ price: data.supporterPrice })}
             </p>
         </div>
         <a

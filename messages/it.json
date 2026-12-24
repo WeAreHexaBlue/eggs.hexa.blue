@@ -56,7 +56,7 @@
             },
             "premium": {
                 "title": "Benefici per chi ci Sostiene!",
-                "desc": "Se decidi di <b>sostenere la missione open source di Server Eggs</b> per soli <i>1,72 EUR/mese</i> (il prezzo minimo permesso da Discord), puoi avere <b>benefici extra</b>, tipo <b>ricevere un nuovo Uovo giornaliero per la tua collezione</b>, <b>avere una maggior possibilità di trovare Uova segrete</b>, e <b>limiti più comodi</b>!"
+                "desc": "Se decidi di <b>sostenere la missione open source di Server Eggs</b> per soli <i>{price}/mese</i> (il prezzo minimo permesso da Discord), puoi avere <b>benefici extra</b>, tipo <b>ricevere un nuovo Uovo giornaliero per la tua collezione</b>, <b>avere una maggior possibilità di trovare Uova segrete</b>, e <b>limiti più comodi</b>!"
             }
         },
         "embed": {

@@ -61,7 +61,7 @@
             },
             "premium": {
                 "title": "Supporter-only perks!",
-                "desc": "If you decide to <b>support Server Eggs's open source mission</b> for just <i>2 USD/mo</i> (the minimum price that Discord allows), you unlock <b>extra perks</b> across Discord and the web: a <b>💎 Supporter badge</b>, a <b>Daily Egg</b> in your DMs, <b>25% Secret Egg odds</b>, <b>relaxed rate-limits</b>, and <b>no donation reminders</b>!",
+                "desc": "If you decide to <b>support Server Eggs's open source mission</b> for just <i>{price}/mo</i> (the minimum price that Discord allows), you unlock <b>extra perks</b> across Discord and the web: a <b>💎 Supporter badge</b>, a <b>Daily Egg</b> in your DMs, <b>25% Secret Egg odds</b>, <b>relaxed rate-limits</b>, and <b>no donation reminders</b>!",
                 "cta": "View Supporter perks"
             }
         },
@@ -535,7 +535,7 @@
             "active_title": "Supporter Active",
             "active_desc": "Thank you for supporting Server Eggs! Your 💎 badge, upgraded Daily Egg (auto-DM, 1× Swap Reroll, 2 weekly Streak Freezes, 50% milestone Secret odds), 25% Secret odds, faster cooldowns, and quiet DMs are enabled.",
             "inactive_title": "Support Server Eggs",
-            "inactive_desc": "Help keep Server Eggs running for $2 USD/mo and unlock a 💎 badge, upgraded Daily Eggs (auto-DM, 1× Reroll, Streak Freezes), 25% Secret odds, and faster cooldowns.",
+            "inactive_desc": "Help keep Server Eggs running for {price}/mo and unlock a 💎 badge, upgraded Daily Eggs (auto-DM, 1× Reroll, Streak Freezes), 25% Secret odds, and faster cooldowns.",
             "view_perks": "View perks",
             "learn_more": "Learn more"
         },
@@ -670,8 +670,8 @@
     "supporter": {
         "page_title": "Supporter - Server Eggs",
         "title": "Server Eggs Supporter",
-        "subtitle": "Keep Server Eggs running and support open-source development for $2 USD/mo — the minimum subscription price Discord allows.",
-        "price_pill": "2 USD / month on Discord",
+        "subtitle": "Keep Server Eggs running and support open-source development for {price}/mo — the minimum subscription price Discord allows.",
+        "price_pill": "{price} / month on Discord",
         "badge_label": "Supporter",
         "badge_title": "Server Eggs Supporter",
         "active_banner_title": "Thank you — your Supporter subscription is active!",
