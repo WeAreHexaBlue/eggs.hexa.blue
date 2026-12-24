@@ -434,7 +434,7 @@
     .podium-main {
         @apply flex w-full flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 sm:flex-col sm:gap-2;
 
-        &[data-measuring="true"] {
+        &:global([data-measuring="true"]) {
             @apply flex-nowrap;
 
             .podium-identity {
@@ -476,7 +476,7 @@
     }
 
     @media (width < 40rem) {
-        .podium-main[data-wrapped="true"] {
+        .podium-main:global([data-wrapped="true"]) {
             @apply flex-wrap justify-center gap-x-3 gap-y-2;
 
             .podium-identity {
