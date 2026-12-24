@@ -565,7 +565,11 @@
     }
 
     .supporter-banner {
-        @apply flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 text-center shadow-lg sm:flex-row sm:justify-between sm:text-left;
+        @apply flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-5 text-center shadow-lg sm:flex-row sm:justify-between sm:gap-4 sm:text-left;
+
+        > div {
+            @apply min-w-0;
+        }
 
         &.active {
             @apply border-sky-400/45 bg-sky-400/10;
@@ -633,10 +637,10 @@
     }
 
     .btn-primary {
-        @apply cursor-pointer rounded-xl bg-blurple px-4 py-2 text-xs font-bold text-white hover:bg-blurple-dark sm:text-sm;
+        @apply shrink-0 cursor-pointer rounded-xl bg-blurple px-4 py-2 text-xs font-bold whitespace-nowrap text-white hover:bg-blurple-dark sm:text-sm;
     }
 
     .btn-muted {
-        @apply cursor-pointer rounded-xl bg-mist-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-mist-600 sm:text-sm;
+        @apply shrink-0 cursor-pointer rounded-xl bg-mist-700 px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-white hover:bg-mist-600 sm:text-sm;
     }
 </style>
