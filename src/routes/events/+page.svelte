@@ -118,12 +118,10 @@
 
                     <div class="stats-row">
                         <span class="stat-pill">
-                            🥚 {m["events.stats_eggs"]({ count: String(card.total_eggs) })}
+                            🥚 {m["events.stats_eggs"]({ count: card.total_eggs })}
                         </span>
                         <span class="stat-pill">
-                            👥 {m["events.stats_creators"]({
-                                count: String(card.participant_count)
-                            })}
+                            👥 {m["events.stats_creators"]({ count: card.participant_count })}
                         </span>
                     </div>
 
@@ -174,8 +172,8 @@
                                         </div>
                                         <span class="text-xs font-bold text-gray-200">
                                             {m["events.creator_score"]({
-                                                eggs: String(entry.egg_count),
-                                                votes: String(entry.total_votes)
+                                                eggs: entry.egg_count,
+                                                votes: entry.total_votes
                                             })}
                                         </span>
                                     </li>

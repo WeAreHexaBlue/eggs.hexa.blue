@@ -730,12 +730,46 @@
         "window_dates": "{start} – {end} UTC",
         "explore_tag": "Explore #{tag}",
         "battle_tag": "Battle #{tag}",
-        "stats_eggs": "{count} event Eggs",
-        "stats_creators": "{count} participating creators",
+        "stats_eggs": [
+            {
+                "declarations": ["input count", "local countPlural = count: plural"],
+                "selectors": ["countPlural"],
+                "match": {
+                    "countPlural=one": "{count} event Egg",
+                    "countPlural=*": "{count} event Eggs"
+                }
+            }
+        ],
+        "stats_creators": [
+            {
+                "declarations": ["input count", "local countPlural = count: plural"],
+                "selectors": ["countPlural"],
+                "match": {
+                    "countPlural=one": "{count} participating creator",
+                    "countPlural=*": "{count} participating creators"
+                }
+            }
+        ],
         "top_creators": "Top Hunt Creators",
         "top_eggs": "Top Voted Event Eggs",
         "no_entries": "No Eggs tagged #{tag} during this event window yet — be the first!",
-        "creator_score": "{eggs} Egg(s) · {votes} votes",
+        "creator_score": [
+            {
+                "declarations": [
+                    "input eggs",
+                    "input votes",
+                    "local eggsPlural = eggs: plural",
+                    "local votesPlural = votes: plural"
+                ],
+                "selectors": ["eggsPlural", "votesPlural"],
+                "match": {
+                    "eggsPlural=one, votesPlural=one": "{eggs} Egg · {votes} vote",
+                    "eggsPlural=one, votesPlural=*": "{eggs} Egg · {votes} votes",
+                    "eggsPlural=*, votesPlural=one": "{eggs} Eggs · {votes} vote",
+                    "eggsPlural=*, votesPlural=*": "{eggs} Eggs · {votes} votes"
+                }
+            }
+        ],
         "banner_filter": "Filter #{tag}",
         "banner_leaderboard": "Leaderboard"
     }
