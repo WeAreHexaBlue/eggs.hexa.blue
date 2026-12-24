@@ -253,7 +253,7 @@
 
             {#if ch.status === "ACCEPTED" && ch.battle_id}
                 <div class="status-box success">
-                    <p>{m["battles.challenge.status_accepted"]()}</p>
+                    <p>{m["battles.challenge.status_accepted_notice"]()}</p>
                     <a
                         href={resolve(localizedHref(`/battles/${ch.battle_id}`) as "/")}
                         class="btn-primary"
@@ -263,11 +263,11 @@
                 </div>
             {:else if ch.status === "CANCELLED"}
                 <div class="status-box">
-                    <p>{m["battles.challenge.status_cancelled"]()}</p>
+                    <p>{m["battles.challenge.status_cancelled_notice"]()}</p>
                 </div>
             {:else if ch.status === "EXPIRED" || expiryCountdown.ended}
                 <div class="status-box">
-                    <p>{m["battles.challenge.status_expired"]()}</p>
+                    <p>{m["battles.challenge.status_expired_notice"]()}</p>
                 </div>
             {:else if isChallenger}
                 <div class="status-box">
