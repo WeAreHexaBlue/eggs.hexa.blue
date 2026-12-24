@@ -97,6 +97,13 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
         }
     }
 
+    if (
+        !building &&
+        (event.url.pathname === "/api/auth" || event.url.pathname.startsWith("/api/auth/"))
+    ) {
+        return auth.handler(event.request);
+    }
+
     return svelteKitHandler({ event, resolve, auth, building });
 };
 
