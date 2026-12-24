@@ -19,7 +19,11 @@ export async function GET(event) {
             throw new ApiError(403, "forbidden", "You can only view your own Server Boost.");
         }
 
-        const boost = await getUserBoostStatus(targetUserId);
+        const rawIsSupporter =
+            actor.kind === "bot" ? event.url.searchParams.get("is_supporter") : null;
+        const isSupporterOverride =
+            rawIsSupporter === "true" ? true : rawIsSupporter === "false" ? false : undefined;
+        const boost = await getUserBoostStatus(targetUserId, { isSupporterOverride });
         return jsonOk({ boost });
     });
 }

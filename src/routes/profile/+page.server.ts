@@ -33,7 +33,7 @@ export async function load({ locals, request, url, parent }) {
             showExplicit
         }),
         listUserNotifications(discordId, 30),
-        getUserBoostStatus(discordId)
+        getUserBoostStatus(discordId, { isSupporterOverride: viewerIsSupporter })
     ]);
 
     const boostedGuildSummary = serverBoost

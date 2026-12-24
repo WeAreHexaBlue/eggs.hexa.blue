@@ -550,6 +550,7 @@
         "boost": {
             "title": "Server Boost",
             "active_desc": "Boosting {name} ({count} active boost(s), Tier {tier}). Use /boost set in another server to switch (7-day cooldown).",
+            "paused_desc": "Your boost for {name} is paused while your Supporter subscription is inactive. Resubscribe to resume it, or remove it.",
             "empty_desc": "Run /boost set in any server to unlock custom Eggboard emoji, Auto-Drop, and higher rate-limits.",
             "remove": "Remove Boost"
         },

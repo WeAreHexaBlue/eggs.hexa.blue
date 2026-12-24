@@ -2,7 +2,7 @@ import { eq, inArray, isNotNull, and } from "drizzle-orm";
 
 import { ApiError } from "$lib/server/api/http";
 import {
-    BOOST_SWITCH_COOLDOWN_MS,
+    buildUserBoostStatus,
     canSwitchBoost,
     computeBoostTier,
     effectiveAutoDropInterval,
@@ -10,8 +10,10 @@ import {
     guildRateLimitMultiplier,
     isAutoDropDue,
     type AutoDropIntervalHours,
-    type BoostTier
+    type BoostTier,
+    type UserBoostStatus
 } from "$lib/server/boosts";
+export type { UserBoostStatus };
 import { db } from "$lib/server/db";
 import { duser, guild, guildSupporterBoost } from "$lib/server/db/bot-schema";
 import { getOrCreateGuildRow } from "$lib/server/services/guilds";
@@ -31,15 +33,6 @@ export interface GuildBoostSummary {
     auto_drop_interval_hours: number | null;
     effective_auto_drop_interval_hours: AutoDropIntervalHours | null;
     auto_drop_last_at: string | null;
-}
-
-export interface UserBoostStatus {
-    user_id: string;
-    guild_id: string;
-    switched_at: string;
-    can_switch_free_at: string;
-    guild_boost_count: number;
-    guild_boost_tier: BoostTier;
 }
 
 export interface DueAutoDropGuild {
@@ -175,7 +168,7 @@ export async function getUserLastBoostRecord(
 
 export async function getUserBoostStatus(
     userId: bigint,
-    opts: { extraActiveUserIds?: Iterable<string> } = {}
+    opts: { extraActiveUserIds?: Iterable<string>; isSupporterOverride?: boolean } = {}
 ): Promise<UserBoostStatus | null> {
     const [row] = await db
         .select()
@@ -184,22 +177,30 @@ export async function getUserBoostStatus(
         .limit(1);
     if (!row) return null;
 
-    const counts = await getActiveBoostCountsByGuild(undefined, opts.extraActiveUserIds);
-    const gid = row.guildId.toString();
-    const guildBoostCount = counts.get(gid) ?? 0;
-    const switchedMs = new Date(row.switchedAt).getTime();
-    const canSwitchFreeAt = new Date(
-        (Number.isFinite(switchedMs) ? switchedMs : Date.now()) + BOOST_SWITCH_COOLDOWN_MS
-    ).toISOString();
+    const uid = userId.toString();
+    const activeSupporters = await getActiveSupporterIds();
+    const userIsSupporter =
+        opts.isSupporterOverride !== undefined
+            ? opts.isSupporterOverride
+            : activeSupporters.has(uid)
+              ? true
+              : await isUserSupporter(userId, { allowSingleFallback: true });
 
-    return {
-        user_id: userId.toString(),
-        guild_id: gid,
-        switched_at: row.switchedAt,
-        can_switch_free_at: canSwitchFreeAt,
-        guild_boost_count: guildBoostCount,
-        guild_boost_tier: computeBoostTier(guildBoostCount)
-    };
+    const extraActive = new Set<string>(opts.extraActiveUserIds ?? []);
+    if (userIsSupporter) {
+        extraActive.add(uid);
+    }
+
+    const counts = await getActiveBoostCountsByGuild(activeSupporters, extraActive);
+    const gid = row.guildId.toString();
+
+    return buildUserBoostStatus({
+        userId: uid,
+        guildId: gid,
+        switchedAt: row.switchedAt,
+        isSupporter: userIsSupporter,
+        guildBoostCount: counts.get(gid) ?? 0
+    });
 }
 
 export async function setUserServerBoost(
@@ -288,7 +289,10 @@ export async function setUserServerBoost(
         return false;
     });
 
-    const updated = await getUserBoostStatus(userId, { extraActiveUserIds: extraActive });
+    const updated = await getUserBoostStatus(userId, {
+        extraActiveUserIds: extraActive,
+        isSupporterOverride: true
+    });
     if (already) {
         return {
             boost: updated!,

@@ -232,19 +232,27 @@
     {/if}
 
     {#if data.viewerIsSupporter || data.serverBoost}
-        <section class="supporter-banner" class:active={Boolean(data.serverBoost)}>
+        <section
+            class="supporter-banner"
+            class:active={Boolean(data.serverBoost && !data.serverBoost.paused)}
+        >
             <div>
                 <h2>{m["profile.boost.title"]()}</h2>
                 {#if data.serverBoost}
-                    <p>
-                        {m["profile.boost.active_desc"]({
-                            name:
-                                data.boostedGuildSummary?.name ??
-                                `Server #${data.serverBoost.guild_id.slice(-4)}`,
-                            count: String(data.serverBoost.guild_boost_count),
-                            tier: String(data.serverBoost.guild_boost_tier)
-                        })}
-                    </p>
+                    {@const boostedGuildName =
+                        data.boostedGuildSummary?.name ??
+                        `Server #${data.serverBoost.guild_id.slice(-4)}`}
+                    {#if data.serverBoost.paused}
+                        <p>{m["profile.boost.paused_desc"]({ name: boostedGuildName })}</p>
+                    {:else}
+                        <p>
+                            {m["profile.boost.active_desc"]({
+                                name: boostedGuildName,
+                                count: String(data.serverBoost.guild_boost_count),
+                                tier: String(data.serverBoost.guild_boost_tier)
+                            })}
+                        </p>
+                    {/if}
                 {:else}
                     <p>{m["profile.boost.empty_desc"]()}</p>
                 {/if}

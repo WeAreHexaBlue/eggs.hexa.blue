@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
     BOOST_SWITCH_COOLDOWN_MS,
     allowedAutoDropIntervals,
+    buildUserBoostStatus,
     canSwitchBoost,
     computeBoostTier,
     effectiveAutoDropInterval,
@@ -95,5 +96,52 @@ describe("canSwitchBoost and isAutoDropDue", () => {
         assert.equal(isAutoDropDue(null, 6, now), true);
         assert.equal(isAutoDropDue(new Date(now - 5 * 3600_000).toISOString(), 6, now), false);
         assert.equal(isAutoDropDue(new Date(now - 6 * 3600_000).toISOString(), 6, now), true);
+    });
+});
+
+describe("buildUserBoostStatus", () => {
+    it("marks boost active when user is a supporter and paused when inactive", () => {
+        const switchedAt = "2026-12-01T00:00:00.000Z";
+        const expectedCooldownEnd = new Date(
+            Date.parse(switchedAt) + BOOST_SWITCH_COOLDOWN_MS
+        ).toISOString();
+
+        assert.deepEqual(
+            buildUserBoostStatus({
+                userId: "123",
+                guildId: "456",
+                switchedAt,
+                isSupporter: true,
+                guildBoostCount: 1
+            }),
+            {
+                user_id: "123",
+                guild_id: "456",
+                switched_at: switchedAt,
+                can_switch_free_at: expectedCooldownEnd,
+                guild_boost_count: 1,
+                guild_boost_tier: 1,
+                paused: false
+            }
+        );
+
+        assert.deepEqual(
+            buildUserBoostStatus({
+                userId: "123",
+                guildId: "456",
+                switchedAt,
+                isSupporter: false,
+                guildBoostCount: 0
+            }),
+            {
+                user_id: "123",
+                guild_id: "456",
+                switched_at: switchedAt,
+                can_switch_free_at: expectedCooldownEnd,
+                guild_boost_count: 0,
+                guild_boost_tier: 0,
+                paused: true
+            }
+        );
     });
 });

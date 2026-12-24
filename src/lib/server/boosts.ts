@@ -8,6 +8,41 @@ export const ALL_AUTO_DROP_INTERVALS = [3, 6, 12, 24] as const;
 export type BoostTier = 0 | 1 | 2;
 export type AutoDropIntervalHours = (typeof ALL_AUTO_DROP_INTERVALS)[number];
 
+export interface UserBoostStatus {
+    user_id: string;
+    guild_id: string;
+    switched_at: string;
+    can_switch_free_at: string;
+    guild_boost_count: number;
+    guild_boost_tier: BoostTier;
+    paused: boolean;
+}
+
+export function buildUserBoostStatus(input: {
+    userId: string;
+    guildId: string;
+    switchedAt: string;
+    isSupporter: boolean;
+    guildBoostCount: number;
+    nowMs?: number;
+}): UserBoostStatus {
+    const switchedMs = new Date(input.switchedAt).getTime();
+    const fallbackMs = input.nowMs ?? Date.now();
+    const canSwitchFreeAt = new Date(
+        (Number.isFinite(switchedMs) ? switchedMs : fallbackMs) + BOOST_SWITCH_COOLDOWN_MS
+    ).toISOString();
+
+    return {
+        user_id: input.userId,
+        guild_id: input.guildId,
+        switched_at: input.switchedAt,
+        can_switch_free_at: canSwitchFreeAt,
+        guild_boost_count: input.guildBoostCount,
+        guild_boost_tier: computeBoostTier(input.guildBoostCount),
+        paused: !input.isSupporter
+    };
+}
+
 const CUSTOM_DISCORD_EMOJI_RE = /^<a?:[A-Za-z0-9_]{2,32}:\d{15,22}>$/;
 const ASCII_WORD_RE = /[A-Za-z0-9]/;
 
