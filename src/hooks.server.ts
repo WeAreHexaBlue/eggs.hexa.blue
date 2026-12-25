@@ -1,5 +1,6 @@
 import { sequence } from "@sveltejs/kit/hooks";
 import { building } from "$app/environment";
+import { env } from "$env/dynamic/private";
 import { auth } from "$lib/server/auth";
 import { isBotRequest } from "$lib/server/api/auth";
 import { svelteKitHandler } from "better-auth/svelte-kit";
@@ -47,13 +48,19 @@ function isApiV1Request(event: Parameters<Handle>[0]["event"]): boolean {
 }
 
 const handleSecurityAndCsrf: Handle = async ({ event, resolve }) => {
-    const isHttps = event.url.protocol === "https:";
+    const isHttps =
+        event.url.protocol === "https:" ||
+        event.request.headers.get("x-forwarded-proto") === "https";
     const isBot = isBotRequest(event.request);
     event.locals.isBot = isBot;
     if (isApiV1Request(event) && STATE_CHANGING_METHODS.has(event.request.method) && !isBot) {
         const origin = event.request.headers.get("origin");
         const fetchSite = event.request.headers.get("sec-fetch-site");
-        const allowed = origin ? origin === event.url.origin : fetchSite === "same-origin";
+        const configuredOrigin = env.ORIGIN?.trim() ? new URL(env.ORIGIN).origin : null;
+        const allowed = origin
+            ? origin === event.url.origin ||
+              (configuredOrigin !== null && origin === configuredOrigin)
+            : fetchSite === "same-origin";
 
         if (!allowed) {
             return applySecurityHeaders(
