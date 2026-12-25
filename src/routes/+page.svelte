@@ -2,6 +2,7 @@
     import { resolve } from "$app/paths";
     import { m } from "$lib/paraglide/messages";
     import { localizedHref } from "$lib/i18n";
+    import { DISCORD_DISCOVERY_URL, DISCORD_SUPPORT_URL, GITHUB_REPO_URL } from "$lib/web-app";
 
     import PageHead from "$lib/components/page-head.svelte";
 
@@ -14,8 +15,6 @@
 
     let { data } = $props();
 
-    const DISCOVERY_URL = "https://discord.com/discovery/applications/886686500845138041";
-
     const softwareApplication = {
         "@type": "SoftwareApplication",
         name: "Server Eggs",
@@ -23,7 +22,7 @@
         operatingSystem: "Discord",
         url: "https://eggs.hexa.blue/",
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-        sameAs: ["https://github.com/WeAreHexaBlue/ServerEggs"]
+        sameAs: [GITHUB_REPO_URL]
     };
 
     const cards = [
@@ -52,19 +51,20 @@
     description={m["home.embed.description"]()}
     images={[banner]}
     schemas={[softwareApplication]}
-    primaryButton={{ label: m["home.embed.add"](), url: DISCOVERY_URL }}
+    primaryButton={{ label: m["home.embed.add"](), url: DISCORD_DISCOVERY_URL }}
     buttons={[
         { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") },
         { label: m["home.embed.dashboard"](), url: resolve(localizedHref("/dashboard")) },
-        { label: m["home.embed.support"](), url: "https://discord.gg/G9vfEZGZnT" },
-        { label: m["home.embed.source"](), url: "https://github.com/WeAreHexaBlue/ServerEggs" }
+        { label: m["home.embed.support"](), url: DISCORD_SUPPORT_URL },
+        { label: m["home.embed.source"](), url: GITHUB_REPO_URL }
     ]}
 />
 
 <main class="text-center">
     {#snippet ctabtn()}
         <div class="cta-row">
-            <a class="cta" href={DISCOVERY_URL} target="_blank" rel="noopener">
+            <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+            <a class="cta" href={DISCORD_DISCOVERY_URL} target="_blank" rel="noopener">
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 {@html m["home.cta.button"]()}
             </a>

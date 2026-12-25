@@ -157,11 +157,6 @@ export async function getBotLanguages(): Promise<BotLanguage[]> {
     return languages;
 }
 
-export async function isSupportedBotLanguage(code: string): Promise<boolean> {
-    const languages = await getBotLanguages();
-    return languages.some((lang) => lang.code === code);
-}
-
 export function langBase(code: string | null | undefined): string {
     if (!code) return "en";
     return code.split("-", 1)[0] || "en";

@@ -20,7 +20,6 @@
         title: string;
         embedTitle?: string;
         description: string;
-        embedDescription?: string;
         images?: EmbedMediaItem[];
         image?: string;
         thumbnail?: EmbedThumbnail;
@@ -35,7 +34,6 @@
         title,
         embedTitle,
         description,
-        embedDescription,
         images = [],
         image,
         thumbnail,
@@ -88,7 +86,6 @@
             title,
             embedTitle,
             description,
-            embedDescription,
             images,
             image,
             thumbnail,

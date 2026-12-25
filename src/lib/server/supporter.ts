@@ -20,10 +20,6 @@ const resolver = createSupporterResolver({
     getOverrideIds: () => parseDevSupporterIds(env.DEV_SUPPORTER_IDS)
 });
 
-export function isSupporterConfigured(): boolean {
-    return resolver.isConfigured();
-}
-
 export async function getActiveSupporterIds(): Promise<Set<string>> {
     return resolver.getActiveSupporterIds();
 }

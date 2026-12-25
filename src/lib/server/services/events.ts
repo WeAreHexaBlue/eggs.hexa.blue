@@ -50,11 +50,6 @@ async function fetchEventRows(): Promise<(typeof seasonalEvent.$inferSelect)[]> 
     return rows;
 }
 
-export async function listEvents(nowMs = Date.now()): Promise<SeasonalEventDefinition[]> {
-    const rows = await fetchEventRows();
-    return rows.map((row) => serializeEvent(row, nowMs));
-}
-
 export async function getCachedEvents(nowMs = Date.now()): Promise<SeasonalEventDefinition[]> {
     if (eventCache && Date.now() - eventCache.at < EVENT_CACHE_TTL) {
         return eventCache.rows.map((row) => serializeEvent(row, nowMs));

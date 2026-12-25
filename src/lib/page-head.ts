@@ -45,7 +45,6 @@ export type ComponentEmbedInput = {
     title: string;
     embedTitle?: string;
     description: string;
-    embedDescription?: string;
     images?: EmbedMediaItem[];
     image?: string;
     thumbnail?: EmbedThumbnail;
@@ -94,7 +93,7 @@ export function hexToIntColor(
     return Number.parseInt(cleaned, 16);
 }
 
-export function safeAbsoluteUrl(
+function safeAbsoluteUrl(
     value: string,
     origin: string,
     maxLength = MAX_MEDIA_URL_LENGTH
@@ -111,7 +110,7 @@ export function safeAbsoluteUrl(
     }
 }
 
-export function isSvgUrl(url: string): boolean {
+function isSvgUrl(url: string): boolean {
     if (!url) return false;
     try {
         return new URL(url, "https://example.invalid").pathname.toLowerCase().endsWith(".svg");
@@ -473,7 +472,7 @@ export function buildPageHeadMeta(input: ComponentEmbedInput): PageHeadMetaResul
         explicitImage || firstSafeGalleryImage ? "summary_large_image" : "summary";
 
     let heading = (input.embedTitle ?? input.title).trim();
-    let body = (input.embedDescription ?? input.description).trim();
+    let body = input.description.trim();
     let thumbnail = validThumbnail;
 
     let json = serializePayload(

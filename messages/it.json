@@ -21,11 +21,9 @@
             "signin": "Accedi con Discord",
             "signin_short": "Accedi",
             "signout": "Logout",
-            "signout_confirm": "Sei sicuro di voler uscire dall'account?",
             "signout_confirm_btn": "Conferma logout"
         }
     },
-    "placeholder": "Lavori in corso...",
     "back": "Indietro",
     "home": {
         "hero": "Un <b>bot Discord</b> divertente per <b>condividere contenuti</b> e far <b>crescere la tua community</b>.",
@@ -77,7 +75,6 @@
     "dashboard": {
         "title": "Pannello di Controllo - Server Eggs",
         "select": "Seleziona un server.",
-        "botPresent": "Bot installato",
         "botMissing": "Aggiungi al server",
         "noGuilds": "Non gestisci ancora nessun server in cui puoi usare Server Eggs.",
         "addBot": "Aggiungi Server Eggs a un server",
@@ -90,7 +87,6 @@
                 "title": "Generale",
                 "lang": {
                     "title": "Lingua",
-                    "desc": "La lingua che Server Eggs userà in questo server.",
                     "unsupported": "{lang} (non supportata)"
                 },
                 "allowExtLang": {
@@ -134,23 +130,20 @@
                 "remove": "Rimuovi l'override per {channel}",
                 "none": "Nessun override dei canali.",
                 "noChannels": "Nessun canale di testo disponibile.",
-                "unknown": "Canale sconosciuto ({id})",
-                "note": "Gli override impostano la classificazione predefinita per le nuove Uova create in quel canale."
+                "unknown": "Canale sconosciuto ({id})"
             },
             "logging": {
                 "title": "Registro",
                 "desc": "Dove Server Eggs deve registrare le creazioni e le modifiche alle Uova.",
                 "logch": {
-                    "title": "Canale del Registro",
-                    "desc": "Scegli un canale di testo, o lascia vuoto per disattivare il registro."
+                    "title": "Canale del Registro"
                 },
                 "none": "Nessun registro"
             },
             "battles": {
                 "title": "Battaglie",
                 "time": {
-                    "title": "Durata della Battaglia",
-                    "desc": "Per quanto tempo una battaglia resta aperta alle votazioni."
+                    "title": "Durata della Battaglia"
                 },
                 "minutes": "Minuti"
             },
@@ -158,8 +151,7 @@
                 "title": "Eggboard",
                 "desc": "Mostra come Uova i messaggi che raggiungono la soglia di reazioni 🥚.",
                 "channel": {
-                    "title": "Canale Eggboard",
-                    "desc": "Scegli un canale di testo per mostrare i messaggi premiati, oppure disattiva l'Eggboard."
+                    "title": "Canale Eggboard"
                 },
                 "none": "Disattivato",
                 "threshold": {
@@ -237,7 +229,6 @@
             "origin": "Server d'origine",
             "language": "Lingua",
             "rating": "Classificazione",
-            "unknown_user": "Utente Sconosciuto",
             "private_user": "Utente Privato",
             "anonymous_egg": "Uovo di Sistema",
             "media_egg": "Uovo multimediale",
@@ -256,7 +247,6 @@
     },
     "eggs": {
         "title": "Esplora le Uova",
-        "subtitle": "Sfoglia le Uova della community, cerca per testo o ID, ottieni un Uovo casuale e gestisci la tua collezione.",
         "tabs": {
             "explore": "Esplora",
             "collected": "La mia Collezione",
@@ -274,7 +264,6 @@
         },
         "search": {
             "placeholder": "Cerca testo o #ID…",
-            "submit": "Cerca",
             "jump": "Vai direttamente all'Uovo #{id}",
             "clear": "Pulisci"
         },
@@ -301,15 +290,13 @@
             "report_sent": "Segnalazione inviata ai moderatori.",
             "edit": "Modifica Uovo",
             "delete": "Elimina Uovo",
-            "delete_confirm": "Eliminare l'Uovo #{id}? L'azione è irreversibile.",
             "delete_confirm_btn": "Conferma eliminazione",
             "edit_text": "Testo dell'Uovo",
             "edit_link": "URL media",
             "edit_credit": "Crediti media",
             "edit_secret": "Uovo Segreto",
             "join_server": "Unisciti al Server d'Origine",
-            "created_at": "Creato il",
-            "edited_at": "Ultima modifica"
+            "created_at": "Creato il"
         },
         "badges": {
             "eggboard": "Eggboard",
@@ -324,8 +311,13 @@
             "tag_heading": "Uova #{tag}",
             "tag_description": [
                 {
-                    "declarations": ["input count", "local countPlural = count: plural"],
-                    "selectors": ["countPlural"],
+                    "declarations": [
+                        "input count",
+                        "local countPlural = count: plural"
+                    ],
+                    "selectors": [
+                        "countPlural"
+                    ],
                     "match": {
                         "countPlural=one": "Sfoglia **{count}** Uovo della community con tag **#{tag}** su Server Eggs.",
                         "countPlural=*": "Sfoglia **{count}** Uova della community con tag **#{tag}** su Server Eggs."
@@ -345,20 +337,14 @@
     },
     "battles": {
         "title": "Battaglie di Uova",
-        "subtitle": "Vota negli scontri in corso, avvia battaglie pubbliche o invia un link di Sfida 1v1.",
         "tabs": {
             "open": "Battaglie Aperte",
             "finished": "Concluse",
             "all": "Tutte",
             "challenges": "Le mie Sfide"
         },
-        "status": {
-            "open": "APERTA",
-            "finished": "CONCLUSA"
-        },
         "type": {
-            "challenge": "Sfida",
-            "public": "Pubblica"
+            "challenge": "Sfida"
         },
         "countdown": {
             "ends_in": "Termina tra",
@@ -366,7 +352,6 @@
         },
         "start_public": {
             "title": "Avvia Battaglia Pubblica",
-            "desc": "Lascia Uovo A o Uovo B vuoti per scegliere Uova casuali abbinate per MMR.",
             "egg_a": "ID Uovo A (opzionale)",
             "egg_b": "ID Uovo B (opzionale)",
             "egg_placeholder": "Casuale",
@@ -401,7 +386,6 @@
             "title": "Battaglia #{id} - Server Eggs",
             "vote_a": "Vota Uovo A",
             "vote_b": "Vota Uovo B",
-            "voted": "Il tuo voto",
             "winner_egg": "Vincitore: Uovo #{id}",
             "winner_tie": "La battaglia è finita in pareggio.",
             "winner_user": "Sfidante Vincitore",
@@ -450,7 +434,6 @@
     },
     "leaderboards": {
         "title": "Classifiche",
-        "subtitle": "I migliori collezionisti, creatori, Uova più votate, campioni e combattenti di Server Eggs.",
         "categories": {
             "collections": "Top Collezionisti",
             "creations": "Top Creatori",
@@ -473,7 +456,6 @@
     },
     "profile": {
         "title": "Il mio Profilo - Server Eggs",
-        "subtitle": "Le tue statistiche personali di Server Eggs, link rapidi e preferenze.",
         "view_public": "Profilo Pubblico",
         "view_collection": "Collezione",
         "view_created": "Create",
@@ -495,10 +477,8 @@
         "collection": "Collezione",
         "creations": "Creazioni",
         "battles": "Battaglie e Voti",
-        "collected_progress": "Collezionate",
         "collected_secret": "Segrete collezionate",
         "collected_rank": "Pos. collezionista",
-        "created_count": "Uova create",
         "created_secret": "Segrete create",
         "times_collected": "Collezioni totali ottenute",
         "total_vote_score": "Punteggio voti totale",
@@ -507,7 +487,6 @@
         "top_collected": "Più collezionata",
         "top_voted": "Più votata",
         "top_winner": "Più vittorie",
-        "record": "Bilancio sfide",
         "battle_votes_cast": "Voti nelle battaglie",
         "egg_votes_cast": "Voti alle Uova",
         "battler_rank": "Pos. combattente",
@@ -515,7 +494,6 @@
     },
     "users": {
         "title": "{name} - Server Eggs",
-        "subtitle": "Profilo community e creazioni pubbliche",
         "private_notice": "Questo utente mantiene privato il proprio profilo.",
         "created_eggs": "Uova Pubbliche Create",
         "no_public_eggs": "Nessun Uovo pubblico creato finora.",
