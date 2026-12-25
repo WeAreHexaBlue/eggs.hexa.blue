@@ -6,6 +6,9 @@
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import PageHead from "$lib/components/page-head.svelte";
     import SupporterBadge from "$lib/components/supporter-badge.svelte";
+    import banner from "$lib/assets/banner.png";
+    import { escapeDiscordMarkdown } from "$lib/page-head";
+    import { DISCORD_DISCOVERY_URL } from "$lib/web-app";
 
     let { data } = $props();
 
@@ -110,15 +113,60 @@
             }
         };
     }
+
+    function podiumEntryLabel(entry: (typeof entries)[number], idx: number): string {
+        if (data.isServerCategory) {
+            return escapeDiscordMarkdown(
+                data.guildSummaries[entry.id]?.name ?? `Server #${entry.id.slice(-4)}`
+            );
+        }
+        if (data.isEggCategory) {
+            const preview = data.eggPreviews[entry.id];
+            return preview?.secret
+                ? `${m["leaderboards.secret_egg"]()} #${entry.id}`
+                : `Egg #${entry.id}`;
+        }
+        const profile = data.profiles[`row:${idx}`];
+        return escapeDiscordMarkdown(profile?.displayName ?? m["app.common.private_user"]());
+    }
+
+    const lbPageTitle = $derived(
+        data.category === "collections"
+            ? `${m["leaderboards.title"]()} - Server Eggs`
+            : m["leaderboards.embed.category_title"]({ category: categoryLabel(data.category) })
+    );
+    const lbEmbedTitle = $derived(`${m["leaderboards.title"]()} · ${categoryLabel(data.category)}`);
+    const lbEmbedDescription = $derived(
+        podium.length > 0
+            ? `${m["leaderboards.embed.description"]()}\n-# ${podium
+                  .map(
+                      (entry, idx) =>
+                          `${medal(entry.rank)} ${podiumEntryLabel(entry, idx)} (${entry.count})`
+                  )
+                  .join(" · ")}`
+            : m["leaderboards.embed.description"]()
+    );
 </script>
 
 <svelte:head>
-    <title>{m["leaderboards.title"]()} - Server Eggs</title>
+    <title>{lbPageTitle}</title>
 </svelte:head>
 
 <PageHead
-    title={`${m["leaderboards.title"]()} - Server Eggs`}
-    description={m["leaderboards.subtitle"]()}
+    title={lbPageTitle}
+    embedTitle={lbEmbedTitle}
+    description={lbEmbedDescription}
+    images={[banner]}
+    primaryButton={{
+        label: m["leaderboards.embed.view_leaderboards"](),
+        url: resolve(catHref(data.category) as "/")
+    }}
+    buttons={[
+        { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") },
+        { label: m["nav.battles"](), url: resolve(localizedHref("/battles") as "/") },
+        { label: m["nav.servers"](), url: resolve(localizedHref("/servers") as "/") },
+        { label: m["home.embed.add"](), url: DISCORD_DISCOVERY_URL }
+    ]}
 />
 
 <main class="shell">

@@ -13,9 +13,19 @@
     } from "$lib/back-nav";
     import { stripEggMarkdown } from "$lib/egg-markdown";
     import { localizedHref, ratingLabel } from "$lib/i18n";
+    import {
+        escapeDiscordMarkdown,
+        extractEggEmbedMedia,
+        truncateDiscordMarkdown
+    } from "$lib/page-head";
     import { m } from "$lib/paraglide/messages";
     import type { SerializedChallenge } from "$lib/server/services/challenges";
-    import { formatCountdown, isBattleEffectivelyOpen } from "$lib/web-app";
+    import {
+        DEFAULT_EMBED_ACCENT_COLOR,
+        formatCountdown,
+        isBattleEffectivelyOpen,
+        SHOWDOWN_EMBED_ACCENT_COLOR
+    } from "$lib/web-app";
     import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
@@ -39,7 +49,12 @@
             battle.egg_b_redacted === "secret"
         )
     );
-    const hideMeta = $derived(hasExplicitEgg || hasSecretEgg);
+    const hideMeta = $derived(
+        hasExplicitEgg ||
+            hasSecretEgg ||
+            battle.egg_a_redacted === "pending_scan" ||
+            battle.egg_b_redacted === "pending_scan"
+    );
     const blockedByExplicit = $derived(data.blockedByExplicit);
     const isChallenge = $derived(data.isChallenge);
     const isShowdown = $derived(Boolean(battle.showdown_date));
@@ -305,6 +320,108 @@
             window.history.back();
         }
     }
+
+    const battleEmbedTitle = $derived(
+        hideMeta
+            ? m["battles.embed.detail_heading"]({ id: battle.id })
+            : isShowdown
+              ? m["battles.embed.showdown_heading"]({ id: battle.id })
+              : isChallenge
+                ? m["battles.embed.challenge_detail_heading"]({ id: battle.id })
+                : m["battles.embed.detail_heading"]({ id: battle.id })
+    );
+    const battleEmbedAccent = $derived(
+        hideMeta
+            ? DEFAULT_EMBED_ACCENT_COLOR
+            : isShowdown
+              ? SHOWDOWN_EMBED_ACCENT_COLOR
+              : DEFAULT_EMBED_ACCENT_COLOR
+    );
+    const battleEmbedDescription = $derived.by(() => {
+        if (hideMeta) return m["battles.embed.protected_description"]();
+        const lines: string[] = [
+            m["battles.embed.matchup"]({
+                eggA: String(battle.egg_a_id ?? "?"),
+                eggB: String(battle.egg_b_id ?? "?"),
+                votesA: String(battle.votes_a),
+                votesB: String(battle.votes_b)
+            })
+        ];
+        if (isChallenge && data.profiles["user_a"] && data.profiles["user_b"]) {
+            lines.push(
+                `**${escapeDiscordMarkdown(data.profiles["user_a"].displayName)}** vs **${escapeDiscordMarkdown(data.profiles["user_b"].displayName)}**`
+            );
+        }
+        if (battle.egg_a?.text) {
+            lines.push(
+                `**#${battle.egg_a.id}:** ${truncateDiscordMarkdown(battle.egg_a.text.replace(/\s+/g, " "), 70)}`
+            );
+        }
+        if (battle.egg_b?.text) {
+            lines.push(
+                `**#${battle.egg_b.id}:** ${truncateDiscordMarkdown(battle.egg_b.text.replace(/\s+/g, " "), 70)}`
+            );
+        }
+        const statusParts: string[] = [];
+        const endMs = Date.parse(battle.ends_at);
+        if (battle.status === "OPEN" && Number.isFinite(endMs)) {
+            statusParts.push(
+                m["battles.embed.status_live"]({ time: `<t:${Math.floor(endMs / 1000)}:R>` })
+            );
+        } else if (battle.winner_id !== null) {
+            statusParts.push(m["battles.embed.status_winner"]({ id: String(battle.winner_id) }));
+        } else {
+            statusParts.push(m["battles.embed.status_tie"]());
+        }
+        if (!isShowdown && data.originGuild?.name) {
+            statusParts.push(escapeDiscordMarkdown(data.originGuild.name));
+        }
+        lines.push(`-# ${statusParts.join(" · ")}`);
+        return lines.join("\n");
+    });
+    const battleEmbedImages = $derived(
+        hideMeta
+            ? []
+            : [
+                  ...(battle.egg_a
+                      ? extractEggEmbedMedia(battle.egg_a, `Egg #${battle.egg_a.id}`).images
+                      : []),
+                  ...(battle.egg_b
+                      ? extractEggEmbedMedia(battle.egg_b, `Egg #${battle.egg_b.id}`).images
+                      : [])
+              ]
+    );
+    const battleEmbedPrimaryButton = $derived({
+        label: hideMeta
+            ? m["battles.embed.open_battle"]()
+            : battle.status === "OPEN"
+              ? m["battles.embed.vote_now"]()
+              : m["battles.embed.view_results"](),
+        url: resolve(localizedHref(`/battles/${battle.id}`) as "/")
+    });
+    const battleEmbedButtons = $derived(
+        hideMeta
+            ? [{ label: m["battles.title"](), url: resolve(localizedHref("/battles") as "/") }]
+            : [
+                  ...(battle.egg_a
+                      ? [
+                            {
+                                label: `Egg #${battle.egg_a.id}`,
+                                url: resolve(localizedHref(`/eggs/${battle.egg_a.id}`) as "/")
+                            }
+                        ]
+                      : []),
+                  ...(battle.egg_b
+                      ? [
+                            {
+                                label: `Egg #${battle.egg_b.id}`,
+                                url: resolve(localizedHref(`/eggs/${battle.egg_b.id}`) as "/")
+                            }
+                        ]
+                      : []),
+                  { label: m["battles.title"](), url: resolve(localizedHref("/battles") as "/") }
+              ]
+    );
 </script>
 
 <svelte:head>
@@ -316,9 +433,12 @@
 
 <PageHead
     title={m["battles.detail.title"]({ id: battle.id })}
-    description={hideMeta
-        ? "Egg Battle on Server Eggs."
-        : `Egg #${battle.egg_a_id ?? "?"} vs Egg #${battle.egg_b_id ?? "?"} (${battle.votes_a}–${battle.votes_b})`}
+    embedTitle={battleEmbedTitle}
+    description={battleEmbedDescription}
+    accentColor={battleEmbedAccent}
+    images={battleEmbedImages}
+    primaryButton={battleEmbedPrimaryButton}
+    buttons={battleEmbedButtons}
 />
 
 <ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />

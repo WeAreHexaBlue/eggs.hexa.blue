@@ -3,7 +3,9 @@
     import { resolve } from "$app/paths";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
-    import { formatCountdown } from "$lib/web-app";
+    import { escapeDiscordMarkdown, hexToIntColor, truncateDiscordMarkdown } from "$lib/page-head";
+    import { DISCORD_DISCOVERY_URL, formatCountdown } from "$lib/web-app";
+    import banner from "$lib/assets/banner.png";
     import EggCard from "$lib/components/egg-card.svelte";
     import PageHead from "$lib/components/page-head.svelte";
     import SupporterBadge from "$lib/components/supporter-badge.svelte";
@@ -25,13 +27,99 @@
     function fmtDate(iso: string): string {
         return mounted ? new Date(iso).toLocaleDateString() : iso.slice(0, 10);
     }
+
+    const singleActive = $derived(data.activeCards.length === 1 ? data.activeCards[0] : null);
+    const eventsEmbedTitle = $derived(
+        singleActive
+            ? `${singleActive.event.emoji} ${escapeDiscordMarkdown(singleActive.event.name)}`
+            : m["events.title"]()
+    );
+    const eventsEmbedAccent = $derived(
+        data.activeCards.length > 0
+            ? hexToIntColor(data.activeCards[0].event.accent_color)
+            : undefined
+    );
+    const eventsEmbedDescription = $derived.by(() => {
+        if (singleActive) {
+            const body = singleActive.event.description
+                ? truncateDiscordMarkdown(
+                      escapeDiscordMarkdown(singleActive.event.description),
+                      240
+                  )
+                : m["events.embed.active_fallback"]({ tag: singleActive.event.tag });
+            return `${body}\n-# #${singleActive.event.tag} · ${m["events.stats_eggs"]({ count: singleActive.total_eggs })} · ${m["events.stats_creators"]({ count: singleActive.participant_count })}`;
+        }
+        if (data.activeCards.length > 1) {
+            return m["events.embed.active_multiple"]({
+                count: String(data.activeCards.length + data.extraActive.length),
+                events: data.activeCards
+                    .map(
+                        (c) =>
+                            `${c.event.emoji} **${escapeDiscordMarkdown(c.event.name)}** (#${c.event.tag})`
+                    )
+                    .join(", ")
+            });
+        }
+        return m["events.embed.description"]();
+    });
+    const eventsPrimaryButton = $derived(
+        singleActive
+            ? {
+                  label: m["events.explore_tag"]({ tag: singleActive.event.tag }),
+                  url: resolve(
+                      localizedHref(
+                          `/eggs?tag=${encodeURIComponent(singleActive.event.tag)}`
+                      ) as "/"
+                  )
+              }
+            : {
+                  label: m["events.embed.view_events"](),
+                  url: resolve(localizedHref("/events") as "/")
+              }
+    );
+    const eventsButtons = $derived(
+        singleActive
+            ? [
+                  {
+                      label: m["events.battle_tag"]({ tag: singleActive.event.tag }),
+                      url: resolve(
+                          localizedHref(
+                              `/battles?tag=${encodeURIComponent(singleActive.event.tag)}`
+                          ) as "/"
+                      )
+                  },
+                  { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") },
+                  {
+                      label: m["nav.leaderboards"](),
+                      url: resolve(localizedHref("/leaderboards") as "/")
+                  },
+                  { label: m["home.embed.add"](), url: DISCORD_DISCOVERY_URL }
+              ]
+            : [
+                  { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") },
+                  { label: m["nav.battles"](), url: resolve(localizedHref("/battles") as "/") },
+                  {
+                      label: m["nav.leaderboards"](),
+                      url: resolve(localizedHref("/leaderboards") as "/")
+                  },
+                  { label: m["home.embed.add"](), url: DISCORD_DISCOVERY_URL }
+              ]
+    );
 </script>
 
 <svelte:head>
     <title>{m["events.page_title"]()}</title>
 </svelte:head>
 
-<PageHead title={m["events.page_title"]()} description={m["events.subtitle"]()} />
+<PageHead
+    title={m["events.page_title"]()}
+    embedTitle={eventsEmbedTitle}
+    description={eventsEmbedDescription}
+    accentColor={eventsEmbedAccent}
+    images={[banner]}
+    primaryButton={eventsPrimaryButton}
+    buttons={eventsButtons}
+/>
 
 <main class="shell">
     <header class="page-head">

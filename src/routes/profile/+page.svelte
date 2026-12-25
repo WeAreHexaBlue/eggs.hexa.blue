@@ -8,6 +8,7 @@
     import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import banner from "$lib/assets/banner.png";
     import SupporterBadge from "$lib/components/supporter-badge.svelte";
     import UserStatsView from "$lib/components/user-stats-view.svelte";
 
@@ -176,7 +177,20 @@
     <meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
-<PageHead title={m["profile.title"]()} description={m["profile.subtitle"]()} />
+<PageHead
+    title={m["profile.title"]()}
+    embedTitle={m["app.common.my_profile"]()}
+    description={m["profile.embed.description"]()}
+    images={[banner]}
+    primaryButton={{
+        label: m["nav.actions.profile"](),
+        url: resolve(localizedHref("/profile") as "/")
+    }}
+    buttons={[
+        { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") },
+        { label: m["nav.battles"](), url: resolve(localizedHref("/battles") as "/") }
+    ]}
+/>
 
 <ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
 

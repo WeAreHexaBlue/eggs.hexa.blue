@@ -14,6 +14,11 @@
     import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import { stripEggMarkdown } from "$lib/egg-markdown";
+    import {
+        escapeDiscordMarkdown,
+        extractEggEmbedMedia,
+        truncateDiscordMarkdown
+    } from "$lib/page-head";
     import { formatCountdown } from "$lib/web-app";
     import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
@@ -25,7 +30,14 @@
     const ch = $derived(data.challenge);
     const isChallenger = $derived(data.isChallenger);
     const hideMeta = $derived(
-        Boolean(data.blockedByExplicit || ch.egg_a?.secret || ch.egg_a?.rating === "EXPLICIT")
+        Boolean(
+            data.blockedByExplicit ||
+            ch.egg_a?.secret ||
+            ch.egg_a?.rating === "EXPLICIT" ||
+            ch.egg_a_redacted === "secret" ||
+            ch.egg_a_redacted === "explicit" ||
+            ch.egg_a_redacted === "pending_scan"
+        )
     );
     const blockedByExplicit = $derived(data.blockedByExplicit);
 
@@ -173,6 +185,78 @@
             callbackURL: `${page.url.pathname}${page.url.search}`
         });
     }
+
+    const effectiveChallengeStatus = $derived(
+        ch.status === "OPEN" && expiryCountdown.ended ? "EXPIRED" : ch.status
+    );
+    const challengeEmbedDescription = $derived.by(() => {
+        if (hideMeta) {
+            return m["battles.embed.challenge_protected"]({
+                minutes: String(ch.duration_minutes)
+            });
+        }
+        const challengerName = `${escapeDiscordMarkdown(
+            data.profiles["challenger"]?.displayName ?? m["app.common.private_user"]()
+        )}${data.profiles["challenger"]?.isSupporter ? " 💎" : ""}`;
+        const params = { name: challengerName, minutes: String(ch.duration_minutes) };
+        const lines: string[] = [
+            effectiveChallengeStatus === "ACCEPTED"
+                ? m["battles.embed.challenge_accepted"](params)
+                : effectiveChallengeStatus === "CANCELLED"
+                  ? m["battles.embed.challenge_cancelled"](params)
+                  : effectiveChallengeStatus === "EXPIRED"
+                    ? m["battles.embed.challenge_expired"](params)
+                    : m["battles.embed.challenge_open"](params)
+        ];
+        if (ch.egg_a?.text) {
+            lines.push(
+                `-# Egg #${ch.egg_a.id}: ${truncateDiscordMarkdown(ch.egg_a.text.replace(/\s+/g, " "), 120)}`
+            );
+        }
+        const expiresMs = Date.parse(ch.expires_at);
+        if (effectiveChallengeStatus === "OPEN" && Number.isFinite(expiresMs)) {
+            lines.push(
+                `-# ${m["battles.challenge.expires_in"]()} <t:${Math.floor(expiresMs / 1000)}:R>`
+            );
+        }
+        return lines.join("\n");
+    });
+    const challengeEmbedMedia = $derived(
+        hideMeta || !ch.egg_a
+            ? { images: [] }
+            : extractEggEmbedMedia(ch.egg_a, `Egg #${ch.egg_a.id}`)
+    );
+    const challengePrimaryButton = $derived(
+        effectiveChallengeStatus === "ACCEPTED" && ch.battle_id
+            ? {
+                  label: m["battles.challenges.view_battle"](),
+                  url: resolve(localizedHref(`/battles/${ch.battle_id}`) as "/")
+              }
+            : effectiveChallengeStatus === "OPEN" || hideMeta
+              ? {
+                    label: m["battles.embed.accept_challenge"](),
+                    url: resolve(localizedHref(`/battles/challenge/${ch.code}`) as "/")
+                }
+              : {
+                    label: m["battles.embed.open_battles"](),
+                    url: resolve(localizedHref("/battles") as "/")
+                }
+    );
+    const challengeButtons = $derived(
+        hideMeta
+            ? [{ label: m["battles.title"](), url: resolve(localizedHref("/battles") as "/") }]
+            : [
+                  ...(ch.egg_a
+                      ? [
+                            {
+                                label: `Egg #${ch.egg_a.id}`,
+                                url: resolve(localizedHref(`/eggs/${ch.egg_a.id}`) as "/")
+                            }
+                        ]
+                      : []),
+                  { label: m["battles.title"](), url: resolve(localizedHref("/battles") as "/") }
+              ]
+    );
 </script>
 
 <svelte:head>
@@ -184,9 +268,12 @@
 
 <PageHead
     title={m["battles.challenge.title"]()}
-    description={hideMeta
-        ? "1v1 Egg Battle Challenge on Server Eggs."
-        : `${data.profiles["challenger"]?.displayName ?? "Challenger"} invites you to a ${ch.duration_minutes}m Egg Battle!`}
+    embedTitle={m["battles.embed.challenge_heading"]()}
+    description={challengeEmbedDescription}
+    images={challengeEmbedMedia.images}
+    image={challengeEmbedMedia.image}
+    primaryButton={challengePrimaryButton}
+    buttons={challengeButtons}
 />
 
 <ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />

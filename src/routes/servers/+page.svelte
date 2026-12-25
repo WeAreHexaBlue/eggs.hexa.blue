@@ -9,6 +9,8 @@
     import { m } from "$lib/paraglide/messages";
     import type { ServerDirectorySort } from "$lib/server/servers";
     import PageHead from "$lib/components/page-head.svelte";
+    import banner from "$lib/assets/banner.png";
+    import { DISCORD_DISCOVERY_URL } from "$lib/web-app";
 
     let { data } = $props();
 
@@ -144,7 +146,25 @@
     <title>{m["servers.page_title"]()}</title>
 </svelte:head>
 
-<PageHead title={m["servers.page_title"]()} description={m["servers.subtitle"]()} />
+<PageHead
+    title={m["servers.page_title"]()}
+    embedTitle={m["servers.title"]()}
+    description={m["servers.embed.description"]()}
+    images={[banner]}
+    primaryButton={{
+        label: m["servers.embed.browse_servers"](),
+        url: resolve(localizedHref("/servers") as "/")
+    }}
+    buttons={[
+        { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") },
+        {
+            label: m["leaderboards.categories.servers"](),
+            url: resolve(localizedHref("/leaderboards?category=servers") as "/")
+        },
+        { label: m["home.embed.dashboard"](), url: resolve(localizedHref("/dashboard")) },
+        { label: m["home.embed.add"](), url: DISCORD_DISCOVERY_URL }
+    ]}
+/>
 
 <main class="shell">
     <header class="page-head">

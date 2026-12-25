@@ -10,7 +10,8 @@
     import { m } from "$lib/paraglide/messages";
     import type { SerializedChallenge } from "$lib/server/services/challenges";
     import { stripEggMarkdown } from "$lib/egg-markdown";
-    import { setExplicitCookie } from "$lib/web-app";
+    import { DISCORD_DISCOVERY_URL, setExplicitCookie } from "$lib/web-app";
+    import banner from "$lib/assets/banner.png";
     import BattleCard from "$lib/components/battle-card.svelte";
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
@@ -223,13 +224,58 @@
         if (status === "EXPIRED") return m["battles.challenge_status.expired"]();
         return m["battles.challenge_status.open"]();
     }
+
+    const showdownVisible = $derived(
+        Boolean(
+            data.showdown &&
+            !data.showdown.egg_a_redacted &&
+            !data.showdown.egg_b_redacted &&
+            data.showdown.egg_a?.rating !== "EXPLICIT" &&
+            data.showdown.egg_b?.rating !== "EXPLICIT" &&
+            !data.showdown.egg_a?.secret &&
+            !data.showdown.egg_b?.secret
+        )
+    );
+    const battlesEmbedDescription = $derived(
+        showdownVisible && data.showdown
+            ? `${m["battles.embed.description"]()}\n-# 🔥 ${m["battles.embed.showdown_line"]({
+                  eggA: String(data.showdown.egg_a_id ?? "?"),
+                  eggB: String(data.showdown.egg_b_id ?? "?"),
+                  votesA: String(data.showdown.votes_a),
+                  votesB: String(data.showdown.votes_b)
+              })}`
+            : m["battles.embed.description"]()
+    );
+    const battlesEmbedButtons = $derived([
+        ...(data.showdown
+            ? [
+                  {
+                      label: m["battles.embed.showdown_button"](),
+                      url: resolve(localizedHref(`/battles/${data.showdown.id}`) as "/")
+                  }
+              ]
+            : []),
+        { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") },
+        { label: m["nav.leaderboards"](), url: resolve(localizedHref("/leaderboards") as "/") },
+        { label: m["home.embed.add"](), url: DISCORD_DISCOVERY_URL }
+    ]);
 </script>
 
 <svelte:head>
     <title>{m["battles.title"]()} - Server Eggs</title>
 </svelte:head>
 
-<PageHead title={`${m["battles.title"]()} - Server Eggs`} description={m["battles.subtitle"]()} />
+<PageHead
+    title={`${m["battles.title"]()} - Server Eggs`}
+    embedTitle={m["battles.title"]()}
+    description={battlesEmbedDescription}
+    images={[banner]}
+    primaryButton={{
+        label: m["battles.embed.open_battles"](),
+        url: resolve(localizedHref("/battles") as "/")
+    }}
+    buttons={battlesEmbedButtons}
+/>
 
 <ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
 

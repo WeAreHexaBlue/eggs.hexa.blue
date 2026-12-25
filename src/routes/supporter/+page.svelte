@@ -3,7 +3,14 @@
     import { authClient } from "$lib/auth-client";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
-    import { DISCORD_STORE_URL, KOFI_URL } from "$lib/web-app";
+    import {
+        DISCORD_STORE_URL,
+        DISCORD_SUPPORT_URL,
+        GITHUB_REPO_URL,
+        KOFI_URL,
+        SUPPORTER_EMBED_ACCENT_COLOR
+    } from "$lib/web-app";
+    import banner from "$lib/assets/banner.png";
     import PageHead from "$lib/components/page-head.svelte";
 
     let { data } = $props();
@@ -60,7 +67,20 @@
 
 <PageHead
     title={m["supporter.page_title"]()}
-    description={m["supporter.subtitle"]({ price: data.supporterPrice })}
+    embedTitle={m["supporter.title"]()}
+    description={m["supporter.embed.description"]({ price: data.supporterPrice })}
+    accentColor={SUPPORTER_EMBED_ACCENT_COLOR}
+    images={[banner]}
+    primaryButton={{
+        label: m["supporter.embed.subscribe"]({ price: data.supporterPrice }),
+        url: DISCORD_STORE_URL
+    }}
+    buttons={[
+        { label: m["supporter.embed.kofi"](), url: KOFI_URL },
+        { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") },
+        { label: m["home.embed.support"](), url: DISCORD_SUPPORT_URL },
+        { label: m["home.embed.source"](), url: GITHUB_REPO_URL }
+    ]}
 />
 
 <main class="shell">

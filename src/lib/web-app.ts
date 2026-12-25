@@ -1,8 +1,15 @@
 import type { EggEmbedPreview, Rating } from "./server/db/bot-schema";
 
 export const DISCORD_APP_ID = "886686500845138041";
+export const DISCORD_DISCOVERY_URL = `https://discord.com/discovery/applications/${DISCORD_APP_ID}`;
 export const DISCORD_STORE_URL = `https://discord.com/discovery/applications/${DISCORD_APP_ID}/store`;
+export const DISCORD_SUPPORT_URL = "https://discord.gg/G9vfEZGZnT";
+export const GITHUB_REPO_URL = "https://github.com/WeAreHexaBlue/ServerEggs";
 export const KOFI_URL = "https://ko-fi.com/hexablue";
+
+export const DEFAULT_EMBED_ACCENT_COLOR = 0x5965f2;
+export const SUPPORTER_EMBED_ACCENT_COLOR = 0x38bdf8;
+export const SHOWDOWN_EMBED_ACCENT_COLOR = 0xfbbf24;
 
 export const EXPLICIT_COOKIE_NAME = "seggs_explicit";
 export const DAILY_COLLAPSED_COOKIE_NAME = "seggs_daily_collapsed";

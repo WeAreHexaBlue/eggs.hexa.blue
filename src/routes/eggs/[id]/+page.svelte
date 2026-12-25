@@ -13,7 +13,12 @@
     import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { Rating } from "$lib/server/db/bot-schema";
-    import { stripEggMarkdown } from "$lib/egg-markdown";
+    import {
+        escapeDiscordMarkdown,
+        extractEggEmbedMedia,
+        hexToIntColor,
+        truncateDiscordMarkdown
+    } from "$lib/page-head";
     import {
         classifyWebMedia,
         eggAccentHex,
@@ -33,14 +38,79 @@
     const blockedByExplicit = $derived(
         data.blockedByExplicit || (egg.rating === "EXPLICIT" && !data.showExplicit)
     );
-    const hideMeta = $derived(egg.secret || egg.rating === "EXPLICIT");
-    const media = $derived(classifyWebMedia(egg));
-    const safeOgImages = $derived(
-        !hideMeta && egg.rating === "SAFE" && media.kind === "image" && media.url ? [media.url] : []
+    const hideMeta = $derived(
+        data.blockedByExplicit || egg.secret || egg.rating === "EXPLICIT" || egg.pending_scan
     );
+    const media = $derived(classifyWebMedia(egg));
 
     const accent = $derived(eggAccentHex(egg));
     const badges = $derived(eggBadges(egg));
+    const eggHeadingBase = $derived(m["eggs.embed.heading"]({ id: String(egg.id) }));
+    const eggEmbedTitle = $derived.by(() => {
+        if (hideMeta) return eggHeadingBase;
+        const icons: string[] = [];
+        if (egg.eggboard) icons.push("🍳");
+        if (egg.rating === "QUESTIONABLE") icons.push("⚠️");
+        if (data.eventBadge?.emoji) icons.push(data.eventBadge.emoji);
+        return icons.length > 0 ? `${eggHeadingBase} ${icons.join(" ")}` : eggHeadingBase;
+    });
+    const eggEmbedMedia = $derived(
+        hideMeta ? { images: [] } : extractEggEmbedMedia(egg, eggHeadingBase)
+    );
+    const eggEmbedDescription = $derived.by(() => {
+        if (hideMeta) return m["eggs.embed.protected_description"]();
+        const body = egg.text
+            ? truncateDiscordMarkdown(egg.text, 280)
+            : media.kind === "embed" && egg.embed_preview?.title
+              ? `**${escapeDiscordMarkdown(egg.embed_preview.title)}**`
+              : m["eggs.embed.media_description"]();
+        const metaParts: string[] = [];
+        if (data.creatorProfile?.linkable) {
+            metaParts.push(
+                `**${escapeDiscordMarkdown(data.creatorProfile.displayName)}**${data.creatorProfile.isSupporter ? " 💎" : ""}`
+            );
+        }
+        if (data.originGuild?.name) {
+            metaParts.push(escapeDiscordMarkdown(data.originGuild.name));
+        }
+        metaParts.push(`▲ ${egg.vote_score}`, `🥚 ${egg.collections_count}`);
+        if (egg.battle_wins_count > 0) {
+            metaParts.push(`⚔️ ${egg.battle_wins_count}W`);
+        }
+        if (egg.tags?.length) {
+            metaParts.push(egg.tags.map((t) => `#${t}`).join(" "));
+        }
+        return `${body}\n-# ${metaParts.join(" · ")}`;
+    });
+    const eggEmbedButtons = $derived.by(() => {
+        if (hideMeta) {
+            return [
+                { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") }
+            ];
+        }
+        const list: Array<{ label: string; url: string }> = [];
+        if (egg.origin_id && egg.origin_invite && isSafeHttpUrl(egg.origin_invite)) {
+            list.push({
+                label: m["eggs.embed.join_server"](),
+                url: resolve(localizedHref(`/servers/${egg.origin_id}/join`) as "/")
+            });
+        }
+        if (egg.creator_id && data.creatorProfile?.linkable) {
+            list.push({
+                label: m["eggs.embed.view_creator"](),
+                url: resolve(localizedHref(`/users/${egg.creator_id}`) as "/")
+            });
+        }
+        list.push({
+            label: m["eggs.embed.battle"](),
+            url: resolve(localizedHref(`/battles?egg_a=${egg.id}`) as "/")
+        });
+        list.push({
+            label: m["eggs.embed.explore"](),
+            url: resolve(localizedHref("/eggs") as "/")
+        });
+        return list;
+    });
 
     let explicitModalOpen = $state(false);
     let mounted = $state(false);
@@ -370,23 +440,24 @@
 </script>
 
 <svelte:head>
-    <title>
-        {hideMeta ? `Egg #${egg.id} - Server Eggs` : m["eggs.detail.title"]({ id: String(egg.id) })}
-    </title>
+    <title>{m["eggs.detail.title"]({ id: String(egg.id) })}</title>
     {#if hideMeta}
         <meta name="robots" content="noindex, nofollow" />
     {/if}
 </svelte:head>
 
 <PageHead
-    title={hideMeta
-        ? `Egg #${egg.id} - Server Eggs`
-        : m["eggs.detail.title"]({ id: String(egg.id) })}
-    description={hideMeta
-        ? "Protected Egg on Server Eggs."
-        : (egg.text ? stripEggMarkdown(egg.text).slice(0, 180) : "") ||
-          "Community Egg on Server Eggs."}
-    images={safeOgImages}
+    title={m["eggs.detail.title"]({ id: String(egg.id) })}
+    embedTitle={eggEmbedTitle}
+    description={eggEmbedDescription}
+    accentColor={hideMeta ? undefined : hexToIntColor(accent)}
+    images={eggEmbedMedia.images}
+    image={eggEmbedMedia.image}
+    primaryButton={{
+        label: m["eggs.embed.open_egg"](),
+        url: resolve(localizedHref(`/eggs/${egg.id}`) as "/")
+    }}
+    buttons={eggEmbedButtons}
 />
 
 <ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />

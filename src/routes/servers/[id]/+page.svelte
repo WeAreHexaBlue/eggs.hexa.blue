@@ -5,6 +5,8 @@
     import { m } from "$lib/paraglide/messages";
     import EggCard from "$lib/components/egg-card.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import { escapeDiscordMarkdown, truncateDiscordMarkdown } from "$lib/page-head";
+    import { DEFAULT_EMBED_ACCENT_COLOR, SUPPORTER_EMBED_ACCENT_COLOR } from "$lib/web-app";
 
     let { data } = $props();
 
@@ -28,6 +30,37 @@
             qs ? `/servers/${data.server.id}?${qs}` : `/servers/${data.server.id}`
         );
     }
+
+    const serverEmbedTitle = $derived(
+        `${escapeDiscordMarkdown(serverName)}${data.boost.boost_tier >= 1 ? " 💎" : ""}`
+    );
+    const serverEmbedAccent = $derived(
+        data.boost.boost_tier >= 1 ? SUPPORTER_EMBED_ACCENT_COLOR : DEFAULT_EMBED_ACCENT_COLOR
+    );
+    const serverEmbedDescription = $derived.by(() => {
+        const body = data.server.description
+            ? truncateDiscordMarkdown(escapeDiscordMarkdown(data.server.description), 260)
+            : m["servers.embed.detail_fallback"]();
+        const metaParts: string[] = [];
+        if (data.server.public_rank) {
+            metaParts.push(`#${data.server.public_rank}`);
+        }
+        if (data.boost.boost_tier >= 2) {
+            metaParts.push(
+                `💎 ${m["servers.boost_tier_2"]({ count: String(data.boost.boost_count) })}`
+            );
+        } else if (data.boost.boost_tier >= 1) {
+            metaParts.push(`💎 ${m["servers.boost_supported"]()}`);
+        }
+        metaParts.push(
+            m["servers.embed.detail_stats"]({
+                eggs: String(data.server.egg_count),
+                collections: String(data.server.collections_count),
+                votes: String(data.server.total_vote_score)
+            })
+        );
+        return `${body}\n-# ${metaParts.join(" · ")}`;
+    });
 </script>
 
 <svelte:head>
@@ -36,8 +69,26 @@
 
 <PageHead
     title={m["servers.detail.page_title"]({ name: serverName })}
-    description={data.server.description ?? m["servers.subtitle"]()}
-    images={data.summary.iconUrl ? [data.summary.iconUrl] : []}
+    embedTitle={serverEmbedTitle}
+    description={serverEmbedDescription}
+    accentColor={serverEmbedAccent}
+    thumbnail={data.summary.iconUrl
+        ? { url: data.summary.iconUrl, description: serverName }
+        : undefined}
+    primaryButton={{
+        label: m["servers.join_server"](),
+        url: resolve(localizedHref(`/servers/${data.server.id}/join`) as "/")
+    }}
+    buttons={[
+        {
+            label: m["servers.embed.view_server"](),
+            url: resolve(localizedHref(`/servers/${data.server.id}`) as "/")
+        },
+        {
+            label: m["servers.detail.back_to_servers"](),
+            url: resolve(localizedHref("/servers") as "/")
+        }
+    ]}
 />
 
 <main class="shell">

@@ -2,6 +2,8 @@
     import { resolve } from "$app/paths";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
+    import { escapeDiscordMarkdown } from "$lib/page-head";
+    import { DEFAULT_EMBED_ACCENT_COLOR, SUPPORTER_EMBED_ACCENT_COLOR } from "$lib/web-app";
     import EggCard from "$lib/components/egg-card.svelte";
     import PageHead from "$lib/components/page-head.svelte";
     import SupporterBadge from "$lib/components/supporter-badge.svelte";
@@ -10,6 +12,29 @@
     let { data } = $props();
 
     const displayName = $derived(data.profile?.displayName ?? m["app.common.private_user"]());
+    const isPrivate = $derived(Boolean(data.profile && !data.profile.linkable));
+    const userEmbedTitle = $derived(
+        isPrivate
+            ? escapeDiscordMarkdown(displayName)
+            : `${escapeDiscordMarkdown(displayName)}${data.profile?.isSupporter ? " 💎" : ""}`
+    );
+    const userEmbedAccent = $derived(
+        !isPrivate && data.profile?.isSupporter
+            ? SUPPORTER_EMBED_ACCENT_COLOR
+            : DEFAULT_EMBED_ACCENT_COLOR
+    );
+    const userEmbedDescription = $derived.by(() => {
+        if (isPrivate) return m["users.embed.private_description"]();
+        const body = data.profile?.username
+            ? `**@${escapeDiscordMarkdown(data.profile.username)}** · ${m["users.embed.description"]()}`
+            : m["users.embed.description"]();
+        if (!data.stats) return body;
+        return `${body}\n-# ${m["users.embed.stats_line"]({
+            collected: String(data.stats.collected),
+            created: String(data.stats.created),
+            wins: String(data.stats.wins)
+        })}`;
+    });
 
     function pageHref(nextPage: number): string {
         const suffix = nextPage > 1 ? `?page=${nextPage}` : "";
@@ -19,9 +44,39 @@
 
 <svelte:head>
     <title>{m["users.title"]({ name: displayName })}</title>
+    {#if isPrivate}
+        <meta name="robots" content="noindex, nofollow" />
+    {/if}
 </svelte:head>
 
-<PageHead title={m["users.title"]({ name: displayName })} description={m["users.subtitle"]()} />
+<PageHead
+    title={m["users.title"]({ name: displayName })}
+    embedTitle={userEmbedTitle}
+    description={userEmbedDescription}
+    accentColor={userEmbedAccent}
+    thumbnail={!isPrivate && data.profile?.avatarUrl
+        ? { url: data.profile.avatarUrl, description: displayName }
+        : undefined}
+    primaryButton={isPrivate
+        ? { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") }
+        : {
+              label: m["users.embed.view_profile"](),
+              url: resolve(localizedHref(`/users/${data.targetId}`) as "/")
+          }}
+    buttons={isPrivate
+        ? []
+        : [
+              {
+                  label: m["users.discord_profile"](),
+                  url: `https://discord.com/users/${data.targetId}`
+              },
+              { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") },
+              {
+                  label: m["nav.leaderboards"](),
+                  url: resolve(localizedHref("/leaderboards") as "/")
+              }
+          ]}
+/>
 
 <main class="shell">
     <header class="user-head" class:supporter={data.profile?.isSupporter}>

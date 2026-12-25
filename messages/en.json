@@ -409,6 +409,30 @@
             "questionable": "Questionable",
             "explicit": "Explicit",
             "pending": "Scanning"
+        },
+        "embed": {
+            "description": "Browse community **Egg**s, search by text or tag, claim your **Daily Egg**, and roll for rare drops.",
+            "tag_title": "#{tag} Eggs - Server Eggs",
+            "tag_heading": "#{tag} Eggs",
+            "tag_description": [
+                {
+                    "declarations": ["input count", "local countPlural = count: plural"],
+                    "selectors": ["countPlural"],
+                    "match": {
+                        "countPlural=one": "Browse **{count}** community Egg tagged **#{tag}** on Server Eggs.",
+                        "countPlural=*": "Browse **{count}** community Eggs tagged **#{tag}** on Server Eggs."
+                    }
+                }
+            ],
+            "browse": "Browse Eggs",
+            "heading": "Egg #{id}",
+            "open_egg": "Open Egg",
+            "join_server": "Join Server",
+            "view_creator": "Creator",
+            "battle": "Battle",
+            "explore": "Explore",
+            "media_description": "Community **media Egg** on Server Eggs.",
+            "protected_description": "Protected **Egg** on Server Eggs. Open on the web to view."
         }
     },
     "battles": {
@@ -503,6 +527,30 @@
             "choose_egg": "Choose your Egg (or let us MMR-match one)",
             "accept_btn": "Accept Challenge & Start Battle",
             "signin_accept": "Sign in with Discord to Accept"
+        },
+        "embed": {
+            "description": "Vote on live **Egg Battles**, jump into the **Daily Global Showdown**, or send a **1v1 Challenge** link.",
+            "open_battles": "Open Battles",
+            "showdown_button": "Showdown",
+            "showdown_line": "Daily Showdown: Egg #{eggA} ({votesA}) vs Egg #{eggB} ({votesB})",
+            "detail_heading": "Battle #{id}",
+            "showdown_heading": "Global Showdown #{id}",
+            "challenge_detail_heading": "Challenge Battle #{id}",
+            "matchup": "**Egg #{eggA}** ({votesA}) vs **Egg #{eggB}** ({votesB})",
+            "status_live": "Live · ends {time}",
+            "status_winner": "Winner: Egg #{id}",
+            "status_tie": "Ended in a tie",
+            "vote_now": "Vote Now",
+            "view_results": "View Results",
+            "open_battle": "Open Battle",
+            "protected_description": "Protected **Egg Battle** on Server Eggs. Open on the web to view.",
+            "challenge_heading": "1v1 Battle Challenge",
+            "challenge_open": "**{name}** invites you to a **{minutes}m** Egg Battle. Winner steals the loser's Egg!",
+            "challenge_accepted": "**{name}**'s **{minutes}m** Egg Battle challenge has been accepted.",
+            "challenge_cancelled": "**{name}** cancelled this **{minutes}m** Egg Battle challenge.",
+            "challenge_expired": "**{name}**'s **{minutes}m** Egg Battle challenge has expired.",
+            "challenge_protected": "A **{minutes}m** 1v1 Egg Battle challenge. Open on the web to view.",
+            "accept_challenge": "Accept Challenge"
         }
     },
     "leaderboards": {
@@ -523,7 +571,12 @@
         "egg": "Egg",
         "score": "Count / Score",
         "secret_egg": "Secret Egg",
-        "empty": "No entries found yet."
+        "empty": "No entries found yet.",
+        "embed": {
+            "description": "See the top **collectors**, **creators**, highest-voted **Egg**s, **battlers**, and **servers** on Server Eggs.",
+            "category_title": "{category} Leaderboard - Server Eggs",
+            "view_leaderboards": "Leaderboards"
+        }
     },
     "profile": {
         "title": "My Profile - Server Eggs",
@@ -585,6 +638,9 @@
             "notify_eggboard_secret_desc": "Notify when one of your Eggs is promoted to Secret on an Eggboard.",
             "notify_battle_wins": "Battle Win Milestones (1 / 5 / 10 / 25)",
             "notify_battle_wins_desc": "Notify when your created Eggs hit battle win milestones."
+        },
+        "embed": {
+            "description": "Manage your **Server Eggs** stats, **Showcase**, notifications, and account preferences."
         }
     },
     "stats": {
@@ -637,7 +693,13 @@
         "no_public_eggs": "No public Eggs created yet.",
         "discord_profile": "Discord Profile",
         "showcase_title": "Showcase Eggs",
-        "showcase_hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit} (still saved if you resubscribe)."
+        "showcase_hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit} (still saved if you resubscribe).",
+        "embed": {
+            "description": "View public **Egg** creations, stats, and **Showcase** pins on Server Eggs.",
+            "private_description": "This user keeps their **Server Eggs** profile private.",
+            "stats_line": "{collected} collected · {created} created · {wins} battle wins",
+            "view_profile": "View Profile"
+        }
     },
     "servers": {
         "page_title": "Servers - Server Eggs",
@@ -674,6 +736,13 @@
             "no_public_eggs": "No visible Eggs from this server yet.",
             "boosted_by": "Boosted by:",
             "private_boosters": "{count} private booster(s)"
+        },
+        "embed": {
+            "description": "Discover public **Discord communities** creating and sharing **Egg**s. Jump in and join them!",
+            "browse_servers": "Browse Servers",
+            "detail_fallback": "Public **Server Eggs** community sharing Eggs across Discord.",
+            "detail_stats": "{eggs} Eggs · {collections} collections · {votes} votes",
+            "view_server": "View Server"
         }
     },
     "supporter": {
@@ -722,7 +791,12 @@
             }
         },
         "fair_play_title": "Strictly fair & open source",
-        "fair_play_desc": "Server Eggs is open-source (GPL-3.0). Supporter perks never affect battle votes or outcomes, and billing is handled by Discord."
+        "fair_play_desc": "Server Eggs is open-source (GPL-3.0). Supporter perks never affect battle votes or outcomes, and billing is handled by Discord.",
+        "embed": {
+            "description": "Back open-source development for **{price}/mo** to unlock a **💎 Supporter badge**, **upgraded Daily Egg**, **25% Secret Egg odds**, a **Server Boost**, and **6 Showcase slots**.",
+            "subscribe": "Subscribe ({price}/mo)",
+            "kofi": "Ko-fi"
+        }
     },
     "events": {
         "page_title": "Seasonal Events - Server Eggs",
@@ -780,6 +854,12 @@
             }
         ],
         "banner_filter": "Filter #{tag}",
-        "banner_leaderboard": "Leaderboard"
+        "banner_leaderboard": "Leaderboard",
+        "embed": {
+            "description": "Join seasonal **Egg Hunts**, tag your creations to enter, and climb the event leaderboard!",
+            "active_fallback": "Tag your Eggs with **#{tag}** to enter this hunt!",
+            "active_multiple": "**{count}** active Egg Hunts: {events}",
+            "view_events": "View Events"
+        }
     }
 }

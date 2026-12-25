@@ -28,6 +28,9 @@
     import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import banner from "$lib/assets/banner.png";
+    import { hexToIntColor } from "$lib/page-head";
+    import { DISCORD_DISCOVERY_URL } from "$lib/web-app";
 
     let { data } = $props();
 
@@ -483,13 +486,52 @@
         filterSecret = false;
         void goto(resolve(tabHref(data.tab) as "/"), { noScroll: true });
     }
+
+    const isTagExplore = $derived(data.tab === "explore" && Boolean(data.tag) && !data.q);
+    const activeTagEvent = $derived(
+        isTagExplore ? (data.activeEvents.find((ev) => ev.tag === data.tag) ?? null) : null
+    );
+    const eggsPageTitle = $derived(
+        isTagExplore
+            ? m["eggs.embed.tag_title"]({ tag: data.tag })
+            : `${m["eggs.title"]()} - Server Eggs`
+    );
+    const eggsEmbedTitle = $derived(
+        isTagExplore ? m["eggs.embed.tag_heading"]({ tag: data.tag }) : m["eggs.title"]()
+    );
+    const eggsEmbedDescription = $derived(
+        isTagExplore
+            ? m["eggs.embed.tag_description"]({ tag: data.tag, count: data.total })
+            : m["eggs.embed.description"]()
+    );
+    const eggsEmbedAccent = $derived(
+        activeTagEvent ? hexToIntColor(activeTagEvent.accent_color) : undefined
+    );
+    const eggsEmbedPrimaryUrl = $derived(
+        isTagExplore
+            ? resolve(localizedHref(`/eggs?tag=${encodeURIComponent(data.tag)}`) as "/")
+            : resolve(localizedHref("/eggs") as "/")
+    );
 </script>
 
 <svelte:head>
-    <title>{m["eggs.title"]()} - Server Eggs</title>
+    <title>{eggsPageTitle}</title>
 </svelte:head>
 
-<PageHead title={`${m["eggs.title"]()} - Server Eggs`} description={m["eggs.subtitle"]()} />
+<PageHead
+    title={eggsPageTitle}
+    embedTitle={eggsEmbedTitle}
+    description={eggsEmbedDescription}
+    accentColor={eggsEmbedAccent}
+    images={[banner]}
+    primaryButton={{ label: m["eggs.embed.browse"](), url: eggsEmbedPrimaryUrl }}
+    buttons={[
+        { label: m["nav.battles"](), url: resolve(localizedHref("/battles") as "/") },
+        { label: m["nav.leaderboards"](), url: resolve(localizedHref("/leaderboards") as "/") },
+        { label: m["nav.servers"](), url: resolve(localizedHref("/servers") as "/") },
+        { label: m["home.embed.add"](), url: DISCORD_DISCOVERY_URL }
+    ]}
+/>
 
 <ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
 

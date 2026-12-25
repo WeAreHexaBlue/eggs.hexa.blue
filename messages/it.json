@@ -317,6 +317,30 @@
             "questionable": "Dubbio",
             "explicit": "Esplicito",
             "pending": "In scansione"
+        },
+        "embed": {
+            "description": "Sfoglia le **Uova** della community, cerca per testo o tag, riscatta l'**Uovo del Giorno** ed estrai Uova rare.",
+            "tag_title": "Uova #{tag} - Server Eggs",
+            "tag_heading": "Uova #{tag}",
+            "tag_description": [
+                {
+                    "declarations": ["input count", "local countPlural = count: plural"],
+                    "selectors": ["countPlural"],
+                    "match": {
+                        "countPlural=one": "Sfoglia **{count}** Uovo della community con tag **#{tag}** su Server Eggs.",
+                        "countPlural=*": "Sfoglia **{count}** Uova della community con tag **#{tag}** su Server Eggs."
+                    }
+                }
+            ],
+            "browse": "Esplora Uova",
+            "heading": "Uovo #{id}",
+            "open_egg": "Apri Uovo",
+            "join_server": "Unisciti",
+            "view_creator": "Creatore",
+            "battle": "Sfida",
+            "explore": "Esplora",
+            "media_description": "**Uovo multimediale** della community su Server Eggs.",
+            "protected_description": "**Uovo** protetto su Server Eggs. Aprilo sul web per vederlo."
         }
     },
     "battles": {
@@ -398,6 +422,30 @@
             "choose_egg": "Scegli il tuo Uovo (o abbina per MMR)",
             "accept_btn": "Accetta Sfida e Avvia Battaglia",
             "signin_accept": "Accedi con Discord per Accettare"
+        },
+        "embed": {
+            "description": "Vota nelle **Battaglie di Uova**, partecipa allo **Showdown Globale Giornaliero** o invia una **Sfida 1v1**.",
+            "open_battles": "Apri Battaglie",
+            "showdown_button": "Showdown",
+            "showdown_line": "Showdown Giornaliero: Uovo #{eggA} ({votesA}) vs Uovo #{eggB} ({votesB})",
+            "detail_heading": "Battaglia #{id}",
+            "showdown_heading": "Showdown Globale #{id}",
+            "challenge_detail_heading": "Sfida #{id}",
+            "matchup": "**Uovo #{eggA}** ({votesA}) vs **Uovo #{eggB}** ({votesB})",
+            "status_live": "In corso · termina {time}",
+            "status_winner": "Vincitore: Uovo #{id}",
+            "status_tie": "Finita in pareggio",
+            "vote_now": "Vota Ora",
+            "view_results": "Vedi Risultati",
+            "open_battle": "Apri Battaglia",
+            "protected_description": "**Battaglia di Uova** protetta su Server Eggs. Aprila sul web per vederla.",
+            "challenge_heading": "Sfida 1v1",
+            "challenge_open": "**{name}** ti sfida a una Battaglia di Uova da **{minutes}m**. Chi vince ruba l'Uovo dell'avversario!",
+            "challenge_accepted": "La sfida da **{minutes}m** di **{name}** è stata accettata.",
+            "challenge_cancelled": "**{name}** ha annullato questa sfida da **{minutes}m**.",
+            "challenge_expired": "La sfida da **{minutes}m** di **{name}** è scaduta.",
+            "challenge_protected": "Una sfida 1v1 da **{minutes}m**. Aprila sul web per vederla.",
+            "accept_challenge": "Accetta Sfida"
         }
     },
     "leaderboards": {
@@ -416,7 +464,12 @@
         "egg": "Uovo",
         "score": "Punteggio",
         "secret_egg": "Uovo Segreto",
-        "empty": "Nessun risultato disponibile."
+        "empty": "Nessun risultato disponibile.",
+        "embed": {
+            "description": "Scopri i migliori **collezionisti**, **creatori**, le **Uova** più votate, i **combattenti** e i **server** di Server Eggs.",
+            "category_title": "Classifica {category} - Server Eggs",
+            "view_leaderboards": "Classifiche"
+        }
     },
     "profile": {
         "title": "Il mio Profilo - Server Eggs",
@@ -433,6 +486,9 @@
             "lang": "Lingua del Bot",
             "explicit_web": "Mostra Contenuti Espliciti 18+ sul Web",
             "explicit_web_desc": "Salvato in un cookie locale del browser."
+        },
+        "embed": {
+            "description": "Gestisci le tue statistiche di **Server Eggs**, la **Vetrina**, le notifiche e le preferenze account."
         }
     },
     "stats": {
@@ -463,6 +519,36 @@
         "private_notice": "Questo utente mantiene privato il proprio profilo.",
         "created_eggs": "Uova Pubbliche Create",
         "no_public_eggs": "Nessun Uovo pubblico creato finora.",
-        "discord_profile": "Profilo Discord"
+        "discord_profile": "Profilo Discord",
+        "embed": {
+            "description": "Guarda le **Uova** pubbliche, le statistiche e la **Vetrina** su Server Eggs.",
+            "private_description": "Questo utente mantiene privato il proprio profilo **Server Eggs**.",
+            "stats_line": "{collected} collezionate · {created} create · {wins} vittorie",
+            "view_profile": "Vedi Profilo"
+        }
+    },
+    "servers": {
+        "embed": {
+            "description": "Scopri le **community Discord** pubbliche che creano e condividono **Uova**. Entra e unisciti a loro!",
+            "browse_servers": "Esplora Server",
+            "detail_fallback": "Community pubblica di **Server Eggs** che condivide Uova su Discord.",
+            "detail_stats": "{eggs} Uova · {collections} collezioni · {votes} voti",
+            "view_server": "Vedi Server"
+        }
+    },
+    "supporter": {
+        "embed": {
+            "description": "Sostieni lo sviluppo open-source per **{price}/mese** e sblocca il **badge 💎 Sostenitore**, **Uovo del Giorno potenziato**, **25% di probabilità Segrete**, un **Server Boost** e **6 slot Vetrina**.",
+            "subscribe": "Abbonati ({price}/mese)",
+            "kofi": "Ko-fi"
+        }
+    },
+    "events": {
+        "embed": {
+            "description": "Partecipa alle **Cacce alle Uova** stagionali, aggiungi il tag alle tue creazioni e scala la classifica!",
+            "active_fallback": "Aggiungi il tag **#{tag}** alle tue Uova per partecipare!",
+            "active_multiple": "**{count}** Cacce alle Uova attive: {events}",
+            "view_events": "Vedi Eventi"
+        }
     }
 }
