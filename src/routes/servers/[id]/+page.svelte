@@ -5,6 +5,7 @@
     import { m } from "$lib/paraglide/messages";
     import EggCard from "$lib/components/egg-card.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import TabBar from "$lib/components/tab-bar.svelte";
     import { escapeDiscordMarkdown, truncateDiscordMarkdown } from "$lib/page-head";
     import { DEFAULT_EMBED_ACCENT_COLOR, SUPPORTER_EMBED_ACCENT_COLOR } from "$lib/web-app";
 
@@ -30,6 +31,21 @@
             qs ? `/servers/${data.server.id}?${qs}` : `/servers/${data.server.id}`
         );
     }
+
+    const sortItems = $derived([
+        { key: "newest", label: m["eggs.filters.sort_newest"](), href: sortHref("newest") },
+        {
+            key: "top_voted",
+            label: m["eggs.filters.sort_top_voted"](),
+            href: sortHref("top_voted")
+        },
+        {
+            key: "most_collected",
+            label: m["eggs.filters.sort_most_collected"](),
+            href: sortHref("most_collected")
+        },
+        { key: "oldest", label: m["eggs.filters.sort_oldest"](), href: sortHref("oldest") }
+    ]);
 
     const serverEmbedTitle = $derived(
         `${escapeDiscordMarkdown(serverName)}${data.boost.boost_tier >= 1 ? " 💎" : ""}`
@@ -217,26 +233,12 @@
             <h2 class="text-2xl font-extrabold text-white">
                 {m["servers.detail.public_eggs"]()} ({data.total})
             </h2>
-            <nav class="sort-pills" aria-label={m["servers.detail.sort_label"]()}>
-                <a href={resolve(sortHref("newest") as "/")} class:active={data.sort === "newest"}>
-                    {m["eggs.filters.sort_newest"]()}
-                </a>
-                <a
-                    href={resolve(sortHref("top_voted") as "/")}
-                    class:active={data.sort === "top_voted"}
-                >
-                    {m["eggs.filters.sort_top_voted"]()}
-                </a>
-                <a
-                    href={resolve(sortHref("most_collected") as "/")}
-                    class:active={data.sort === "most_collected"}
-                >
-                    {m["eggs.filters.sort_most_collected"]()}
-                </a>
-                <a href={resolve(sortHref("oldest") as "/")} class:active={data.sort === "oldest"}>
-                    {m["eggs.filters.sort_oldest"]()}
-                </a>
-            </nav>
+            <TabBar
+                items={sortItems}
+                activeKey={data.sort}
+                ariaLabel={m["servers.detail.sort_label"]()}
+                variant="pills"
+            />
         </div>
 
         {#if data.eggs.length === 0}
@@ -359,19 +361,7 @@
     }
 
     .section-head {
-        @apply flex flex-wrap items-center justify-between gap-3;
-    }
-
-    .sort-pills {
-        @apply flex flex-wrap justify-center gap-1.5;
-
-        a {
-            @apply rounded-xl bg-mist-800 px-3 py-1.5 text-xs font-bold text-gray-300 transition hover:bg-mist-700 hover:text-white;
-
-            &.active {
-                @apply bg-blurple text-white;
-            }
-        }
+        @apply flex min-w-0 flex-wrap items-center justify-between gap-3;
     }
 
     .eggs-grid {

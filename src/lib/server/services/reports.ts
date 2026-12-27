@@ -99,6 +99,7 @@ export async function createReport(opts: {
             rating: eggInfo.rating,
             secret: eggInfo.secret,
             eggboard: eggInfo.eggboard,
+            event: eggInfo.event,
             creatorId: eggInfo.creator_id !== null ? BigInt(eggInfo.creator_id) : null,
             creatorPublic: eggInfo.creator_public,
             originId: eggInfo.origin_id !== null ? BigInt(eggInfo.origin_id) : null,

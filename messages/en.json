@@ -12,7 +12,7 @@
         "battles": "Battles",
         "leaderboards": "Leaderboards",
         "servers": "Servers",
-        "events": "Events",
+        "events": "Egg Hunts",
         "dash": "Dashboard",
         "supporter": "Supporter",
         "support": "Support",
@@ -172,8 +172,8 @@
             },
             "boost": {
                 "title": "Supporter Server Boost Perks",
-                "desc": "Unlocked with at least 1 active Supporter boost (/boost set).",
-                "tier_0": "No active boosts — perks paused.",
+                "desc": "Unlocked with at least 1 active Supporter boost.",
+                "tier_0": "No active boosts.",
                 "tier_1": "Tier 1 ({count} boost) · 1.5× rate-limits",
                 "tier_2": "Tier 2 ({count} boosts) · 2× rate-limits",
                 "boosted_by": "Boosted by:",
@@ -243,13 +243,13 @@
     "explicit": {
         "badge": "18+ Explicit",
         "modal_title": "Enable 18+ Explicit Content?",
-        "modal_desc": "Explicit Eggs may contain 18+ content. Media stays blurred until clicked.",
-        "modal_confirm": "I am 18+ — Show Explicit",
+        "modal_desc": "Explicit Eggs may contain 18+ content.",
+        "modal_confirm": "I am 18+",
         "modal_cancel": "Keep Hidden",
         "enable_btn": "18+ Off",
         "disable_btn": "18+ On",
         "gate_title": "18+ Explicit Content Hidden",
-        "gate_desc": "Enable 18+ mode in your browser to view this Egg.",
+        "gate_desc": "Enable 18+ mode to view this Egg.",
         "reveal_media": "Click to reveal",
         "questionable_warning": "Questionable Content",
         "explicit_warning": "Explicit Content (18+)"
@@ -263,19 +263,19 @@
             "saving": "Saving…",
             "saved": "Saved!",
             "loading": "Loading…",
-            "copy_link": "Copy link",
+            "copy_link": "Copy Link",
             "copied": "Copied!",
-            "open_external": "Open link",
-            "credit": "Media credit",
+            "open_external": "Open Link",
+            "credit": "Media Credit",
             "previous": "Previous",
             "next": "Next",
             "page_of": "Page {page} of {total}",
-            "votes": "Vote score",
+            "votes": "Vote Score",
             "collections": "Collections",
-            "battles_record": "Battle wins",
+            "battles_record": "Battle Wins",
             "stats": "Stats",
             "creator": "Creator",
-            "origin": "Origin server",
+            "origin": "Origin Server",
             "language": "Language",
             "rating": "Rating",
             "private_user": "Private User",
@@ -304,15 +304,15 @@
         },
         "daily": {
             "title": "Daily Egg",
-            "desc": "One uncollected Egg per day. Resets at 00:00 UTC.",
-            "desc_supporter": "One uncollected Egg per day, with 1 daily reroll and 2 weekly streak freezes.",
-            "signin_desc": "Sign in to claim a daily Egg and track your streak.",
+            "desc": "One uncollected Egg per day.",
+            "desc_supporter": "One uncollected Egg per day · 1 Reroll · 2 weekly Streak Freezes.",
+            "signin_desc": "Sign in to claim a daily Egg and track your Streak.",
             "claim_btn": "Claim Today's Egg",
             "claiming": "Claiming…",
             "reroll_btn": "Reroll Today's Egg (1 left)",
             "rerolling": "Rerolling…",
-            "rerolled_done": "Daily reroll used today",
-            "streak_pill": "{streak}d streak",
+            "rerolled_done": "Reroll used",
+            "streak_pill": "{streak}d Streak",
             "best_pill": "Best: {best}d",
             "milestone_pill": "Day {streak} milestone · {chance}% Secret odds",
             "freeze_pill": "{remaining}/{max} freezes",
@@ -326,7 +326,7 @@
             "view_egg": "View Egg #{id}",
             "collapse": "Hide",
             "expand": "Show",
-            "claimed_pill": "Claimed today"
+            "claimed_pill": "Claimed"
         },
         "random": {
             "title": "Random Egg",
@@ -377,12 +377,12 @@
             "report_sent": "Report submitted to moderators.",
             "edit": "Edit Egg",
             "delete": "Delete Egg",
-            "delete_confirm_btn": "Confirm delete",
-            "edit_text": "Egg text",
+            "delete_confirm_btn": "Confirm Delete",
+            "edit_text": "Egg Text",
             "edit_link": "Media URL",
-            "edit_credit": "Media credit",
+            "edit_credit": "Media Credit",
             "edit_tags": "Tags (up to 3, lowercase/hyphens)",
-            "edit_tags_placeholder": "e.g. meme, winter-2026, art",
+            "edit_tags_placeholder": "ex.: meme, winter-2026, art",
             "edit_secret": "Secret Egg",
             "join_server": "Join Origin Server",
             "created_at": "Created"
@@ -448,9 +448,9 @@
             "egg_a": "Egg A ID (optional)",
             "egg_b": "Egg B ID (optional)",
             "egg_placeholder": "Random",
-            "duration": "Duration (minutes, 1–1440)",
+            "duration": "Duration (minutes, 1-1440)",
             "tag": "Theme Tag (optional)",
-            "tag_placeholder": "#tag (e.g. winter-2026)",
+            "tag_placeholder": "#tag (ex.: winter-2026)",
             "allow_explicit": "Include Explicit Eggs",
             "submit": "Start Battle"
         },
@@ -458,7 +458,7 @@
             "title": "Create Challenge Link",
             "desc": "Winner steals the loser's Egg.",
             "pick_egg": "Your Egg",
-            "random_egg": "Random MMR-ready Egg from my pool",
+            "random_egg": "Random Egg from my pool",
             "submit": "Create Invite Link",
             "ready": "Challenge invite created!",
             "open_invite": "Open Invite"
@@ -502,7 +502,7 @@
             "status_cancelled_notice": "This challenge invite was cancelled.",
             "status_expired_notice": "This challenge invite has expired.",
             "own_notice": "You created this challenge invite. Share the link above with someone else!",
-            "choose_egg": "Choose your Egg (or let us MMR-match one)",
+            "choose_egg": "Choose your Egg (or let us matchmake)",
             "accept_btn": "Accept Challenge & Start Battle",
             "signin_accept": "Sign in with Discord to Accept"
         },
@@ -539,8 +539,25 @@
             "votes": "Top Voted Eggs",
             "battles": "Top Winning Eggs",
             "battlers": "Top Battlers",
-            "servers": "Top Servers"
+            "server_creations": "Server Creations",
+            "server_collections": "Server Collections",
+            "servers": "Collected from Servers"
         },
+        "eggs_sub": [
+            {
+                "declarations": [
+                    "input count",
+                    "local countPlural = count: plural"
+                ],
+                "selectors": [
+                    "countPlural"
+                ],
+                "match": {
+                    "countPlural=one": "{count} Egg",
+                    "countPlural=*": "{count} Eggs"
+                }
+            }
+        ],
         "your_rank": "Your Rank",
         "rank": "Rank",
         "player": "User",
@@ -566,7 +583,7 @@
             "empty": "Pin up to {limit} Eggs from any Egg page.",
             "unpin": "Unpin",
             "unpinning": "Unpinning…",
-            "hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit} (still saved if you resubscribe)."
+            "hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit}."
         },
         "supporter": {
             "inactive_title": "Support Server Eggs",
@@ -632,22 +649,7 @@
         "battler_rank": "Battler rank",
         "unranked": "Unranked",
         "achievements": {
-            "title": "Achievements",
-            "items": {
-                "first_egg": "First Egg",
-                "prolific_creator": "Creator (10+ Eggs)",
-                "collector_10": "10% Collector",
-                "collector_25": "25% Collector",
-                "collector_50": "50% Collector",
-                "collector_100": "100% Collector",
-                "secret_hunter": "Secret Hunter (10+)",
-                "heist_master": "Heist Master (5+ Steals)",
-                "eggboard_legend": "Eggboard Legend",
-                "polyglot": "Polyglot (5+ Langs)",
-                "champion": "Battler (10+ Wins)",
-                "streak_7": "7-Day Streak",
-                "streak_30": "30-Day Streak"
-            }
+            "title": "Achievements"
         }
     },
     "users": {
@@ -657,7 +659,7 @@
         "no_public_eggs": "No public Eggs created yet.",
         "discord_profile": "Discord Profile",
         "showcase_title": "Showcase Eggs",
-        "showcase_hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit} (still saved if you resubscribe).",
+        "showcase_hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit}.",
         "embed": {
             "description": "View public **Egg** creations, stats, and **Showcase** pins on Server Eggs.",
             "private_description": "This user keeps their **Server Eggs** profile private.",
@@ -708,45 +710,45 @@
     "supporter": {
         "page_title": "Supporter - Server Eggs",
         "title": "Server Eggs Supporter",
-        "subtitle": "Support open-source development for {price}/mo — Discord's minimum subscription price.",
+        "subtitle": "Support open-source development for {price}/mo (Discord's minimum subscription price).",
         "badge_label": "Supporter",
         "badge_title": "Server Eggs Supporter",
-        "active_banner_title": "Supporter active",
+        "active_banner_title": "💎 Supporter Active!",
         "active_banner_desc": "Your perks are live on Discord and the web.",
         "go_roll": "Roll Random Egg",
         "manage_profile": "My Profile",
-        "subscribe_cta": "Subscribe — {price}/mo",
+        "subscribe_cta": "Subscribe for {price}/mo",
         "kofi_cta": "Leave a tip on Ko-fi",
         "signin_hint": "Already subscribed?",
         "perks_title": "What's included",
         "perks": {
             "badge": {
-                "title": "Supporter badge",
-                "desc": "Shown on your profile, /stats, leaderboards, Eggs, and challenges (respects private profiles)."
+                "title": "Supporter Badge",
+                "desc": "Shown on your profile, /stats, leaderboards, Eggs, and challenges."
             },
             "daily": {
                 "title": "Upgraded Daily Egg",
-                "desc": "Auto-DM delivery when unclaimed, 1 daily reroll, 2 weekly streak freezes, and 50% Secret odds on Day-7 milestones."
+                "desc": "Auto-DM delivery, a Reroll, 2 weekly Streak Freezes, and 50% Secret odds on Day-7 milestones."
             },
             "secret": {
-                "title": "25% Secret Egg odds",
+                "title": "25% Secret Egg Odds",
                 "desc": "Up from 2% on random rolls across Discord and the web."
             },
             "limits": {
-                "title": "Relaxed rate-limits",
-                "desc": "2× Discord command limits and halved web cooldowns (2.5s rolls, battles, and challenges; 7.5s reports)."
+                "title": "Relaxed Rate-limits",
+                "desc": "2× Discord command limits and halved web cooldowns."
             },
             "quiet": {
-                "title": "No donation reminders",
+                "title": "No Donation Reminders",
                 "desc": "No reminder DMs after creating Eggs."
             },
             "showcase": {
-                "title": "6 Showcase slots",
+                "title": "6 Showcase Slots",
                 "desc": "Double the free limit of 3 pinned Eggs on your profile and /stats."
             },
             "boost": {
-                "title": "Boost 1 server",
-                "desc": "Use /boost set for a 💎 badge, custom Eggboard emoji, Auto-Drop channel, and 1.5× guild rate-limits. 2+ boosts unlock Tier 2 (2× rate-limits and 3h Auto-Drop)."
+                "title": "Boost a Server",
+                "desc": "Give a Server of your choice a 💎 badge, custom Eggboard emoji, Egg Auto-Drops, and 1.5× Server rate-limits. And there's a Tier 2!"
             }
         },
         "fair_play_desc": "Server Eggs is open-source (GPL-3.0). Supporter perks never affect battle votes or outcomes, and billing is handled by Discord.",
@@ -757,18 +759,18 @@
         }
     },
     "events": {
-        "page_title": "Seasonal Events - Server Eggs",
-        "title": "Seasonal Egg Hunts",
-        "subtitle": "Tag Eggs with an active event #tag to enter.",
+        "page_title": "Egg Hunts - Server Eggs",
+        "title": "Egg Hunts",
+        "subtitle": "Tag Eggs with an active Egg Hunt #tag to enter.",
         "active_heading": "Active Hunts",
         "upcoming_heading": "Upcoming Hunts",
         "past_heading": "Past Hunts",
-        "empty_title": "No events scheduled.",
+        "empty_title": "No Egg Hunts scheduled.",
         "empty_desc": "Check back later for the next Egg Hunt.",
         "ends_in": "Ends in {time}",
         "starts_in": "Starts in {time}",
-        "ended_label": "Event ended",
-        "window_dates": "{start} – {end} UTC",
+        "ended_label": "Egg Hunt ended",
+        "window_dates": "{start} - {end} UTC",
         "explore_tag": "Explore #{tag}",
         "battle_tag": "Battle #{tag}",
         "stats_eggs": [
@@ -781,8 +783,8 @@
                     "countPlural"
                 ],
                 "match": {
-                    "countPlural=one": "{count} event Egg",
-                    "countPlural=*": "{count} event Eggs"
+                    "countPlural=one": "{count} hunt Egg",
+                    "countPlural=*": "{count} hunt Eggs"
                 }
             }
         ],
@@ -802,8 +804,13 @@
             }
         ],
         "top_creators": "Top Hunt Creators",
-        "top_eggs": "Top Voted Event Eggs",
+        "top_collectors": "Top Hunt Collectors",
+        "top_servers_collected_in": "Top Servers (Collected In)",
+        "top_servers_origin_collected": "Top Servers (Collected From)",
+        "top_eggs": "Top Voted Hunt Eggs",
         "no_entries": "No Eggs tagged #{tag} yet.",
+        "no_collections": "No Hunt Eggs collected yet.",
+        "no_servers": "No public servers ranked yet.",
         "creator_score": [
             {
                 "declarations": [
@@ -824,12 +831,62 @@
                 }
             }
         ],
+        "collector_score": [
+            {
+                "declarations": [
+                    "input count",
+                    "local countPlural = count: plural"
+                ],
+                "selectors": [
+                    "countPlural"
+                ],
+                "match": {
+                    "countPlural=one": "{count} Egg",
+                    "countPlural=*": "{count} Eggs"
+                }
+            }
+        ],
+        "server_collected_in_score": [
+            {
+                "declarations": [
+                    "input count",
+                    "local countPlural = count: plural"
+                ],
+                "selectors": [
+                    "countPlural"
+                ],
+                "match": {
+                    "countPlural=one": "{count} collection",
+                    "countPlural=*": "{count} collections"
+                }
+            }
+        ],
+        "server_origin_score": [
+            {
+                "declarations": [
+                    "input collections",
+                    "input eggs",
+                    "local collectionsPlural = collections: plural",
+                    "local eggsPlural = eggs: plural"
+                ],
+                "selectors": [
+                    "collectionsPlural",
+                    "eggsPlural"
+                ],
+                "match": {
+                    "collectionsPlural=one, eggsPlural=one": "{collections} collection · {eggs} Egg",
+                    "collectionsPlural=one, eggsPlural=*": "{collections} collection · {eggs} Eggs",
+                    "collectionsPlural=*, eggsPlural=one": "{collections} collections · {eggs} Egg",
+                    "collectionsPlural=*, eggsPlural=*": "{collections} collections · {eggs} Eggs"
+                }
+            }
+        ],
         "banner_leaderboard": "Leaderboard",
         "embed": {
-            "description": "Join seasonal **Egg Hunts**, tag your creations to enter, and climb the event leaderboard!",
-            "active_fallback": "Tag your Eggs with **#{tag}** to enter this hunt!",
+            "description": "Join **Egg Hunts**, tag your creations to enter, and climb the leaderboard!",
+            "active_fallback": "Tag your Eggs with **#{tag}** to enter this Egg Hunt!",
             "active_multiple": "**{count}** active Egg Hunts: {events}",
-            "view_events": "View Events"
+            "view_events": "View Egg Hunts"
         }
     }
 }

@@ -1,7 +1,9 @@
 <script lang="ts">
     import { resolve } from "$app/paths";
+    import { resolveAchievementText } from "$lib/achievements";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
+    import { getLocale } from "$lib/paraglide/runtime";
     import type { ComputedAchievement } from "$lib/server/achievements";
 
     export interface UserStatsData {
@@ -54,25 +56,7 @@
         showLockedAchievements ? (stats.achievements ?? []) : unlockedAchievements
     );
 
-    const BUILTIN_ACHIEVEMENT_LABELS: Partial<Record<string, () => string>> = {
-        first_egg: () => m["stats.achievements.items.first_egg"](),
-        prolific_creator: () => m["stats.achievements.items.prolific_creator"](),
-        collector_10: () => m["stats.achievements.items.collector_10"](),
-        collector_25: () => m["stats.achievements.items.collector_25"](),
-        collector_50: () => m["stats.achievements.items.collector_50"](),
-        collector_100: () => m["stats.achievements.items.collector_100"](),
-        secret_hunter: () => m["stats.achievements.items.secret_hunter"](),
-        heist_master: () => m["stats.achievements.items.heist_master"](),
-        eggboard_legend: () => m["stats.achievements.items.eggboard_legend"](),
-        polyglot: () => m["stats.achievements.items.polyglot"](),
-        champion: () => m["stats.achievements.items.champion"](),
-        streak_7: () => m["stats.achievements.items.streak_7"](),
-        streak_30: () => m["stats.achievements.items.streak_30"]()
-    };
-
-    function achievementLabel(badge: ComputedAchievement): string {
-        return BUILTIN_ACHIEVEMENT_LABELS[badge.key]?.() ?? badge.name;
-    }
+    const currentLocale = $derived(getLocale());
 
     function canLinkEgg(id: number): boolean {
         return showSecretLinks || !secretSet.has(id);
@@ -237,13 +221,14 @@
         </h3>
         <div class="badges-grid">
             {#each displayedAchievements as badge (badge.id)}
+                {@const localized = resolveAchievementText(badge, currentLocale)}
                 <div
                     class="ach-pill"
                     class:locked={!badge.unlocked}
-                    title={badge.description ?? undefined}
+                    title={localized.description ?? undefined}
                 >
                     <span class="ach-emoji" aria-hidden="true">{badge.emoji}</span>
-                    <span class="ach-label">{achievementLabel(badge)}</span>
+                    <span class="ach-label">{localized.name}</span>
                     {#if !badge.unlocked}
                         <span class="ach-progress"
                             >{badge.progress}/{badge.target}{badge.metric === "collected_pct"

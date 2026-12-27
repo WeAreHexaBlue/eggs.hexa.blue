@@ -2,7 +2,11 @@ import { inArray } from "drizzle-orm";
 
 import { db } from "$lib/server/db";
 import { egg, type Rating } from "$lib/server/db/bot-schema";
-import { getLeaderboard, type LeaderboardCategory } from "$lib/server/services/leaderboards";
+import {
+    getLeaderboard,
+    isServerLeaderboardCategory,
+    type LeaderboardCategory
+} from "$lib/server/services/leaderboards";
 import {
     resolveWebGuildSummaries,
     resolveWebUserProfiles,
@@ -16,6 +20,8 @@ const CATEGORIES: LeaderboardCategory[] = [
     "votes",
     "battles",
     "battlers",
+    "server_creations",
+    "server_collections",
     "servers"
 ];
 
@@ -37,13 +43,13 @@ export async function load({ url, parent }) {
         ? (rawCat as LeaderboardCategory)
         : "collections";
 
+    const isServerCategory = isServerLeaderboardCategory(category);
     const leaderboard = await getLeaderboard(category, {
         limit: 25,
-        selfId: category === "servers" ? null : viewerUserId
+        selfId: isServerCategory ? null : viewerUserId
     });
 
     const isEggCategory = category === "votes" || category === "battles";
-    const isServerCategory = category === "servers";
     const publicMap = new Map<string, boolean>();
     const userIds: Array<string | null> = [];
     const eggIds: number[] = [];

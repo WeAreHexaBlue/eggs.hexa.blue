@@ -120,21 +120,21 @@ Example: `tag=art ~winter ~summer -meme` requires `art`, requires `winter` or `s
 | `/api/v1/guilds/auto-drops/due`            | `POST`                   | Bot                                          | Poll guilds due for an Auto-Drop Egg.          |
 | `/api/v1/guilds/[id]/auto-drop/mark`       | `POST`                   | Bot                                          | Mark a guild's Auto-Drop as sent.              |
 
-### Leaderboards, Events, Reports & Bot Config
+### Leaderboards, Egg Hunts, Reports & Bot Config
 
-| Endpoint                          | Methods       | Auth                         | Summary                                                                                     |
-| --------------------------------- | ------------- | ---------------------------- | ------------------------------------------------------------------------------------------- |
-| `/api/v1/leaderboards/[category]` | `GET`         | Public / redacted            | Leaderboards for `collections`, `creations`, `battles`, `battlers`, `votes`, and `servers`. |
-| `/api/v1/events`                  | `GET`, `POST` | Public (`GET`); Bot (`POST`) | List or create seasonal events.                                                             |
-| `/api/v1/events/[id]`             | `DELETE`      | Bot                          | Delete a seasonal event.                                                                    |
-| `/api/v1/events/[id]/leaderboard` | `GET`         | Public / redacted            | Fetch an event leaderboard.                                                                 |
-| `/api/v1/reports`                 | `POST`        | User or Bot                  | Submit an Egg report.                                                                       |
-| `/api/v1/reports/[id]`            | `GET`         | Mod or Bot                   | Fetch a report by ID.                                                                       |
-| `/api/v1/reports/oldest`          | `GET`         | Mod or Bot                   | Fetch the oldest open report.                                                               |
-| `/api/v1/reports/resolve`         | `POST`        | Mod or Bot                   | Resolve an open Egg report.                                                                 |
-| `/api/v1/achievements`            | `GET`, `POST` | Bot                          | List or create achievement definitions.                                                     |
-| `/api/v1/achievements/[id]`       | `DELETE`      | Bot                          | Delete an achievement definition.                                                           |
-| `/api/v1/embed-hosts`             | `GET`, `POST` | Bot                          | List or add allowlisted embeddable media hosts.                                             |
-| `/api/v1/embed-hosts/[host]`      | `DELETE`      | Bot                          | Remove an allowlisted embeddable media host.                                                |
-| `/api/v1/presences`               | `GET`, `POST` | Bot                          | List or create rotating bot presences.                                                      |
-| `/api/v1/presences/[id]`          | `DELETE`      | Bot                          | Delete a rotating bot presence.                                                             |
+| Endpoint                          | Methods           | Auth                         | Summary                                                                                                                               |
+| --------------------------------- | ----------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/v1/leaderboards/[category]` | `GET`             | Public / redacted            | Leaderboards for `collections`, `creations`, `battles`, `battlers`, `votes`, `server_creations`, `server_collections`, and `servers`. |
+| `/api/v1/events`                  | `GET`, `POST`     | Public (`GET`); Bot (`POST`) | List or create Egg Hunts.                                                                                                             |
+| `/api/v1/events/[id]`             | `PATCH`, `DELETE` | Bot                          | Update or delete an Egg Hunt.                                                                                                         |
+| `/api/v1/events/[id]/leaderboard` | `GET`             | Public / redacted            | Fetch an Egg Hunt leaderboard.                                                                                                        |
+| `/api/v1/reports`                 | `POST`            | User or Bot                  | Submit an Egg report.                                                                                                                 |
+| `/api/v1/reports/[id]`            | `GET`             | Mod or Bot                   | Fetch a report by ID.                                                                                                                 |
+| `/api/v1/reports/oldest`          | `GET`             | Mod or Bot                   | Fetch the oldest open report.                                                                                                         |
+| `/api/v1/reports/resolve`         | `POST`            | Mod or Bot                   | Resolve an open Egg report.                                                                                                           |
+| `/api/v1/achievements`            | `GET`, `POST`     | Bot                          | List or create achievement definitions.                                                                                               |
+| `/api/v1/achievements/[id]`       | `PATCH`, `DELETE` | Bot                          | Update or delete an achievement definition.                                                                                           |
+| `/api/v1/embed-hosts`             | `GET`, `POST`     | Bot                          | List or add allowlisted embeddable media hosts.                                                                                       |
+| `/api/v1/embed-hosts/[host]`      | `DELETE`          | Bot                          | Remove an allowlisted embeddable media host.                                                                                          |
+| `/api/v1/presences`               | `GET`, `POST`     | Bot                          | List or create rotating bot presences.                                                                                                |
+| `/api/v1/presences/[id]`          | `DELETE`          | Bot                          | Delete a rotating bot presence.                                                                                                       |

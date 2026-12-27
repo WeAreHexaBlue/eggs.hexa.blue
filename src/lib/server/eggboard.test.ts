@@ -226,6 +226,32 @@ describe("eggAccentColor, eggTitleMarker, formatEggboardHeader, and shouldPromot
             eggAccentColor({ rating: "EXPLICIT", secret: true, eggboard: true }),
             0xeb459e
         );
+
+        const hunt = { emoji: "❄️", accent_color: "#38BDF8" };
+        assert.equal(eggAccentColor({ rating: "SAFE", secret: false, event: hunt }), 0x38bdf8);
+        assert.equal(
+            eggAccentColor({ rating: "QUESTIONABLE", secret: false, event: hunt }),
+            0x38bdf8
+        );
+        assert.equal(
+            eggAccentColor({ rating: "SAFE", secret: false, eggboard: true, event: hunt }),
+            EGGBOARD_ACCENT_COLOR
+        );
+        assert.equal(
+            eggAccentColor({ rating: "QUESTIONABLE", secret: false, eggboard: true, event: hunt }),
+            EGGBOARD_ACCENT_COLOR
+        );
+        assert.equal(eggAccentColor({ rating: "SAFE", secret: true, event: hunt }), 0xfee75c);
+        assert.equal(eggAccentColor({ rating: "EXPLICIT", secret: false, event: hunt }), 0xed4245);
+        assert.equal(eggAccentColor({ rating: "EXPLICIT", secret: true, event: hunt }), 0xeb459e);
+        assert.equal(
+            eggAccentColor({
+                rating: "QUESTIONABLE",
+                secret: false,
+                event: { accent_color: "bad" }
+            }),
+            0xe67e22
+        );
     });
 
     it("promotes Eggboard Eggs to secret at >= 2x threshold only when enabled", () => {
@@ -260,6 +286,20 @@ describe("eggAccentColor, eggTitleMarker, formatEggboardHeader, and shouldPromot
         assert.equal(
             eggTitleMarker({ rating: "SAFE", secret: false, eggboard: false }, "Egg #42"),
             "Egg #42"
+        );
+        assert.equal(
+            eggTitleMarker(
+                { rating: "SAFE", secret: false, eggboard: false, event: { emoji: "❄️" } },
+                "Egg #42"
+            ),
+            "Egg #42 ❄️"
+        );
+        assert.equal(
+            eggTitleMarker(
+                { rating: "QUESTIONABLE", secret: true, eggboard: true, event: { emoji: "❄️" } },
+                "Egg #42"
+            ),
+            "Egg #42 🍳 ⭐ ⚠️ ❄️"
         );
     });
 

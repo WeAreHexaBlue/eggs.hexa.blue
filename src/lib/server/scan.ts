@@ -15,7 +15,9 @@ import {
     type LogEggPayload
 } from "$lib/server/discord";
 import { getAllBotLocaleData, pickLocale } from "$lib/server/languages";
+import { matchEggEvent } from "$lib/server/events";
 import { getGuildBoostSummary } from "$lib/server/services/boosts";
+import { getCachedEvents } from "$lib/server/services/event-cache";
 import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
 import {
     detectMediaFormat,
@@ -452,6 +454,7 @@ export async function finishCsamScan(
                   .then((rows) => rows[0] ?? null)))
     ]);
     const battleStats = battleStatsMap.get(eggRow.id);
+    const cachedEvents = await getCachedEvents();
 
     const logEggPayload: LogEggPayload = {
         id: eggRow.id,
@@ -463,6 +466,7 @@ export async function finishCsamScan(
         rating: eggRow.rating,
         secret: eggRow.secret,
         eggboard: eggRow.eggboard,
+        event: matchEggEvent({ tags: eggRow.tags, created_at: eggRow.createdAt }, cachedEvents),
         creatorId: eggRow.creatorId,
         creatorPublic: creatorRow?.public ?? true,
         originId: eggRow.originId,

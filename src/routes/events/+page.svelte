@@ -1,8 +1,10 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import { resolve } from "$app/paths";
-    import { localizedHref } from "$lib/i18n";
+    import { localizedHref, resolveLocalizedText } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
+    import { getLocale } from "$lib/paraglide/runtime";
+    import type { EventLocalizations } from "$lib/server/db/bot-schema";
     import { escapeDiscordMarkdown, hexToIntColor, truncateDiscordMarkdown } from "$lib/page-head";
     import { DISCORD_DISCOVERY_URL, formatCountdown } from "$lib/web-app";
     import banner from "$lib/assets/banner.png";
@@ -28,10 +30,17 @@
         return mounted ? new Date(iso).toLocaleDateString() : iso.slice(0, 10);
     }
 
+    const currentLocale = $derived(getLocale());
+    const eventText = (ev: {
+        name: string;
+        description?: string | null;
+        localizations?: EventLocalizations | null;
+    }) => resolveLocalizedText(ev, currentLocale);
+
     const singleActive = $derived(data.activeCards.length === 1 ? data.activeCards[0] : null);
     const eventsEmbedTitle = $derived(
         singleActive
-            ? `${singleActive.event.emoji} ${escapeDiscordMarkdown(singleActive.event.name)}`
+            ? `${singleActive.event.emoji} ${escapeDiscordMarkdown(eventText(singleActive.event).name)}`
             : m["events.title"]()
     );
     const eventsEmbedAccent = $derived(
@@ -41,11 +50,9 @@
     );
     const eventsEmbedDescription = $derived.by(() => {
         if (singleActive) {
-            const body = singleActive.event.description
-                ? truncateDiscordMarkdown(
-                      escapeDiscordMarkdown(singleActive.event.description),
-                      240
-                  )
+            const evText = eventText(singleActive.event);
+            const body = evText.description
+                ? truncateDiscordMarkdown(escapeDiscordMarkdown(evText.description), 240)
                 : m["events.embed.active_fallback"]({ tag: singleActive.event.tag });
             return `${body}\n-# #${singleActive.event.tag} · ${m["events.stats_eggs"]({ count: singleActive.total_eggs })} · ${m["events.stats_creators"]({ count: singleActive.participant_count })}`;
         }
@@ -55,7 +62,7 @@
                 events: data.activeCards
                     .map(
                         (c) =>
-                            `${c.event.emoji} **${escapeDiscordMarkdown(c.event.name)}** (#${c.event.tag})`
+                            `${c.event.emoji} **${escapeDiscordMarkdown(eventText(c.event).name)}** (#${c.event.tag})`
                     )
                     .join(", ")
             });
@@ -148,13 +155,14 @@
 
             {#each data.activeCards as card (card.event.id)}
                 {@const countdown = formatCountdown(card.event.ends_at, nowMs)}
+                {@const evText = eventText(card.event)}
                 <article class="event-card">
                     <div class="event-head">
                         <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-2">
                                 <h3 class="text-2xl font-extrabold text-white">
                                     {card.event.emoji}
-                                    {card.event.name}
+                                    {evText.name}
                                 </h3>
                                 <span
                                     class="event-tag-pill"
@@ -164,8 +172,8 @@
                                     #{card.event.tag}
                                 </span>
                             </div>
-                            {#if card.event.description}
-                                <p class="mt-2 text-sm text-gray-200">{card.event.description}</p>
+                            {#if evText.description}
+                                <p class="mt-2 text-sm text-gray-200">{evText.description}</p>
                             {/if}
                             <p class="mt-2 text-xs font-medium text-gray-400">
                                 {countdown.ended
@@ -207,32 +215,178 @@
                         · {m["events.stats_creators"]({ count: card.participant_count })}
                     </p>
 
-                    <div class="grid gap-4 border-t border-white/10 pt-4">
-                        <h4 class="text-xs font-bold tracking-wide text-gray-400 uppercase">
-                            {m["events.top_creators"]()}
-                        </h4>
-                        {#if card.top_creators.length === 0}
-                            <p class="text-sm text-gray-400">
-                                {m["events.no_entries"]({ tag: card.event.tag })}
-                            </p>
-                        {:else}
-                            <ol class="creator-list">
-                                {#each card.top_creators as entry (entry.key)}
-                                    <li class="list-none">
-                                        {#if entry.profile?.linkable && entry.profile.id}
+                    <div
+                        class="grid grid-cols-1 gap-6 border-t border-white/10 pt-4 lg:grid-cols-2"
+                    >
+                        <div class="grid content-start gap-4">
+                            <h4 class="text-xs font-bold tracking-wide text-gray-400 uppercase">
+                                {m["events.top_creators"]()}
+                            </h4>
+                            {#if card.top_creators.length === 0}
+                                <p class="text-sm text-gray-400">
+                                    {m["events.no_entries"]({ tag: card.event.tag })}
+                                </p>
+                            {:else}
+                                <ol class="creator-list">
+                                    {#each card.top_creators as entry (entry.key)}
+                                        <li class="list-none">
+                                            {#if entry.profile?.linkable && entry.profile.id}
+                                                <a
+                                                    href={resolve(
+                                                        localizedHref(
+                                                            `/users/${entry.profile.id}`
+                                                        ) as "/"
+                                                    )}
+                                                    class="creator-row clickable"
+                                                >
+                                                    <span class="rank">#{entry.rank}</span>
+                                                    <span class="creator-identity">
+                                                        {#if entry.profile.avatarUrl}
+                                                            <img
+                                                                src={entry.profile.avatarUrl}
+                                                                width="24"
+                                                                height="24"
+                                                                alt=""
+                                                                class="avatar"
+                                                                referrerpolicy="no-referrer"
+                                                            />
+                                                        {/if}
+                                                        <span class="truncate">
+                                                            {entry.profile.displayName}
+                                                        </span>
+                                                        {#if entry.profile.isSupporter}
+                                                            <SupporterBadge />
+                                                        {/if}
+                                                    </span>
+                                                    <span class="text-xs font-bold text-gray-200">
+                                                        {m["events.creator_score"]({
+                                                            eggs: entry.egg_count,
+                                                            votes: entry.total_votes
+                                                        })}
+                                                    </span>
+                                                    <span class="text-gray-400" aria-hidden="true"
+                                                        >›</span
+                                                    >
+                                                </a>
+                                            {:else}
+                                                <div class="creator-row">
+                                                    <span class="rank">#{entry.rank}</span>
+                                                    <span
+                                                        class="min-w-0 flex-1 text-sm text-gray-400"
+                                                    >
+                                                        {entry.profile?.displayName ??
+                                                            m["app.common.private_user"]()}
+                                                    </span>
+                                                    <span class="text-xs font-bold text-gray-200">
+                                                        {m["events.creator_score"]({
+                                                            eggs: entry.egg_count,
+                                                            votes: entry.total_votes
+                                                        })}
+                                                    </span>
+                                                </div>
+                                            {/if}
+                                        </li>
+                                    {/each}
+                                </ol>
+                            {/if}
+                        </div>
+
+                        <div class="grid content-start gap-4">
+                            <h4 class="text-xs font-bold tracking-wide text-gray-400 uppercase">
+                                {m["events.top_collectors"]()}
+                            </h4>
+                            {#if card.top_collectors.length === 0}
+                                <p class="text-sm text-gray-400">
+                                    {m["events.no_collections"]()}
+                                </p>
+                            {:else}
+                                <ol class="creator-list">
+                                    {#each card.top_collectors as entry (entry.key)}
+                                        <li class="list-none">
+                                            {#if entry.profile?.linkable && entry.profile.id}
+                                                <a
+                                                    href={resolve(
+                                                        localizedHref(
+                                                            `/users/${entry.profile.id}`
+                                                        ) as "/"
+                                                    )}
+                                                    class="creator-row clickable"
+                                                >
+                                                    <span class="rank">#{entry.rank}</span>
+                                                    <span class="creator-identity">
+                                                        {#if entry.profile.avatarUrl}
+                                                            <img
+                                                                src={entry.profile.avatarUrl}
+                                                                width="24"
+                                                                height="24"
+                                                                alt=""
+                                                                class="avatar"
+                                                                referrerpolicy="no-referrer"
+                                                            />
+                                                        {/if}
+                                                        <span class="truncate">
+                                                            {entry.profile.displayName}
+                                                        </span>
+                                                        {#if entry.profile.isSupporter}
+                                                            <SupporterBadge />
+                                                        {/if}
+                                                    </span>
+                                                    <span class="text-xs font-bold text-gray-200">
+                                                        {m["events.collector_score"]({
+                                                            count: entry.collected_count
+                                                        })}
+                                                    </span>
+                                                    <span class="text-gray-400" aria-hidden="true"
+                                                        >›</span
+                                                    >
+                                                </a>
+                                            {:else}
+                                                <div class="creator-row">
+                                                    <span class="rank">#{entry.rank}</span>
+                                                    <span
+                                                        class="min-w-0 flex-1 text-sm text-gray-400"
+                                                    >
+                                                        {entry.profile?.displayName ??
+                                                            m["app.common.private_user"]()}
+                                                    </span>
+                                                    <span class="text-xs font-bold text-gray-200">
+                                                        {m["events.collector_score"]({
+                                                            count: entry.collected_count
+                                                        })}
+                                                    </span>
+                                                </div>
+                                            {/if}
+                                        </li>
+                                    {/each}
+                                </ol>
+                            {/if}
+                        </div>
+
+                        <div class="grid content-start gap-4">
+                            <h4 class="text-xs font-bold tracking-wide text-gray-400 uppercase">
+                                {m["events.top_servers_collected_in"]()}
+                            </h4>
+                            {#if card.top_servers_collected_in.length === 0}
+                                <p class="text-sm text-gray-400">
+                                    {m["events.no_servers"]()}
+                                </p>
+                            {:else}
+                                <ol class="creator-list">
+                                    {#each card.top_servers_collected_in as entry (entry.guild_id)}
+                                        <li class="list-none">
                                             <a
                                                 href={resolve(
                                                     localizedHref(
-                                                        `/users/${entry.profile.id}`
+                                                        `/servers/${entry.guild_id}`
                                                     ) as "/"
                                                 )}
                                                 class="creator-row clickable"
                                             >
                                                 <span class="rank">#{entry.rank}</span>
                                                 <span class="creator-identity">
-                                                    {#if entry.profile.avatarUrl}
+                                                    {#if entry.guild?.iconUrl}
                                                         <img
-                                                            src={entry.profile.avatarUrl}
+                                                            src={entry.guild.iconUrl}
                                                             width="24"
                                                             height="24"
                                                             alt=""
@@ -241,41 +395,97 @@
                                                         />
                                                     {/if}
                                                     <span class="truncate">
-                                                        {entry.profile.displayName}
+                                                        {entry.guild?.name ??
+                                                            `Server #${entry.guild_id.slice(-4)}`}
                                                     </span>
-                                                    {#if entry.profile.isSupporter}
-                                                        <SupporterBadge />
+                                                    {#if entry.boost_count > 0}
+                                                        <span
+                                                            class="text-xs font-bold text-sky-300"
+                                                            title={m["servers.boost_supported"]()}
+                                                        >
+                                                            💎{entry.boost_count >= 2
+                                                                ? ` ×${entry.boost_count}`
+                                                                : ""}
+                                                        </span>
                                                     {/if}
                                                 </span>
                                                 <span class="text-xs font-bold text-gray-200">
-                                                    {m["events.creator_score"]({
-                                                        eggs: entry.egg_count,
-                                                        votes: entry.total_votes
+                                                    {m["events.server_collected_in_score"]({
+                                                        count: entry.collections_count
                                                     })}
                                                 </span>
                                                 <span class="text-gray-400" aria-hidden="true"
                                                     >›</span
                                                 >
                                             </a>
-                                        {:else}
-                                            <div class="creator-row">
+                                        </li>
+                                    {/each}
+                                </ol>
+                            {/if}
+                        </div>
+
+                        <div class="grid content-start gap-4">
+                            <h4 class="text-xs font-bold tracking-wide text-gray-400 uppercase">
+                                {m["events.top_servers_origin_collected"]()}
+                            </h4>
+                            {#if card.top_servers_origin_collected.length === 0}
+                                <p class="text-sm text-gray-400">
+                                    {m["events.no_servers"]()}
+                                </p>
+                            {:else}
+                                <ol class="creator-list">
+                                    {#each card.top_servers_origin_collected as entry (entry.guild_id)}
+                                        <li class="list-none">
+                                            <a
+                                                href={resolve(
+                                                    localizedHref(
+                                                        `/servers/${entry.guild_id}`
+                                                    ) as "/"
+                                                )}
+                                                class="creator-row clickable"
+                                            >
                                                 <span class="rank">#{entry.rank}</span>
-                                                <span class="min-w-0 flex-1 text-sm text-gray-400">
-                                                    {entry.profile?.displayName ??
-                                                        m["app.common.private_user"]()}
+                                                <span class="creator-identity">
+                                                    {#if entry.guild?.iconUrl}
+                                                        <img
+                                                            src={entry.guild.iconUrl}
+                                                            width="24"
+                                                            height="24"
+                                                            alt=""
+                                                            class="avatar"
+                                                            referrerpolicy="no-referrer"
+                                                        />
+                                                    {/if}
+                                                    <span class="truncate">
+                                                        {entry.guild?.name ??
+                                                            `Server #${entry.guild_id.slice(-4)}`}
+                                                    </span>
+                                                    {#if entry.boost_count > 0}
+                                                        <span
+                                                            class="text-xs font-bold text-sky-300"
+                                                            title={m["servers.boost_supported"]()}
+                                                        >
+                                                            💎{entry.boost_count >= 2
+                                                                ? ` ×${entry.boost_count}`
+                                                                : ""}
+                                                        </span>
+                                                    {/if}
                                                 </span>
                                                 <span class="text-xs font-bold text-gray-200">
-                                                    {m["events.creator_score"]({
-                                                        eggs: entry.egg_count,
-                                                        votes: entry.total_votes
+                                                    {m["events.server_origin_score"]({
+                                                        collections: entry.collections_count,
+                                                        eggs: entry.egg_count
                                                     })}
                                                 </span>
-                                            </div>
-                                        {/if}
-                                    </li>
-                                {/each}
-                            </ol>
-                        {/if}
+                                                <span class="text-gray-400" aria-hidden="true"
+                                                    >›</span
+                                                >
+                                            </a>
+                                        </li>
+                                    {/each}
+                                </ol>
+                            {/if}
+                        </div>
                     </div>
 
                     {#if card.top_eggs.length > 0}
@@ -290,7 +500,7 @@
                                         creatorProfile={card.eggProfiles[String(item.id)] ?? null}
                                         canVote={Boolean(data.viewerDiscordId)}
                                         eventBadge={{
-                                            name: card.event.name,
+                                            name: evText.name,
                                             emoji: card.event.emoji,
                                             accent_color: card.event.accent_color
                                         }}
@@ -313,7 +523,10 @@
                         >
                             <div class="flex items-center justify-between gap-2">
                                 <div class="flex min-w-0 flex-wrap items-center gap-2">
-                                    <h3 class="font-bold text-white">{ev.emoji} {ev.name}</h3>
+                                    <h3 class="font-bold text-white">
+                                        {ev.emoji}
+                                        {eventText(ev).name}
+                                    </h3>
                                     <span class="text-xs font-semibold text-gray-400"
                                         >#{ev.tag}</span
                                     >
@@ -333,9 +546,13 @@
             <div class="compact-grid">
                 {#each data.upcoming as ev (ev.id)}
                     {@const countdown = formatCountdown(ev.starts_at, nowMs)}
+                    {@const evText = eventText(ev)}
                     <article class="compact-card">
                         <div class="flex flex-wrap items-center gap-2">
-                            <h3 class="text-lg font-extrabold text-white">{ev.emoji} {ev.name}</h3>
+                            <h3 class="text-lg font-extrabold text-white">
+                                {ev.emoji}
+                                {evText.name}
+                            </h3>
                             <span
                                 class="event-tag-pill"
                                 style:border-color={ev.accent_color}
@@ -344,8 +561,8 @@
                                 #{ev.tag}
                             </span>
                         </div>
-                        {#if ev.description}
-                            <p class="text-sm text-gray-300">{ev.description}</p>
+                        {#if evText.description}
+                            <p class="text-sm text-gray-300">{evText.description}</p>
                         {/if}
                         <p class="text-xs font-medium text-gray-400">
                             {m["events.starts_in"]({ time: countdown.label })} · {m[
@@ -374,7 +591,10 @@
                     >
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex min-w-0 flex-wrap items-center gap-2">
-                                <h3 class="font-bold text-white">{ev.emoji} {ev.name}</h3>
+                                <h3 class="font-bold text-white">
+                                    {ev.emoji}
+                                    {eventText(ev).name}
+                                </h3>
                                 <span class="text-xs font-semibold text-gray-400">#{ev.tag}</span>
                             </div>
                             <span class="text-gray-400" aria-hidden="true">›</span>
@@ -433,6 +653,10 @@
 
     .creator-list {
         @apply m-0 grid list-none gap-2 p-0;
+
+        li {
+            @apply list-none;
+        }
     }
 
     .creator-row {

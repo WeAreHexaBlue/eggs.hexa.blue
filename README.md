@@ -64,7 +64,7 @@ Across the public site, users can:
 
 - browse and search Eggs with multi-tag queries (AND, `~` OR, `-` exclude)
 - participate in Egg Battles and the Daily Global Showdown
-- view Leaderboards, Public Servers, and Seasonal Events
+- view Leaderboards, Public Servers, and Egg Hunts
 - manage User Profiles, Daily Eggs, Notifications, and Supporter Boosts
 
 Signing in with Discord lists the servers you can manage. For servers that already have the bot, the dashboard lets you configure:

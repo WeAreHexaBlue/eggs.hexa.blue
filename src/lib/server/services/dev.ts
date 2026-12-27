@@ -2,8 +2,11 @@ import { asc, eq, sql } from "drizzle-orm";
 
 import {
     isAchievementMetric,
+    mergeAchievementLocalizations,
     slugifyAchievementKey,
-    type AchievementDefinition
+    type AchievementDefinition,
+    type AchievementLocalizationPatch,
+    type AchievementLocalizations
 } from "$lib/server/achievements";
 import { db } from "$lib/server/db";
 import { achievement, embedhost, presence } from "$lib/server/db/bot-schema";
@@ -134,6 +137,7 @@ function serializeAchievement(row: typeof achievement.$inferSelect): Achievement
         name: row.name,
         emoji: row.emoji,
         description: row.description,
+        localizations: row.localizations ?? {},
         metric: row.metric,
         threshold: row.threshold,
         sort_order: row.sortOrder,
@@ -164,6 +168,7 @@ export async function createAchievement(input: {
     name: string;
     emoji: string;
     description?: string | null;
+    localizations?: AchievementLocalizationPatch;
     metric: string;
     threshold: number;
     sort_order?: number | null;
@@ -268,6 +273,19 @@ export async function createAchievement(input: {
         sortOrder = Number(maxRow?.next ?? 10);
     }
 
+    let localizations: AchievementLocalizations = {};
+    if (input.localizations !== undefined) {
+        try {
+            localizations = mergeAchievementLocalizations({}, input.localizations);
+        } catch (err) {
+            throw new ApiError(
+                400,
+                "invalid_localization",
+                err instanceof Error ? err.message : "Invalid localizations."
+            );
+        }
+    }
+
     let created: typeof achievement.$inferSelect;
     try {
         [created] = await db
@@ -277,6 +295,7 @@ export async function createAchievement(input: {
                 name,
                 emoji,
                 description,
+                localizations,
                 metric,
                 threshold,
                 sortOrder,
@@ -295,6 +314,131 @@ export async function createAchievement(input: {
 
     invalidateAchievementCache();
     return serializeAchievement(created);
+}
+
+export async function updateAchievement(
+    id: bigint,
+    input: {
+        name?: string;
+        emoji?: string;
+        description?: string | null;
+        localizations?: AchievementLocalizationPatch;
+        metric?: string;
+        threshold?: number;
+        sort_order?: number;
+    }
+): Promise<AchievementDefinition | null> {
+    const [existing] = await db
+        .select()
+        .from(achievement)
+        .where(eq(achievement.id, id))
+        .limit(1);
+    if (!existing) return null;
+
+    const patch: Partial<typeof achievement.$inferInsert> = {};
+
+    if (input.name !== undefined) {
+        const name = input.name.trim();
+        if (!name || name.length > 100) {
+            throw new ApiError(
+                400,
+                "invalid_achievement",
+                "Achievement name must be between 1 and 100 characters."
+            );
+        }
+        patch.name = name;
+    }
+
+    if (input.emoji !== undefined) {
+        const emoji = input.emoji.trim();
+        if (!emoji || emoji.length > 32) {
+            throw new ApiError(
+                400,
+                "invalid_achievement",
+                "Achievement emoji must be between 1 and 32 characters."
+            );
+        }
+        patch.emoji = emoji;
+    }
+
+    if (input.description !== undefined) {
+        const description = input.description?.trim() || null;
+        if (description && description.length > 200) {
+            throw new ApiError(
+                400,
+                "invalid_achievement",
+                "Achievement description must be at most 200 characters."
+            );
+        }
+        patch.description = description;
+    }
+
+    let effectiveMetric = existing.metric;
+    if (input.metric !== undefined) {
+        const metric = input.metric.trim();
+        if (!isAchievementMetric(metric)) {
+            throw new ApiError(400, "invalid_metric", `Unsupported achievement metric: ${metric}`);
+        }
+        effectiveMetric = metric;
+        patch.metric = metric;
+    }
+
+    const effectiveThreshold = input.threshold !== undefined ? input.threshold : existing.threshold;
+    if (input.threshold !== undefined || input.metric !== undefined) {
+        if (
+            !Number.isFinite(effectiveThreshold) ||
+            !Number.isInteger(effectiveThreshold) ||
+            effectiveThreshold < 1 ||
+            effectiveThreshold > 1_000_000_000 ||
+            (effectiveMetric === "collected_pct" && effectiveThreshold > 100)
+        ) {
+            throw new ApiError(
+                400,
+                "invalid_threshold",
+                effectiveMetric === "collected_pct"
+                    ? "Percentage threshold must be an integer between 1 and 100."
+                    : "Threshold must be an integer between 1 and 1000000000."
+            );
+        }
+        if (input.threshold !== undefined) {
+            patch.threshold = input.threshold;
+        }
+    }
+
+    if (input.sort_order !== undefined) {
+        if (!Number.isFinite(input.sort_order) || !Number.isInteger(input.sort_order)) {
+            throw new ApiError(400, "invalid_achievement", "sort_order must be an integer.");
+        }
+        patch.sortOrder = input.sort_order;
+    }
+
+    if (input.localizations !== undefined) {
+        try {
+            patch.localizations = mergeAchievementLocalizations(
+                existing.localizations,
+                input.localizations
+            );
+        } catch (err) {
+            throw new ApiError(
+                400,
+                "invalid_localization",
+                err instanceof Error ? err.message : "Invalid localizations."
+            );
+        }
+    }
+
+    if (Object.keys(patch).length === 0) {
+        return serializeAchievement(existing);
+    }
+
+    const [updated] = await db
+        .update(achievement)
+        .set(patch)
+        .where(eq(achievement.id, id))
+        .returning();
+
+    invalidateAchievementCache();
+    return serializeAchievement(updated);
 }
 
 export async function deleteAchievement(id: bigint): Promise<boolean> {

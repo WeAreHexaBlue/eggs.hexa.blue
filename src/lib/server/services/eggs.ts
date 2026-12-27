@@ -43,6 +43,8 @@ import {
     type VoteValue
 } from "$lib/server/egg-voting";
 import { fetchEmbedPreview, isEmbedPreviewFresh } from "$lib/server/embed-preview";
+import { matchEggEvent, type EggEventBadge } from "$lib/server/events";
+import { getCachedEvents } from "$lib/server/services/event-cache";
 import { fetchEggBattleStats } from "$lib/server/services/egg-battle-stats";
 import { checkCollectionMilestone, checkVoteMilestone } from "$lib/server/services/notifications";
 import { getBotLanguages, langBase } from "$lib/server/languages";
@@ -107,6 +109,7 @@ export interface SerializedEgg {
     eggboard: boolean;
     pending_scan: boolean;
     tags: string[];
+    event: EggEventBadge | null;
     creator_id: string | null;
     creator_public: boolean;
     origin_id: string | null;
@@ -137,32 +140,38 @@ export async function hydrateEggs(
     ];
 
     const hasViewer = viewerUserId !== undefined && viewerUserId !== null;
-    const [creatorRows, originRows, collCounts, battleStatsMap, voteRows] = await Promise.all([
-        creatorIds.length > 0
-            ? db
-                  .select({ id: duser.id, public: duser.public })
-                  .from(duser)
-                  .where(inArray(duser.id, creatorIds))
-            : Promise.resolve([]),
-        originIds.length > 0
-            ? db
-                  .select({ id: guild.id, description: guild.description, invite: guild.invite })
-                  .from(guild)
-                  .where(inArray(guild.id, originIds))
-            : Promise.resolve([]),
-        db
-            .select({ eggId: userCollectedEggs.eggId, c: count() })
-            .from(userCollectedEggs)
-            .where(inArray(userCollectedEggs.eggId, eggIds))
-            .groupBy(userCollectedEggs.eggId),
-        fetchEggBattleStats(eggIds),
-        hasViewer
-            ? db
-                  .select({ eggId: eggVote.eggId, value: eggVote.value })
-                  .from(eggVote)
-                  .where(and(inArray(eggVote.eggId, eggIds), eq(eggVote.voterId, viewerUserId)))
-            : Promise.resolve([])
-    ]);
+    const [creatorRows, originRows, collCounts, battleStatsMap, voteRows, cachedEvents] =
+        await Promise.all([
+            creatorIds.length > 0
+                ? db
+                      .select({ id: duser.id, public: duser.public })
+                      .from(duser)
+                      .where(inArray(duser.id, creatorIds))
+                : Promise.resolve([]),
+            originIds.length > 0
+                ? db
+                      .select({
+                          id: guild.id,
+                          description: guild.description,
+                          invite: guild.invite
+                      })
+                      .from(guild)
+                      .where(inArray(guild.id, originIds))
+                : Promise.resolve([]),
+            db
+                .select({ eggId: userCollectedEggs.eggId, c: count() })
+                .from(userCollectedEggs)
+                .where(inArray(userCollectedEggs.eggId, eggIds))
+                .groupBy(userCollectedEggs.eggId),
+            fetchEggBattleStats(eggIds),
+            hasViewer
+                ? db
+                      .select({ eggId: eggVote.eggId, value: eggVote.value })
+                      .from(eggVote)
+                      .where(and(inArray(eggVote.eggId, eggIds), eq(eggVote.voterId, viewerUserId)))
+                : Promise.resolve([]),
+            getCachedEvents()
+        ]);
 
     const creatorMap = new Map(creatorRows.map((c) => [c.id, c.public]));
     const originMap = new Map(originRows.map((o) => [o.id, o]));
@@ -192,6 +201,7 @@ export async function hydrateEggs(
             eggboard: row.eggboard,
             pending_scan: row.pendingScan,
             tags: row.tags ?? [],
+            event: matchEggEvent({ tags: row.tags, created_at: row.createdAt }, cachedEvents),
             creator_id: row.creatorId !== null ? row.creatorId.toString() : null,
             creator_public:
                 row.creatorId !== null ? (creatorMap.get(row.creatorId) ?? true) : false,
@@ -494,9 +504,16 @@ export async function pickRandomEgg(
     let collected = false;
     if (opts.collectForUserId) {
         await getOrCreateUser(opts.collectForUserId);
+        if (opts.guildId && !guildRow) {
+            await getOrCreateGuildRow(opts.guildId);
+        }
         const inserted = await db
             .insert(userCollectedEggs)
-            .values({ userId: opts.collectForUserId, eggId: picked.id })
+            .values({
+                userId: opts.collectForUserId,
+                eggId: picked.id,
+                guildId: opts.guildId ?? null
+            })
             .onConflictDoNothing()
             .returning({ eggId: userCollectedEggs.eggId });
         collected = inserted.length > 0;
@@ -1524,6 +1541,7 @@ export async function createEggWithScanHandle(input: CreateEggInput): Promise<{
                     rating: serialized.rating,
                     secret: serialized.secret,
                     eggboard: serialized.eggboard,
+                    event: serialized.event,
                     creatorId: created.creatorId,
                     creatorPublic: serialized.creator_public,
                     originId: created.originId,
@@ -1772,6 +1790,7 @@ export async function editEgg(id: number, input: EditEggInput): Promise<Serializ
                 rating: serialized.rating,
                 secret: serialized.secret,
                 eggboard: serialized.eggboard,
+                event: serialized.event,
                 creatorId: updated.creatorId,
                 creatorPublic: serialized.creator_public,
                 originId: updated.originId,
@@ -1988,7 +2007,7 @@ export async function claimAutoDropEgg(opts: {
 
         const collectedInserted = await tx
             .insert(userCollectedEggs)
-            .values({ userId: opts.userId, eggId: opts.eggId })
+            .values({ userId: opts.userId, eggId: opts.eggId, guildId: opts.guildId })
             .onConflictDoNothing()
             .returning({ eggId: userCollectedEggs.eggId });
 

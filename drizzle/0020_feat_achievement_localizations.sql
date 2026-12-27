@@ -1,0 +1,1 @@
+ALTER TABLE "achievement" ADD COLUMN "localizations" jsonb DEFAULT '{}'::jsonb NOT NULL;

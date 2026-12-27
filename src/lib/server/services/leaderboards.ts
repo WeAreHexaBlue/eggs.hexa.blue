@@ -7,7 +7,22 @@ import { battle, duser, egg, userCollectedEggs } from "$lib/server/db/bot-schema
 import { getActiveBoostCountsByGuild } from "$lib/server/services/boosts";
 
 export type LeaderboardCategory =
-    "collections" | "creations" | "battles" | "battlers" | "votes" | "servers";
+    | "collections"
+    | "creations"
+    | "battles"
+    | "battlers"
+    | "votes"
+    | "server_creations"
+    | "server_collections"
+    | "servers";
+
+export function isServerLeaderboardCategory(category: LeaderboardCategory): boolean {
+    return (
+        category === "servers" ||
+        category === "server_creations" ||
+        category === "server_collections"
+    );
+}
 
 export interface LeaderboardEntry {
     id: string;
@@ -16,6 +31,7 @@ export interface LeaderboardEntry {
     public?: boolean;
     creator_id?: string | null;
     creator_public?: boolean;
+    egg_count?: number;
     collections_count?: number;
     invite?: string | null;
     boost_count?: number;
@@ -236,7 +252,7 @@ export async function getLeaderboard(
         return { category, entries, self: null };
     }
 
-    if (category === "servers") {
+    if (category === "server_creations") {
         const res = await db.execute(sql`
             WITH egg_agg AS (
                 SELECT origin_id AS guild_id, count(*)::int AS egg_count
@@ -282,6 +298,7 @@ export async function getLeaderboard(
                     id,
                     count: Number(row.egg_count),
                     rank: idx + 1,
+                    egg_count: Number(row.egg_count),
                     collections_count: Number(row.collections_count),
                     invite: row.invite,
                     boost_count: boostCount,
@@ -346,6 +363,233 @@ export async function getLeaderboard(
                     id,
                     count: selfCount,
                     rank: Number(rankRow?.rank ?? 1),
+                    egg_count: Number(selfRow.egg_count),
+                    collections_count: Number(selfRow.collections_count),
+                    invite: selfRow.invite,
+                    boost_count: boostCount,
+                    boost_tier: computeBoostTier(boostCount)
+                };
+            }
+        }
+
+        return { category, entries, self };
+    }
+
+    if (category === "server_collections") {
+        const res = await db.execute(sql`
+            WITH col_in_agg AS (
+                SELECT uce.guild_id AS guild_id, count(*)::int AS collected_count
+                FROM user_collected_eggs uce
+                INNER JOIN egg e ON e.id = uce.egg_id AND e.pending_scan = false
+                WHERE uce.guild_id IS NOT NULL
+                GROUP BY uce.guild_id
+            )
+            SELECT
+                g.id::text AS id,
+                g.invite AS invite,
+                cia.collected_count::int AS collected_count
+            FROM guild g
+            INNER JOIN col_in_agg cia ON cia.guild_id = g.id
+            WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+            ORDER BY cia.collected_count DESC, g.id ASC
+            LIMIT ${Math.min(limit + 20, 200)}
+        `);
+
+        const validRows = extractRows<{
+            id: string;
+            invite: string | null;
+            collected_count: number | string;
+        }>(res)
+            .filter((row) => Boolean(row.invite && isValidDiscordInviteUrl(row.invite)))
+            .slice(0, limit);
+
+        const boostCounts = await getActiveBoostCountsByGuild();
+        const entries: LeaderboardEntry[] = assignCompetitionRanks(
+            validRows.map((row, idx) => {
+                const id = String(row.id);
+                const boostCount = boostCounts.get(id) ?? 0;
+                return {
+                    id,
+                    count: Number(row.collected_count),
+                    rank: idx + 1,
+                    invite: row.invite,
+                    boost_count: boostCount,
+                    boost_tier: computeBoostTier(boostCount)
+                };
+            })
+        );
+
+        let self: LeaderboardEntry | null = null;
+        if (opts.selfId !== undefined && opts.selfId !== null) {
+            const selfRes = await db.execute(sql`
+                WITH col_in_agg AS (
+                    SELECT uce.guild_id AS guild_id, count(*)::int AS collected_count
+                    FROM user_collected_eggs uce
+                    INNER JOIN egg e ON e.id = uce.egg_id AND e.pending_scan = false
+                    WHERE uce.guild_id IS NOT NULL
+                    GROUP BY uce.guild_id
+                )
+                SELECT
+                    g.id::text AS id,
+                    g.invite AS invite,
+                    cia.collected_count::int AS collected_count
+                FROM guild g
+                INNER JOIN col_in_agg cia ON cia.guild_id = g.id
+                WHERE g.id = ${opts.selfId}
+                    AND g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+            `);
+            const selfRow = extractRows<{
+                id: string;
+                invite: string | null;
+                collected_count: number | string;
+            }>(selfRes)[0];
+
+            if (selfRow?.invite && isValidDiscordInviteUrl(selfRow.invite)) {
+                const selfCount = Number(selfRow.collected_count);
+                const rankRes = await db.execute(sql`
+                    WITH col_in_agg AS (
+                        SELECT uce.guild_id AS guild_id, count(*)::int AS collected_count
+                        FROM user_collected_eggs uce
+                        INNER JOIN egg e ON e.id = uce.egg_id AND e.pending_scan = false
+                        WHERE uce.guild_id IS NOT NULL
+                        GROUP BY uce.guild_id
+                    )
+                    SELECT (count(*) + 1)::int AS rank
+                    FROM guild g
+                    INNER JOIN col_in_agg cia ON cia.guild_id = g.id
+                    WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+                        AND cia.collected_count > ${selfCount}
+                `);
+                const rankRow = extractRows<{ rank: number | string }>(rankRes)[0];
+                const id = String(selfRow.id);
+                const boostCount = boostCounts.get(id) ?? 0;
+                self = {
+                    id,
+                    count: selfCount,
+                    rank: Number(rankRow?.rank ?? 1),
+                    invite: selfRow.invite,
+                    boost_count: boostCount,
+                    boost_tier: computeBoostTier(boostCount)
+                };
+            }
+        }
+
+        return { category, entries, self };
+    }
+
+    if (category === "servers") {
+        const res = await db.execute(sql`
+            WITH col_agg AS (
+                SELECT e.origin_id AS guild_id, count(*)::int AS collections_count
+                FROM user_collected_eggs uce
+                INNER JOIN egg e ON e.id = uce.egg_id AND e.pending_scan = false
+                WHERE e.origin_id IS NOT NULL
+                GROUP BY e.origin_id
+            ),
+            egg_agg AS (
+                SELECT origin_id AS guild_id, count(*)::int AS egg_count
+                FROM egg
+                WHERE pending_scan = false AND origin_id IS NOT NULL
+                GROUP BY origin_id
+            )
+            SELECT
+                g.id::text AS id,
+                g.invite AS invite,
+                ca.collections_count::int AS collections_count,
+                COALESCE(ea.egg_count, 0)::int AS egg_count
+            FROM guild g
+            INNER JOIN col_agg ca ON ca.guild_id = g.id
+            LEFT JOIN egg_agg ea ON ea.guild_id = g.id
+            WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+            ORDER BY ca.collections_count DESC, COALESCE(ea.egg_count, 0) DESC, g.id ASC
+            LIMIT ${Math.min(limit + 20, 200)}
+        `);
+
+        const validRows = extractRows<{
+            id: string;
+            invite: string | null;
+            collections_count: number | string;
+            egg_count: number | string;
+        }>(res)
+            .filter((row) => Boolean(row.invite && isValidDiscordInviteUrl(row.invite)))
+            .slice(0, limit);
+
+        const boostCounts = await getActiveBoostCountsByGuild();
+        const entries: LeaderboardEntry[] = assignCompetitionRanks(
+            validRows.map((row, idx) => {
+                const id = String(row.id);
+                const boostCount = boostCounts.get(id) ?? 0;
+                return {
+                    id,
+                    count: Number(row.collections_count),
+                    rank: idx + 1,
+                    egg_count: Number(row.egg_count),
+                    collections_count: Number(row.collections_count),
+                    invite: row.invite,
+                    boost_count: boostCount,
+                    boost_tier: computeBoostTier(boostCount)
+                };
+            })
+        );
+
+        let self: LeaderboardEntry | null = null;
+        if (opts.selfId !== undefined && opts.selfId !== null) {
+            const selfRes = await db.execute(sql`
+                WITH col_agg AS (
+                    SELECT e.origin_id AS guild_id, count(*)::int AS collections_count
+                    FROM user_collected_eggs uce
+                    INNER JOIN egg e ON e.id = uce.egg_id AND e.pending_scan = false
+                    WHERE e.origin_id IS NOT NULL
+                    GROUP BY e.origin_id
+                ),
+                egg_agg AS (
+                    SELECT origin_id AS guild_id, count(*)::int AS egg_count
+                    FROM egg
+                    WHERE pending_scan = false AND origin_id IS NOT NULL
+                    GROUP BY origin_id
+                )
+                SELECT
+                    g.id::text AS id,
+                    g.invite AS invite,
+                    ca.collections_count::int AS collections_count,
+                    COALESCE(ea.egg_count, 0)::int AS egg_count
+                FROM guild g
+                INNER JOIN col_agg ca ON ca.guild_id = g.id
+                LEFT JOIN egg_agg ea ON ea.guild_id = g.id
+                WHERE g.id = ${opts.selfId}
+                    AND g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+            `);
+            const selfRow = extractRows<{
+                id: string;
+                invite: string | null;
+                collections_count: number | string;
+                egg_count: number | string;
+            }>(selfRes)[0];
+
+            if (selfRow?.invite && isValidDiscordInviteUrl(selfRow.invite)) {
+                const selfCount = Number(selfRow.collections_count);
+                const rankRes = await db.execute(sql`
+                    WITH col_agg AS (
+                        SELECT e.origin_id AS guild_id, count(*)::int AS collections_count
+                        FROM user_collected_eggs uce
+                        INNER JOIN egg e ON e.id = uce.egg_id AND e.pending_scan = false
+                        WHERE e.origin_id IS NOT NULL
+                        GROUP BY e.origin_id
+                    )
+                    SELECT (count(*) + 1)::int AS rank
+                    FROM guild g
+                    INNER JOIN col_agg ca ON ca.guild_id = g.id
+                    WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+                        AND ca.collections_count > ${selfCount}
+                `);
+                const rankRow = extractRows<{ rank: number | string }>(rankRes)[0];
+                const id = String(selfRow.id);
+                const boostCount = boostCounts.get(id) ?? 0;
+                self = {
+                    id,
+                    count: selfCount,
+                    rank: Number(rankRow?.rank ?? 1),
+                    egg_count: Number(selfRow.egg_count),
                     collections_count: Number(selfRow.collections_count),
                     invite: selfRow.invite,
                     boost_count: boostCount,

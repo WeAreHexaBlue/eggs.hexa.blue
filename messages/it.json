@@ -439,8 +439,26 @@
             "creations": "Top Creatori",
             "votes": "Uova Più Votate",
             "battles": "Uova Più Vincenti",
-            "battlers": "Top Combattenti"
+            "battlers": "Top Combattenti",
+            "server_creations": "Creazioni dei Server",
+            "server_collections": "Collezioni nei Server",
+            "servers": "Collezionate dai Server"
         },
+        "eggs_sub": [
+            {
+                "declarations": [
+                    "input count",
+                    "local countPlural = count: plural"
+                ],
+                "selectors": [
+                    "countPlural"
+                ],
+                "match": {
+                    "countPlural=one": "{count} Uovo",
+                    "countPlural=*": "{count} Uova"
+                }
+            }
+        ],
         "your_rank": "La tua Posizione",
         "rank": "Pos.",
         "player": "Utente",
@@ -522,11 +540,66 @@
         }
     },
     "events": {
+        "top_collectors": "Migliori Collezionisti",
+        "top_servers_collected_in": "Migliori Server (Collezionate Nel Server)",
+        "top_servers_origin_collected": "Migliori Server (Collezionate Dal Server)",
+        "no_collections": "Nessun Uovo della caccia ancora collezionato.",
+        "no_servers": "Nessun server pubblico ancora in classifica.",
+        "collector_score": [
+            {
+                "declarations": [
+                    "input count",
+                    "local countPlural = count: plural"
+                ],
+                "selectors": [
+                    "countPlural"
+                ],
+                "match": {
+                    "countPlural=one": "{count} Uovo",
+                    "countPlural=*": "{count} Uova"
+                }
+            }
+        ],
+        "server_collected_in_score": [
+            {
+                "declarations": [
+                    "input count",
+                    "local countPlural = count: plural"
+                ],
+                "selectors": [
+                    "countPlural"
+                ],
+                "match": {
+                    "countPlural=one": "{count} collezione",
+                    "countPlural=*": "{count} collezioni"
+                }
+            }
+        ],
+        "server_origin_score": [
+            {
+                "declarations": [
+                    "input collections",
+                    "input eggs",
+                    "local collectionsPlural = collections: plural",
+                    "local eggsPlural = eggs: plural"
+                ],
+                "selectors": [
+                    "collectionsPlural",
+                    "eggsPlural"
+                ],
+                "match": {
+                    "collectionsPlural=one, eggsPlural=one": "{collections} collezione · {eggs} Uovo",
+                    "collectionsPlural=one, eggsPlural=*": "{collections} collezione · {eggs} Uova",
+                    "collectionsPlural=*, eggsPlural=one": "{collections} collezioni · {eggs} Uovo",
+                    "collectionsPlural=*, eggsPlural=*": "{collections} collezioni · {eggs} Uova"
+                }
+            }
+        ],
         "embed": {
-            "description": "Partecipa alle **Cacce alle Uova** stagionali, aggiungi il tag alle tue creazioni e scala la classifica!",
+            "description": "Partecipa alle **Cacce alle Uova**, aggiungi il tag alle tue creazioni e scala la classifica!",
             "active_fallback": "Aggiungi il tag **#{tag}** alle tue Uova per partecipare!",
             "active_multiple": "**{count}** Cacce alle Uova attive: {events}",
-            "view_events": "Vedi Eventi"
+            "view_events": "Vedi Cacce alle Uova"
         }
     }
 }

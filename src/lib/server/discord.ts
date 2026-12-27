@@ -1,6 +1,7 @@
 import { env } from "$env/dynamic/private";
 import { isValidDiscordInviteUrl } from "$lib/server/api/http";
 import type { EggEmbedPreview, Rating } from "$lib/server/db/bot-schema";
+import type { EggEventBadge } from "$lib/server/events";
 import { BRAND, formatTemplate, getAllBotLocaleData, pickLocale } from "$lib/server/languages";
 import { buildEggDataAndStatsBlocks, escapeDiscordMarkdown } from "./discord-egg-blocks";
 import { buildDiscordMessageFormData } from "./discord-multipart";
@@ -63,6 +64,7 @@ export interface LogEggPayload {
     rating: Rating;
     secret: boolean;
     eggboard: boolean;
+    event?: EggEventBadge | null;
     creatorId: bigint | null;
     creatorPublic: boolean;
     originId: bigint | null;

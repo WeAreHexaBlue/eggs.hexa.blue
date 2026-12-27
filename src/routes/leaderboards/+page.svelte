@@ -6,6 +6,7 @@
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import PageHead from "$lib/components/page-head.svelte";
     import SupporterBadge from "$lib/components/supporter-badge.svelte";
+    import TabBar from "$lib/components/tab-bar.svelte";
     import banner from "$lib/assets/banner.png";
     import { escapeDiscordMarkdown } from "$lib/page-head";
     import { DISCORD_DISCOVERY_URL } from "$lib/web-app";
@@ -18,6 +19,8 @@
         "votes",
         "battles",
         "battlers",
+        "server_creations",
+        "server_collections",
         "servers"
     ];
 
@@ -26,6 +29,8 @@
         if (cat === "votes") return m["leaderboards.categories.votes"]();
         if (cat === "battles") return m["leaderboards.categories.battles"]();
         if (cat === "battlers") return m["leaderboards.categories.battlers"]();
+        if (cat === "server_creations") return m["leaderboards.categories.server_creations"]();
+        if (cat === "server_collections") return m["leaderboards.categories.server_collections"]();
         if (cat === "servers") return m["leaderboards.categories.servers"]();
         return m["leaderboards.categories.collections"]();
     }
@@ -46,6 +51,13 @@
     const entries = $derived(data.leaderboard.entries);
     const podium = $derived(entries.slice(0, 3));
     const restEntries = $derived(entries.slice(3));
+    const tabItems = $derived(
+        CATEGORIES.map((cat) => ({
+            key: cat,
+            label: categoryLabel(cat),
+            href: catHref(cat)
+        }))
+    );
 
     function entryHref(
         entry: (typeof entries)[number],
@@ -174,13 +186,7 @@
         <h1>{m["leaderboards.title"]()}</h1>
     </header>
 
-    <nav class="tabs" aria-label="Leaderboard categories">
-        {#each CATEGORIES as cat (cat)}
-            <a href={resolve(catHref(cat) as "/")} class:active={data.category === cat}>
-                {categoryLabel(cat)}
-            </a>
-        {/each}
-    </nav>
+    <TabBar items={tabItems} activeKey={data.category} ariaLabel="Leaderboard categories" />
 
     {#if data.leaderboard.self}
         {@const selfEntry = data.leaderboard.self}
@@ -363,10 +369,11 @@
                                                 </span>
                                             {/if}
                                         </span>
-                                        {#if entry.collections_count !== undefined}
+                                        {#if data.category === "servers" && entry.egg_count !== undefined}
                                             <span class="text-xs text-gray-400">
-                                                {entry.collections_count}
-                                                {m["app.common.collections"]()}
+                                                {m["leaderboards.eggs_sub"]({
+                                                    count: entry.egg_count
+                                                })}
                                             </span>
                                         {/if}
                                     </div>
@@ -462,18 +469,6 @@
 
     .page-head h1 {
         @apply text-3xl font-extrabold text-white sm:text-4xl;
-    }
-
-    .tabs {
-        @apply flex flex-wrap gap-2 border-b border-white/10 pb-2;
-
-        a {
-            @apply rounded-xl px-4 py-2 text-sm font-bold text-gray-300 transition hover:bg-mist-800 hover:text-white;
-
-            &.active {
-                @apply bg-blurple text-white;
-            }
-        }
     }
 
     .self-banner {

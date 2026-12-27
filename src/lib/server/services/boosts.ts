@@ -1,4 +1,4 @@
-import { eq, inArray, isNotNull, and } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { ApiError } from "$lib/server/api/http";
 import {
@@ -42,6 +42,8 @@ export interface DueAutoDropGuild {
     boost_count: number;
     boost_tier: 1 | 2;
     interval_hours: AutoDropIntervalHours;
+    public_booster_ids: string[];
+    private_booster_count: number;
 }
 
 export async function getActiveBoostCountsByGuild(
@@ -108,7 +110,8 @@ export async function getGuildBoostSummary(
             .leftJoin(duser, eq(duser.id, guildSupporterBoost.userId))
             .where(
                 and(eq(guildSupporterBoost.guildId, guildId), eq(guildSupporterBoost.active, true))
-            ),
+            )
+            .orderBy(asc(guildSupporterBoost.createdAt), asc(guildSupporterBoost.userId)),
         getActiveSupporterIds()
     ]);
 
@@ -343,7 +346,8 @@ export async function removeUserServerBoost(userId: bigint): Promise<{
 }
 
 export async function getDueAutoDropGuilds(limit = 20): Promise<DueAutoDropGuild[]> {
-    const counts = await getActiveBoostCountsByGuild();
+    const activeSupporters = await getActiveSupporterIds();
+    const counts = await getActiveBoostCountsByGuild(activeSupporters);
     const boostedIds: bigint[] = [];
     for (const [gid, count] of counts.entries()) {
         if (count >= 1) boostedIds.push(BigInt(gid));
@@ -368,7 +372,15 @@ export async function getDueAutoDropGuilds(limit = 20): Promise<DueAutoDropGuild
         );
 
     const nowMs = Date.now();
-    const due: DueAutoDropGuild[] = [];
+    const candidates: Array<{
+        guildIdBig: bigint;
+        guild_id: string;
+        channel_id: string;
+        lang: string;
+        boost_count: number;
+        boost_tier: 1 | 2;
+        interval_hours: AutoDropIntervalHours;
+    }> = [];
 
     for (const row of rows) {
         const gid = row.id.toString();
@@ -377,7 +389,8 @@ export async function getDueAutoDropGuilds(limit = 20): Promise<DueAutoDropGuild
         if (boostTier === 0 || !row.channelId) continue;
         const interval = effectiveAutoDropInterval(row.intervalHours, boostTier);
         if (!interval || !isAutoDropDue(row.lastAt, interval, nowMs)) continue;
-        due.push({
+        candidates.push({
+            guildIdBig: row.id,
             guild_id: gid,
             channel_id: row.channelId.toString(),
             lang: row.lang || "en",
@@ -387,7 +400,49 @@ export async function getDueAutoDropGuilds(limit = 20): Promise<DueAutoDropGuild
         });
     }
 
-    return due.slice(0, Math.min(Math.max(limit, 1), 100));
+    const capped = candidates.slice(0, Math.min(Math.max(limit, 1), 100));
+    if (capped.length === 0) return [];
+
+    const boostRows = await db
+        .select({
+            guildId: guildSupporterBoost.guildId,
+            userId: guildSupporterBoost.userId,
+            isPublic: duser.public
+        })
+        .from(guildSupporterBoost)
+        .leftJoin(duser, eq(duser.id, guildSupporterBoost.userId))
+        .where(
+            and(
+                inArray(
+                    guildSupporterBoost.guildId,
+                    capped.map((c) => c.guildIdBig)
+                ),
+                eq(guildSupporterBoost.active, true)
+            )
+        )
+        .orderBy(asc(guildSupporterBoost.createdAt), asc(guildSupporterBoost.userId));
+
+    const publicByGuild = new Map<string, string[]>();
+    const privateByGuild = new Map<string, number>();
+
+    for (const row of boostRows) {
+        const uid = row.userId.toString();
+        if (!activeSupporters.has(uid)) continue;
+        const gid = row.guildId.toString();
+        if (row.isPublic !== false) {
+            const list = publicByGuild.get(gid) ?? [];
+            list.push(uid);
+            publicByGuild.set(gid, list);
+        } else {
+            privateByGuild.set(gid, (privateByGuild.get(gid) ?? 0) + 1);
+        }
+    }
+
+    return capped.map(({ guildIdBig: _guildIdBig, ...item }) => ({
+        ...item,
+        public_booster_ids: publicByGuild.get(item.guild_id) ?? [],
+        private_booster_count: privateByGuild.get(item.guild_id) ?? 0
+    }));
 }
 
 export async function markGuildAutoDropSent(guildId: bigint): Promise<void> {

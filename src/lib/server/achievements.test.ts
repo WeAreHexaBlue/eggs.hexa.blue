@@ -1,10 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
+import { resolveAchievementText } from "../achievements";
 import {
     DEFAULT_ACHIEVEMENTS,
     evaluateAchievements,
     isAchievementMetric,
+    mergeAchievementLocalizations,
+    normalizeLocaleTag,
     slugifyAchievementKey,
     type AchievementDefinition,
     type AchievementStatsInput
@@ -199,5 +202,95 @@ describe("achievement helpers", () => {
         assert.equal(isAchievementMetric("egg_votes_cast"), true);
         assert.equal(isAchievementMetric("manual"), false);
         assert.equal(isAchievementMetric("bogus"), false);
+    });
+
+    it("normalizes locale tags", () => {
+        assert.equal(normalizeLocaleTag("it"), "it");
+        assert.equal(normalizeLocaleTag("pt_br"), "pt-BR");
+        assert.equal(normalizeLocaleTag(" en-xs "), "en-XS");
+        assert.equal(normalizeLocaleTag(""), null);
+        assert.equal(normalizeLocaleTag("not a locale!"), null);
+        assert.equal(normalizeLocaleTag("a"), null);
+    });
+
+    it("merges, updates, clears, and validates achievement localizations", () => {
+        const added = mergeAchievementLocalizations({}, {
+            IT: { name: "Primo Uovo", description: "Crea il tuo primo Uovo." }
+        });
+        assert.deepEqual(added, {
+            it: { name: "Primo Uovo", description: "Crea il tuo primo Uovo." }
+        });
+
+        const updated = mergeAchievementLocalizations(added, {
+            it: { name: "Il Primo Uovo" }
+        });
+        assert.deepEqual(updated, {
+            it: { name: "Il Primo Uovo", description: "Crea il tuo primo Uovo." }
+        });
+
+        const clearedDesc = mergeAchievementLocalizations(updated, {
+            it: { description: "" }
+        });
+        assert.deepEqual(clearedDesc, {
+            it: { name: "Il Primo Uovo" }
+        });
+
+        const pruned = mergeAchievementLocalizations(clearedDesc, {
+            it: { name: null }
+        });
+        assert.deepEqual(pruned, {});
+
+        const removed = mergeAchievementLocalizations(added, { it: null });
+        assert.deepEqual(removed, {});
+
+        assert.throws(() => mergeAchievementLocalizations({}, { "bad!": { name: "x" } }));
+        assert.throws(() =>
+            mergeAchievementLocalizations({}, { it: { name: "x".repeat(101) } })
+        );
+        assert.throws(() =>
+            mergeAchievementLocalizations({}, { it: { description: "x".repeat(201) } })
+        );
+    });
+
+    it("resolves achievement text with exact, base-language, and fallback lookup", () => {
+        const item = {
+            name: "First Egg",
+            description: "Create your first Egg.",
+            localizations: {
+                it: { name: "Primo Uovo" },
+                "en-XS": { name: "[[FIRST PIPIS]]", description: "[[CREATE IT]]" }
+            }
+        };
+
+        assert.deepEqual(resolveAchievementText(item, "en-XS"), {
+            name: "[[FIRST PIPIS]]",
+            description: "[[CREATE IT]]"
+        });
+        assert.deepEqual(resolveAchievementText(item, "it-IT"), {
+            name: "Primo Uovo",
+            description: "Create your first Egg."
+        });
+        assert.deepEqual(resolveAchievementText(item, "de"), {
+            name: "First Egg",
+            description: "Create your first Egg."
+        });
+    });
+
+    it("forwards localizations from evaluateAchievements", () => {
+        const defs: AchievementDefinition[] = [
+            {
+                id: "1",
+                key: "first_egg",
+                name: "First Egg",
+                emoji: "🥚",
+                description: "Create your first Egg.",
+                localizations: { it: { name: "Primo Uovo" } },
+                metric: "created",
+                threshold: 1,
+                sort_order: 10
+            }
+        ];
+        const [evaluated] = evaluateAchievements(defs, { ...emptyStats(), created: 1 });
+        assert.deepEqual(evaluated.localizations, { it: { name: "Primo Uovo" } });
     });
 });

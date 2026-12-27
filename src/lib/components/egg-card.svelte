@@ -1,8 +1,9 @@
 <script lang="ts">
     import { untrack } from "svelte";
     import { resolve } from "$app/paths";
-    import { localizedHref } from "$lib/i18n";
+    import { localizedHref, resolveLocalizedText } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
+    import { getLocale } from "$lib/paraglide/runtime";
     import type { SerializedEgg } from "$lib/server/services/eggs";
     import type { WebUserProfile } from "$lib/server/web-profiles";
     import { eggAccentHex, eggBadges, type EggBadge } from "$lib/web-app";
@@ -36,9 +37,22 @@
         }
     });
 
+    const currentLocale = $derived(getLocale());
+    const resolvedEventBadge = $derived(
+        eventBadge ??
+            (egg.event
+                ? {
+                      name: resolveLocalizedText(egg.event, currentLocale).name,
+                      emoji: egg.event.emoji,
+                      accent_color: egg.event.accent_color
+                  }
+                : null)
+    );
     const voteScore = $derived(voteOverride?.id === egg.id ? voteOverride.score : egg.vote_score);
     const myVote = $derived(voteOverride?.id === egg.id ? voteOverride.myVote : (egg.my_vote ?? 0));
-    const accent = $derived(eggAccentHex(egg));
+    const accent = $derived(
+        eggAccentHex(resolvedEventBadge ? { ...egg, event: resolvedEventBadge } : egg)
+    );
     const badges = $derived(eggBadges(egg));
 
     function badgeLabel(key: EggBadge["key"]): string {
@@ -85,15 +99,15 @@
                     <span class="sr-only sm:not-sr-only">{badgeLabel(badge.key)}</span>
                 </span>
             {/each}
-            {#if eventBadge}
+            {#if resolvedEventBadge}
                 <span
                     class="badge badge-event"
-                    style:border-color={eventBadge.accent_color}
-                    style:color={eventBadge.accent_color}
-                    title={eventBadge.name}
+                    style:border-color={resolvedEventBadge.accent_color}
+                    style:color={resolvedEventBadge.accent_color}
+                    title={resolvedEventBadge.name}
                 >
-                    {eventBadge.emoji}
-                    <span class="sr-only sm:not-sr-only">{eventBadge.name}</span>
+                    {resolvedEventBadge.emoji}
+                    <span class="sr-only sm:not-sr-only">{resolvedEventBadge.name}</span>
                 </span>
             {/if}
         </div>

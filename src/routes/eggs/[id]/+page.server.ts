@@ -9,7 +9,7 @@ import {
     hydrateEggs,
     redactEggForViewer
 } from "$lib/server/services/eggs";
-import { getActiveEvents } from "$lib/server/services/events";
+import type { EventLocalizations } from "$lib/server/events";
 import {
     listLanguagesSafe,
     resolveWebGuildSummaries,
@@ -77,6 +77,7 @@ export async function load({ params, parent }) {
                 eggboard: rawEgg.eggboard,
                 pending_scan: rawEgg.pendingScan,
                 tags: [] as string[],
+                event: null,
                 creator_id: null,
                 creator_public: false,
                 origin_id: null,
@@ -95,7 +96,12 @@ export async function load({ params, parent }) {
             originGuild: null as WebGuildSummary | null,
             canManage: false,
             carton: null as EggCartonFlags | null,
-            eventBadge: null as { name: string; emoji: string; accent_color: string } | null,
+            eventBadge: null as {
+                name: string;
+                emoji: string;
+                accent_color: string;
+                localizations: EventLocalizations;
+            } | null,
             languages: []
         };
     }
@@ -103,7 +109,7 @@ export async function load({ params, parent }) {
     const enriched = await ensureEggEmbedPreview(rawEgg);
     const [hydratedEgg] = await hydrateEggs([enriched], viewerUserId);
 
-    const [creatorProfiles, originGuilds, languages, carton, activeEvents] = await Promise.all([
+    const [creatorProfiles, originGuilds, languages, carton] = await Promise.all([
         hydratedEgg.creator_id
             ? resolveWebUserProfiles([hydratedEgg.creator_id], {
                   viewerUserId,
@@ -122,16 +128,15 @@ export async function load({ params, parent }) {
                   isGlobalMod: viewerIsGlobalMod,
                   pendingScan: rawEgg.pendingScan
               })
-            : Promise.resolve<EggCartonFlags | null>(null),
-        getActiveEvents()
+            : Promise.resolve<EggCartonFlags | null>(null)
     ]);
 
-    const matchedEvent = activeEvents.find((ev) => hydratedEgg.tags.includes(ev.tag)) ?? null;
-    const eventBadge = matchedEvent
+    const eventBadge = hydratedEgg.event
         ? {
-              name: matchedEvent.name,
-              emoji: matchedEvent.emoji,
-              accent_color: matchedEvent.accent_color
+              name: hydratedEgg.event.name,
+              emoji: hydratedEgg.event.emoji,
+              accent_color: hydratedEgg.event.accent_color,
+              localizations: hydratedEgg.event.localizations
           }
         : null;
 

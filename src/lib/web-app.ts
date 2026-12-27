@@ -22,6 +22,7 @@ export interface EggPresentationInput {
     rating: Rating;
     eggboard?: boolean;
     pending_scan?: boolean;
+    event?: { emoji?: string | null; accent_color?: string | null } | null;
 }
 
 export interface EggBadge {
@@ -72,11 +73,23 @@ export function normalizeEggSort(value: string | null | undefined): EggSortOptio
         : "newest";
 }
 
+const EVENT_HEX_RE = /^#?([0-9a-f]{6})$/i;
+
+function normalizeEventHex(raw: string | null | undefined): string | null {
+    const match = EVENT_HEX_RE.exec(raw?.trim() ?? "");
+    return match ? `#${match[1].toLowerCase()}` : null;
+}
+
 export function eggAccentHex(egg: EggPresentationInput): string {
     if (egg.secret && egg.rating === "EXPLICIT") return "#eb459e";
     if (egg.secret && egg.eggboard) return "#00e5ff";
     if (egg.secret) return "#fee75c";
     if (egg.rating === "EXPLICIT") return "#ed4245";
+    const eventColor = normalizeEventHex(egg.event?.accent_color);
+    if (eventColor) {
+        if (egg.eggboard) return "#1abc9c";
+        return eventColor;
+    }
     if (egg.rating === "QUESTIONABLE") return "#e67e22";
     if (egg.eggboard) return "#1abc9c";
     return "#5865f2";

@@ -17,6 +17,7 @@
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
     import SupporterBadge from "$lib/components/supporter-badge.svelte";
+    import TabBar from "$lib/components/tab-bar.svelte";
 
     let { data } = $props();
 
@@ -217,6 +218,17 @@
     function tabHref(nextTab: "open" | "finished" | "all" | "challenges"): string {
         return localizedHref(nextTab === "open" ? "/battles" : `/battles?tab=${nextTab}`);
     }
+
+    const tabItems = $derived([
+        { key: "open", label: m["battles.tabs.open"](), href: tabHref("open") },
+        { key: "finished", label: m["battles.tabs.finished"](), href: tabHref("finished") },
+        { key: "all", label: m["battles.tabs.all"](), href: tabHref("all") },
+        {
+            key: "challenges",
+            label: m["battles.tabs.challenges"](),
+            href: tabHref("challenges")
+        }
+    ]);
 
     function challengeStatusLabel(status: string): string {
         if (status === "ACCEPTED") return m["battles.challenge_status.accepted"]();
@@ -455,20 +467,7 @@
         </form>
     {/if}
 
-    <nav class="tabs" aria-label="Battle filters">
-        <a href={resolve(tabHref("open") as "/")} class:active={data.tab === "open"}>
-            {m["battles.tabs.open"]()}
-        </a>
-        <a href={resolve(tabHref("finished") as "/")} class:active={data.tab === "finished"}>
-            {m["battles.tabs.finished"]()}
-        </a>
-        <a href={resolve(tabHref("all") as "/")} class:active={data.tab === "all"}>
-            {m["battles.tabs.all"]()}
-        </a>
-        <a href={resolve(tabHref("challenges") as "/")} class:active={data.tab === "challenges"}>
-            {m["battles.tabs.challenges"]()}
-        </a>
-    </nav>
+    <TabBar items={tabItems} activeKey={data.tab} ariaLabel="Battle filters" />
 
     {#if data.showdown}
         <section class="showdown-section">
@@ -692,18 +691,6 @@
 
     .invite-url {
         @apply max-w-full overflow-x-auto rounded-lg bg-black/45 px-2.5 py-1.5 text-xs text-gray-200;
-    }
-
-    .tabs {
-        @apply flex flex-wrap gap-2 border-b border-white/10 pb-2;
-
-        a {
-            @apply rounded-xl px-4 py-2 text-sm font-bold text-gray-300 transition hover:bg-mist-800 hover:text-white;
-
-            &.active {
-                @apply bg-blurple text-white;
-            }
-        }
     }
 
     .battles-grid {

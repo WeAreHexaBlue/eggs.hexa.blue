@@ -141,6 +141,34 @@
       "when": 1798038526905,
       "tag": "0019_index_drift_and_hot_paths",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798379445029,
+      "tag": "0020_feat_achievement_localizations",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798379741119,
+      "tag": "0021_feat_event_localizations",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798381550638,
+      "tag": "0022_feat_collection_guild_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798384316892,
+      "tag": "0023_backfill_collection_guild_id",
+      "breakpoints": true
     }
   ]
 }

@@ -52,6 +52,16 @@ export interface GuildRatings {
     nsfw: Rating[];
 }
 
+export interface LocalizedNameDescription {
+    name?: string;
+    description?: string;
+}
+
+export type EntityLocalizations = Record<string, LocalizedNameDescription>;
+export type AchievementLocalization = LocalizedNameDescription;
+export type AchievementLocalizations = EntityLocalizations;
+export type EventLocalizations = EntityLocalizations;
+
 export interface GuildChannelRatings {
     safe: string[];
     questionable: string[];
@@ -383,6 +393,7 @@ export const achievement = pgTable(
         name: varchar({ length: 100 }).notNull(),
         emoji: varchar({ length: 32 }).notNull(),
         description: text(),
+        localizations: jsonb().$type<AchievementLocalizations>().default({}).notNull(),
         metric: varchar({ length: 32 }).$type<AchievementMetric>().notNull(),
         threshold: integer().notNull(),
         sortOrder: integer("sort_order").default(0).notNull(),
@@ -540,7 +551,8 @@ export const userCollectedEggs = pgTable(
     "user_collected_eggs",
     {
         userId: bigint("user_id", { mode: "bigint" }).notNull(),
-        eggId: integer("egg_id").notNull()
+        eggId: integer("egg_id").notNull(),
+        guildId: bigint("guild_id", { mode: "bigint" })
     },
     (table) => [
         uniqueIndex("uidx_user_collec_user_id_29d788").using(
@@ -552,6 +564,10 @@ export const userCollectedEggs = pgTable(
             "btree",
             table.eggId.asc().nullsLast().op("int4_ops")
         ),
+        index("idx_user_collected_eggs_guild_id").using(
+            "btree",
+            table.guildId.asc().nullsLast().op("int8_ops")
+        ),
         foreignKey({
             columns: [table.userId],
             foreignColumns: [duser.id],
@@ -561,7 +577,12 @@ export const userCollectedEggs = pgTable(
             columns: [table.eggId],
             foreignColumns: [egg.id],
             name: "user_collected_eggs_egg_id_fkey"
-        }).onDelete("cascade")
+        }).onDelete("cascade"),
+        foreignKey({
+            columns: [table.guildId],
+            foreignColumns: [guild.id],
+            name: "user_collected_eggs_guild_id_fkey"
+        }).onDelete("set null")
     ]
 );
 
@@ -743,6 +764,7 @@ export const seasonalEvent = pgTable(
         accentColor: varchar("accent_color", { length: 7 }).default("#f59e0b").notNull(),
         tag: varchar({ length: 24 }).notNull(),
         description: text(),
+        localizations: jsonb().$type<EventLocalizations>().default({}).notNull(),
         startsAt: timestamp("starts_at", { withTimezone: true, mode: "string" }).notNull(),
         endsAt: timestamp("ends_at", { withTimezone: true, mode: "string" }).notNull(),
         createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })

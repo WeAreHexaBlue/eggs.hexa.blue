@@ -1,5 +1,7 @@
+import type { EventLocalizations } from "$lib/server/db/bot-schema";
 import { normalizeTag } from "$lib/server/tags";
 
+export type { EventLocalizations };
 export type EventStatus = "upcoming" | "active" | "ended";
 
 export interface SeasonalEventDefinition {
@@ -10,10 +12,62 @@ export interface SeasonalEventDefinition {
     accent_color: string;
     tag: string;
     description: string | null;
+    localizations: EventLocalizations;
     starts_at: string;
     ends_at: string;
     status: EventStatus;
     created_at: string;
+}
+
+export interface EggEventBadge {
+    id: string;
+    name: string;
+    emoji: string;
+    accent_color: string;
+    tag: string;
+    localizations: EventLocalizations;
+}
+
+export function matchEggEvent(
+    egg: { tags?: readonly string[] | null; created_at?: string | Date | null },
+    events: readonly SeasonalEventDefinition[]
+): EggEventBadge | null {
+    if (!egg.tags?.length || !egg.created_at || events.length === 0) return null;
+    const createdMs =
+        egg.created_at instanceof Date ? egg.created_at.getTime() : Date.parse(egg.created_at);
+    if (!Number.isFinite(createdMs)) return null;
+
+    let fallbackMatch: SeasonalEventDefinition | null = null;
+    for (const ev of events) {
+        if (!egg.tags.includes(ev.tag)) continue;
+        const startMs = Date.parse(ev.starts_at);
+        const endMs = Date.parse(ev.ends_at);
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) continue;
+        if (createdMs < startMs || createdMs > endMs) continue;
+        if (ev.status === "active") {
+            return {
+                id: ev.id,
+                name: ev.name,
+                emoji: ev.emoji,
+                accent_color: ev.accent_color,
+                tag: ev.tag,
+                localizations: ev.localizations ?? {}
+            };
+        }
+        if (!fallbackMatch) {
+            fallbackMatch = ev;
+        }
+    }
+
+    if (!fallbackMatch) return null;
+    return {
+        id: fallbackMatch.id,
+        name: fallbackMatch.name,
+        emoji: fallbackMatch.emoji,
+        accent_color: fallbackMatch.accent_color,
+        tag: fallbackMatch.tag,
+        localizations: fallbackMatch.localizations ?? {}
+    };
 }
 
 export const DEFAULT_EVENT_COLOR = "#f59e0b";

@@ -1,0 +1,1 @@
+ALTER TABLE "seasonal_event" ADD COLUMN "localizations" jsonb DEFAULT '{}'::jsonb NOT NULL;

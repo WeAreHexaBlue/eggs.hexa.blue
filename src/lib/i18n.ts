@@ -3,6 +3,8 @@ import { m } from "$lib/paraglide/messages";
 import { localizeHref } from "$lib/paraglide/runtime";
 import type { Rating } from "$lib/server/db/bot-schema";
 
+export { resolveAchievementText, resolveLocalizedText } from "$lib/achievements";
+
 export function ratingLabel(rating: Rating | string): string {
     if (rating === "EXPLICIT") return m["dashboard.slug.ratings.explicit"]();
     if (rating === "QUESTIONABLE") return m["dashboard.slug.ratings.questionable"]();

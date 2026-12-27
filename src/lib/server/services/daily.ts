@@ -367,9 +367,12 @@ export async function claimDailyEgg(
             };
         }
 
+        if (opts.guildId) {
+            await tx.insert(guild).values({ id: opts.guildId }).onConflictDoNothing();
+        }
         const inserted = await tx
             .insert(userCollectedEggs)
-            .values({ userId, eggId: picked.id })
+            .values({ userId, eggId: picked.id, guildId: opts.guildId ?? null })
             .onConflictDoNothing()
             .returning({ eggId: userCollectedEggs.eggId });
         const wasNew = inserted.length > 0;
@@ -547,9 +550,12 @@ export async function rerollDailyEgg(
             }
         }
 
+        if (opts.guildId) {
+            await tx.insert(guild).values({ id: opts.guildId }).onConflictDoNothing();
+        }
         const inserted = await tx
             .insert(userCollectedEggs)
-            .values({ userId, eggId: picked.id })
+            .values({ userId, eggId: picked.id, guildId: opts.guildId ?? null })
             .onConflictDoNothing()
             .returning({ eggId: userCollectedEggs.eggId });
         const newWasNew = inserted.length > 0;

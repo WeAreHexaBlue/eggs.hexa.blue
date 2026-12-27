@@ -1,7 +1,11 @@
 import { resolveActor } from "$lib/server/api/auth";
 import { ApiError, handleApi, jsonOk, parseOptionalSnowflake } from "$lib/server/api/http";
 import { isGlobalMod } from "$lib/server/discord";
-import { getLeaderboard, type LeaderboardCategory } from "$lib/server/services/leaderboards";
+import {
+    getLeaderboard,
+    isServerLeaderboardCategory,
+    type LeaderboardCategory
+} from "$lib/server/services/leaderboards";
 
 const VALID_CATEGORIES = new Set<LeaderboardCategory>([
     "collections",
@@ -9,6 +13,8 @@ const VALID_CATEGORIES = new Set<LeaderboardCategory>([
     "battles",
     "battlers",
     "votes",
+    "server_creations",
+    "server_collections",
     "servers"
 ]);
 
@@ -38,7 +44,7 @@ export async function GET(event) {
 
         const result = await getLeaderboard(category, { limit, selfId });
 
-        if (isBot || isMod || category === "servers") {
+        if (isBot || isMod || isServerLeaderboardCategory(category)) {
             return jsonOk(result);
         }
 

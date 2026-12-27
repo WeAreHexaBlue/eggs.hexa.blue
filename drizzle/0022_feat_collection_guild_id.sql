@@ -1,0 +1,3 @@
+ALTER TABLE "user_collected_eggs" ADD COLUMN "guild_id" bigint;--> statement-breakpoint
+ALTER TABLE "user_collected_eggs" ADD CONSTRAINT "user_collected_eggs_guild_id_fkey" FOREIGN KEY ("guild_id") REFERENCES "public"."guild"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "idx_user_collected_eggs_guild_id" ON "user_collected_eggs" USING btree ("guild_id" int8_ops);

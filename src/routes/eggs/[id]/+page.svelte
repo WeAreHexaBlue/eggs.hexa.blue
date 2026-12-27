@@ -10,8 +10,9 @@
         resolveReturnTarget,
         type BackNavSnapshot
     } from "$lib/back-nav";
-    import { localizedHref, ratingLabel } from "$lib/i18n";
+    import { localizedHref, ratingLabel, resolveLocalizedText } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
+    import { getLocale } from "$lib/paraglide/runtime";
     import type { Rating } from "$lib/server/db/bot-schema";
     import {
         escapeDiscordMarkdown,
@@ -492,7 +493,7 @@
                             style:color={data.eventBadge.accent_color}
                         >
                             {data.eventBadge.emoji}
-                            {data.eventBadge.name}
+                            {resolveLocalizedText(data.eventBadge, getLocale()).name}
                         </span>
                     {/if}
                 </div>

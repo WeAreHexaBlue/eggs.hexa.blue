@@ -41,6 +41,11 @@ export async function GET(event) {
                     entry.public || isMod || (viewerIdStr && entry.user_id === viewerIdStr);
                 return reveal ? entry : { ...entry, user_id: null };
             }),
+            top_collectors: lb.top_collectors.map((entry) => {
+                const reveal =
+                    entry.public || isMod || (viewerIdStr && entry.user_id === viewerIdStr);
+                return reveal ? entry : { ...entry, user_id: null };
+            }),
             top_eggs: lb.top_eggs.map((item) =>
                 redactEggForViewer(item, { isBot: false, viewerUserId, isGlobalMod: isMod })
             )

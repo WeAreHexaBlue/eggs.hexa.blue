@@ -24,6 +24,32 @@ describe("web-app presentation helpers", () => {
         assert.equal(eggAccentHex({ secret: true, rating: "SAFE" }), "#fee75c");
         assert.equal(eggAccentHex({ secret: true, rating: "SAFE", eggboard: true }), "#00e5ff");
         assert.equal(eggAccentHex({ secret: true, rating: "EXPLICIT", eggboard: true }), "#eb459e");
+
+        const hunt = { emoji: "❄️", accent_color: "#38BDF8" };
+        assert.equal(eggAccentHex({ secret: false, rating: "SAFE", event: hunt }), "#38bdf8");
+        assert.equal(
+            eggAccentHex({ secret: false, rating: "QUESTIONABLE", event: hunt }),
+            "#38bdf8"
+        );
+        assert.equal(
+            eggAccentHex({ secret: false, rating: "SAFE", eggboard: true, event: hunt }),
+            "#1abc9c"
+        );
+        assert.equal(
+            eggAccentHex({ secret: false, rating: "QUESTIONABLE", eggboard: true, event: hunt }),
+            "#1abc9c"
+        );
+        assert.equal(eggAccentHex({ secret: true, rating: "SAFE", event: hunt }), "#fee75c");
+        assert.equal(eggAccentHex({ secret: false, rating: "EXPLICIT", event: hunt }), "#ed4245");
+        assert.equal(eggAccentHex({ secret: true, rating: "EXPLICIT", event: hunt }), "#eb459e");
+        assert.equal(
+            eggAccentHex({
+                secret: false,
+                rating: "QUESTIONABLE",
+                event: { emoji: "❄️", accent_color: "invalid" }
+            }),
+            "#e67e22"
+        );
     });
 
     it("builds ordered Egg badges", () => {

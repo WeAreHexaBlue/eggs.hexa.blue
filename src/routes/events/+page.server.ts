@@ -1,3 +1,4 @@
+import type { BoostTier } from "$lib/server/boosts";
 import type { SeasonalEventDefinition } from "$lib/server/events";
 import { redactEggForViewer } from "$lib/server/services/eggs";
 import {
@@ -5,7 +6,12 @@ import {
     getEventLeaderboard,
     type EventLeaderboard
 } from "$lib/server/services/events";
-import { resolveWebUserProfiles, type WebUserProfile } from "$lib/server/web-profiles";
+import {
+    resolveWebGuildSummaries,
+    resolveWebUserProfiles,
+    type WebGuildSummary,
+    type WebUserProfile
+} from "$lib/server/web-profiles";
 
 export interface ActiveEventCardData {
     event: SeasonalEventDefinition;
@@ -17,6 +23,29 @@ export interface ActiveEventCardData {
         egg_count: number;
         total_votes: number;
         profile: WebUserProfile | null;
+    }>;
+    top_collectors: Array<{
+        rank: number;
+        key: string;
+        collected_count: number;
+        profile: WebUserProfile | null;
+    }>;
+    top_servers_collected_in: Array<{
+        rank: number;
+        guild_id: string;
+        collections_count: number;
+        boost_count: number;
+        boost_tier: BoostTier;
+        guild: WebGuildSummary | null;
+    }>;
+    top_servers_origin_collected: Array<{
+        rank: number;
+        guild_id: string;
+        collections_count: number;
+        egg_count: number;
+        boost_count: number;
+        boost_tier: BoostTier;
+        guild: WebGuildSummary | null;
     }>;
     top_eggs: EventLeaderboard["top_eggs"];
     eggProfiles: Record<string, WebUserProfile>;
@@ -47,16 +76,25 @@ export async function load({ parent }) {
     );
 
     const userIdsToResolve: Array<string | null> = [];
+    const guildIdsToResolve: string[] = [];
     for (const lb of activeLeaderboards) {
         if (!lb) continue;
         for (const c of lb.top_creators) userIdsToResolve.push(c.user_id);
+        for (const c of lb.top_collectors) userIdsToResolve.push(c.user_id);
         for (const e of lb.top_eggs) userIdsToResolve.push(e.creator_id);
+        for (const s of lb.top_servers_collected_in) guildIdsToResolve.push(s.guild_id);
+        for (const s of lb.top_servers_origin_collected) guildIdsToResolve.push(s.guild_id);
     }
 
-    const resolvedProfiles = await resolveWebUserProfiles(userIdsToResolve, {
-        viewerUserId,
-        isGlobalMod: viewerIsGlobalMod
-    });
+    const [resolvedProfiles, resolvedGuilds] = await Promise.all([
+        resolveWebUserProfiles(userIdsToResolve, {
+            viewerUserId,
+            isGlobalMod: viewerIsGlobalMod
+        }),
+        guildIdsToResolve.length > 0
+            ? resolveWebGuildSummaries(guildIdsToResolve)
+            : Promise.resolve<Record<string, WebGuildSummary>>({})
+    ]);
 
     const activeCards: ActiveEventCardData[] = [];
     for (const lb of activeLeaderboards) {
@@ -79,6 +117,29 @@ export async function load({ parent }) {
                 egg_count: c.egg_count,
                 total_votes: c.total_votes,
                 profile: c.user_id ? (resolvedProfiles[c.user_id] ?? null) : null
+            })),
+            top_collectors: lb.top_collectors.map((c, idx) => ({
+                rank: c.rank,
+                key: `event:${lb.event.id}:collector:${idx}`,
+                collected_count: c.collected_count,
+                profile: c.user_id ? (resolvedProfiles[c.user_id] ?? null) : null
+            })),
+            top_servers_collected_in: lb.top_servers_collected_in.map((s) => ({
+                rank: s.rank,
+                guild_id: s.guild_id,
+                collections_count: s.collections_count,
+                boost_count: s.boost_count,
+                boost_tier: s.boost_tier,
+                guild: resolvedGuilds[s.guild_id] ?? null
+            })),
+            top_servers_origin_collected: lb.top_servers_origin_collected.map((s) => ({
+                rank: s.rank,
+                guild_id: s.guild_id,
+                collections_count: s.collections_count,
+                egg_count: s.egg_count ?? 0,
+                boost_count: s.boost_count,
+                boost_tier: s.boost_tier,
+                guild: resolvedGuilds[s.guild_id] ?? null
             })),
             top_eggs: topEggs,
             eggProfiles

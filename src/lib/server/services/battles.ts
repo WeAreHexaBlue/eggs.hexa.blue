@@ -981,7 +981,7 @@ export async function stealBattleEgg(
 
         await tx
             .insert(userCollectedEggs)
-            .values({ userId: actorId, eggId: check.targetEggId })
+            .values({ userId: actorId, eggId: check.targetEggId, guildId: row.guildId ?? null })
             .onConflictDoNothing();
 
         const [updated] = await tx

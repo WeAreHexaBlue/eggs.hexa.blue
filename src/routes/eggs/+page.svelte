@@ -8,8 +8,9 @@
     import { readApiError } from "$lib/api-error";
     import { authClient } from "$lib/auth-client";
     import { hasPlayingVideo, startAutoRefresh, type AutoRefreshHandle } from "$lib/auto-refresh";
-    import { localizedHref, ratingLabel } from "$lib/i18n";
+    import { localizedHref, ratingLabel, resolveLocalizedText } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
+    import { getLocale } from "$lib/paraglide/runtime";
     import type {
         ClaimDailyPayload,
         DailyStatusPayload,
@@ -28,6 +29,7 @@
     import EggCard from "$lib/components/egg-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
+    import TabBar from "$lib/components/tab-bar.svelte";
     import banner from "$lib/assets/banner.png";
     import { hexToIntColor } from "$lib/page-head";
     import { DISCORD_DISCOVERY_URL } from "$lib/web-app";
@@ -449,10 +451,7 @@
         return m["eggs.filters.sort_newest"]();
     }
 
-    function eventBadgeFor(tags: string[] | undefined) {
-        if (!tags?.length || !data.activeEvents?.length) return null;
-        return data.activeEvents.find((ev) => tags.includes(ev.tag)) ?? null;
-    }
+    const currentLocale = $derived(getLocale());
 
     async function signInHere() {
         await authClient.signIn.social({
@@ -488,6 +487,16 @@
     }
 
     const isTagExplore = $derived(data.tab === "explore" && Boolean(data.tag) && !data.q);
+    const tabItems = $derived([
+        { key: "explore", label: m["eggs.tabs.explore"](), href: tabHref("explore") },
+        { key: "collected", label: m["eggs.tabs.collected"](), href: tabHref("collected") },
+        {
+            key: "favorites",
+            label: `★ ${m["eggs.tabs.favorites"]()}`,
+            href: tabHref("favorites")
+        },
+        { key: "created", label: m["eggs.tabs.created"](), href: tabHref("created") }
+    ]);
     const activeTagEvent = $derived(
         isTagExplore ? (data.activeEvents.find((ev) => ev.tag === data.tag) ?? null) : null
     );
@@ -548,20 +557,7 @@
         </button>
     </header>
 
-    <nav class="tabs" aria-label="Egg views">
-        <a href={resolve(tabHref("explore") as "/")} class:active={data.tab === "explore"}>
-            {m["eggs.tabs.explore"]()}
-        </a>
-        <a href={resolve(tabHref("collected") as "/")} class:active={data.tab === "collected"}>
-            {m["eggs.tabs.collected"]()}
-        </a>
-        <a href={resolve(tabHref("favorites") as "/")} class:active={data.tab === "favorites"}>
-            ★ {m["eggs.tabs.favorites"]()}
-        </a>
-        <a href={resolve(tabHref("created") as "/")} class:active={data.tab === "created"}>
-            {m["eggs.tabs.created"]()}
-        </a>
-    </nav>
+    <TabBar items={tabItems} activeKey={data.tab} ariaLabel="Egg views" />
 
     {#if data.tab === "explore"}
         <div
@@ -831,7 +827,7 @@
                         >
                             <span class="text-sm font-extrabold text-white">
                                 {ev.emoji}
-                                {ev.name}
+                                {resolveLocalizedText(ev, currentLocale).name}
                             </span>
                             <span
                                 class="rounded-full border bg-black/35 px-2 py-0.5 text-xs font-bold"
@@ -1015,7 +1011,6 @@
                     egg={item}
                     creatorProfile={data.creatorProfiles[String(item.id)] ?? null}
                     canVote={Boolean(data.viewerDiscordId)}
-                    eventBadge={eventBadgeFor(item.tags)}
                 />
             {/each}
         </div>
@@ -1179,18 +1174,6 @@
 
     .error-msg {
         @apply text-sm font-semibold text-red-300;
-    }
-
-    .tabs {
-        @apply flex flex-wrap gap-2 border-b border-white/10 pb-2;
-
-        a {
-            @apply rounded-xl px-4 py-2 text-sm font-bold text-gray-300 transition hover:bg-mist-800 hover:text-white;
-
-            &.active {
-                @apply bg-blurple text-white;
-            }
-        }
     }
 
     .filter-bar {
