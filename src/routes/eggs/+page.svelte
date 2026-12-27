@@ -620,7 +620,11 @@
     @reference "../../base.css";
 
     .explore-tools {
-        @apply grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start;
+        @apply grid grid-cols-1 gap-4 md:grid-cols-2;
+
+        &.expanded {
+            @apply md:grid-cols-1;
+        }
     }
 
     .jump-banner {

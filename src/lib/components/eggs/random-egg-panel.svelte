@@ -104,7 +104,7 @@
     @reference "../../../base.css";
 
     .tool-panel {
-        @apply flex flex-col gap-3 rounded-2xl border border-white/10 bg-mist-800/95 p-4 shadow-xl sm:p-5;
+        @apply flex flex-col gap-3 rounded-2xl border border-white/10 bg-mist-800/90 p-4 text-left shadow-lg;
     }
 
     .tool-title-block {
@@ -116,15 +116,15 @@
     }
 
     .tool-meta {
-        @apply text-xs text-gray-400;
+        @apply text-xs font-medium text-gray-400;
     }
 
     .tool-controls {
-        @apply flex flex-wrap items-center gap-2;
+        @apply flex flex-wrap items-center gap-2.5;
     }
 
     .roll-btn {
-        @apply inline-flex cursor-pointer items-center justify-center rounded-xl bg-blurple px-4 py-2 text-sm font-bold text-white transition hover:bg-blurple-dark disabled:cursor-wait disabled:opacity-60;
+        @apply cursor-pointer rounded-xl bg-blurple px-4 py-2 text-sm font-bold text-white transition hover:bg-blurple-dark disabled:cursor-not-allowed disabled:opacity-60;
     }
 
     .roll-banners {
@@ -132,14 +132,14 @@
     }
 
     .pill-secret {
-        @apply rounded-full border border-yellow-400/40 bg-yellow-400/15 px-2.5 py-0.5 text-xs font-bold text-yellow-200;
+        @apply rounded-full bg-yellow-400/25 px-3 py-1 text-xs font-bold text-yellow-200;
     }
 
     .pill-new {
-        @apply rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-200;
+        @apply rounded-full bg-emerald-500/25 px-3 py-1 text-xs font-bold text-emerald-200;
     }
 
     .roll-result {
-        @apply grid gap-2 pt-1;
+        @apply grid w-full gap-3 border-t border-white/10 pt-3;
     }
 </style>
