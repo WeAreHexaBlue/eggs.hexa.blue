@@ -552,7 +552,7 @@
             "battlers": "Top Battlers",
             "server_creations": "Server Creations",
             "server_collections": "Server Collections",
-            "servers": "Collected from Servers"
+            "servers": "Collected-from Servers"
         },
         "eggs_sub": [
             {
@@ -622,7 +622,7 @@
             "public": "Public Profile & Creator Credit",
             "public_desc": "Show your username and profile link on Eggs and leaderboards.",
             "allow_explicit_dms": "Allow Explicit Daily DMs",
-            "allow_explicit_dms_desc": "Include EXPLICIT-rated Eggs in Daily DMs.",
+            "allow_explicit_dms_desc": "Include Explicit-rated Eggs in Daily DMs.",
             "lang": "Bot Language",
             "explicit_web": "Show 18+ Explicit Content on Web",
             "explicit_web_desc": "Saved in a local browser cookie.",
@@ -816,8 +816,8 @@
         ],
         "top_creators": "Top Hunt Creators",
         "top_collectors": "Top Hunt Collectors",
-        "top_servers_collected_in": "Top Servers (Collected In)",
-        "top_servers_origin_collected": "Top Servers (Collected From)",
+        "top_servers_collected_in": "Top Collecting Servers",
+        "top_servers_origin_collected": "Top Collected-from Servers",
         "top_eggs": "Top Voted Hunt Eggs",
         "no_entries": "No Eggs tagged #{tag} yet.",
         "no_collections": "No Hunt Eggs collected yet.",
