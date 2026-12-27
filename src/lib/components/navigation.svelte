@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import { authClient, signInWithDiscord } from "$lib/auth-client";
@@ -15,10 +16,7 @@
 
     import { getLocale, locales, setLocale, type Locale } from "$lib/paraglide/runtime";
 
-    const session = authClient.useSession();
-    const currentUser = $derived(
-        $session.isPending ? (page.data.viewerUser ?? null) : ($session.data?.user ?? null)
-    );
+    const currentUser = $derived(page.data.viewerUser ?? null);
     const unreadCount = $derived(Number(page.data.unreadNotifications ?? 0));
 
     let confirmSignout = $state(false);
@@ -64,9 +62,21 @@
     function handleResize() {
         if (window.innerWidth >= 1280) closeMenu();
     }
+
+    function handleStorage(e: StorageEvent) {
+        if (e.key !== "better-auth.message" || !e.newValue) return;
+        try {
+            const msg = JSON.parse(e.newValue) as { event?: string };
+            if (msg?.event === "session") {
+                void invalidateAll();
+            }
+        } catch {
+            // Ignore malformed cross-tab storage payloads
+        }
+    }
 </script>
 
-<svelte:window onkeydown={handleKeydown} onresize={handleResize} />
+<svelte:window onkeydown={handleKeydown} onresize={handleResize} onstorage={handleStorage} />
 
 {#snippet brand()}
     <a href={resolve(localizedHref("/"))} class="brand" onclick={closeMenu}>
