@@ -43,7 +43,6 @@
         invalid_eggboard_emoji: m["dashboard.slug.errors.invalid_eggboard_emoji"],
         invalid_auto_drop_channel: m["dashboard.slug.errors.invalid_auto_drop_channel"],
         invalid_auto_drop_interval: m["dashboard.slug.errors.invalid_auto_drop_interval"],
-        boost_required: m["dashboard.slug.errors.boost_required"],
         boost_tier_2_required: m["dashboard.slug.errors.boost_tier_2_required"],
         invite_failed: m["dashboard.slug.errors.invite_failed"],
         save_failed: m["dashboard.slug.errors.save_failed"],
@@ -54,14 +53,20 @@
     let submitting = $state(false);
     let overrideOrder = $state(initialOverrideOrder());
     let lastGuildId = "";
+    let lastSettingsJson = "";
 
     $effect(() => {
         const guildId = data.guild.id;
+        const settingsJson = JSON.stringify(data.settings);
         if (lastGuildId && guildId !== lastGuildId) {
+            formState = initForm();
+            overrideOrder = overrideOrderFrom(data.settings.channelRatings);
+        } else if (lastSettingsJson && settingsJson !== lastSettingsJson && !modified) {
             formState = initForm();
             overrideOrder = overrideOrderFrom(data.settings.channelRatings);
         }
         lastGuildId = guildId;
+        lastSettingsJson = settingsJson;
     });
 
     const textChannels = $derived(

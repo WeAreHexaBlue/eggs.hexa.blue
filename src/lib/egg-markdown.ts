@@ -45,7 +45,7 @@ const WORD_CHAR_RE = /[A-Za-z0-9_]/;
 const EMOJI_RE = /^<(a)?:([A-Za-z0-9_]{1,32}):(\d{15,22})>/;
 const TIMESTAMP_RE = /^<t:(-?\d{1,13})(?::([tTdDfFR]))?>/;
 
-export function isSafeHttpUrl(raw: string): string | null {
+export function normalizeSafeHttpUrl(raw: string): string | null {
     const trimmed = raw.trim();
     if (!trimmed) return null;
     try {
@@ -57,6 +57,18 @@ export function isSafeHttpUrl(raw: string): string | null {
     } catch {
         return null;
     }
+}
+
+export function formatUtcDiscordTimestamp(unix: number, style = "f"): string {
+    const date = new Date(unix * 1000);
+    if (!Number.isFinite(date.getTime())) {
+        return `<t:${unix}>`;
+    }
+    const iso = date.toISOString();
+    if (style === "d" || style === "D") {
+        return iso.slice(0, 10);
+    }
+    return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 }
 
 export function formatDiscordTimestamp(unix: number, style = "f"): string {
@@ -177,7 +189,7 @@ function parseMaskedLink(
         while (closeParen < src.length && src[closeParen] === " ") closeParen++;
         if (src[closeParen] !== ")") return null;
         const rawUrl = src.slice(destStart + 1, closeAngle).trim();
-        const safeUrl = isSafeHttpUrl(rawUrl);
+        const safeUrl = normalizeSafeHttpUrl(rawUrl);
         if (!safeUrl) return null;
         return { label, url: safeUrl, endIdx: closeParen + 1 };
     }
@@ -204,7 +216,7 @@ function parseMaskedLink(
     const rawDest = src.slice(destStart, j).trim();
     const titleMatch = /^(.*?)\s+(?:"[^"]*"|'[^']*')$/.exec(rawDest);
     const rawUrl = titleMatch ? titleMatch[1] : rawDest;
-    const safeUrl = isSafeHttpUrl(rawUrl);
+    const safeUrl = normalizeSafeHttpUrl(rawUrl);
     if (!safeUrl) return null;
 
     return { label, url: safeUrl, endIdx: j + 1 };
@@ -405,7 +417,7 @@ function parseInlineSegment(
             if (!inLink) {
                 const angleUrlMatch = /^<(https?:\/\/[^\s<>]+)>/i.exec(slice);
                 if (angleUrlMatch) {
-                    const safeUrl = isSafeHttpUrl(angleUrlMatch[1]);
+                    const safeUrl = normalizeSafeHttpUrl(angleUrlMatch[1]);
                     if (safeUrl) {
                         out.push({
                             type: "link",
@@ -428,7 +440,7 @@ function parseInlineSegment(
             const match = /^https?:\/\/[^\s<>\n]+/i.exec(src.slice(i));
             if (match) {
                 const candidate = trimBareUrl(match[0]);
-                const safeUrl = isSafeHttpUrl(candidate);
+                const safeUrl = normalizeSafeHttpUrl(candidate);
                 if (safeUrl) {
                     out.push({
                         type: "link",
@@ -751,14 +763,22 @@ export function parseEggMarkdown(input: string): EggMarkdownBlock[] {
     return parseBlocksInternal(input, 0, state);
 }
 
-export function parseEggMarkdownInline(input: string): EggMarkdownInline[] {
+export function parseEggMarkdownInline(
+    input: string,
+    opts: { preserveLineBreaks?: boolean } = {}
+): EggMarkdownInline[] {
     if (!input) return [];
-    const collapsed = input.replace(/\r?\n+/g, " ");
+    const normalized = opts.preserveLineBreaks
+        ? input.replace(/\r\n?/g, "\n")
+        : input.replace(/\r?\n+/g, " ");
     const state: ParseState = { nextSpoilerId: 0 };
-    return parseInlineSegment(collapsed, 0, state);
+    return parseInlineSegment(normalized, 0, state);
 }
 
-function inlineToPlain(nodes: EggMarkdownInline[]): string {
+function inlineToPlain(
+    nodes: EggMarkdownInline[],
+    opts: { utcTimestamps?: boolean } = {}
+): string {
     let out = "";
     for (const node of nodes) {
         switch (node.type) {
@@ -775,7 +795,9 @@ function inlineToPlain(nodes: EggMarkdownInline[]): string {
                 out += `:${node.name}:`;
                 break;
             case "timestamp":
-                out += formatDiscordTimestamp(node.unix, node.style);
+                out += opts.utcTimestamps
+                    ? formatUtcDiscordTimestamp(node.unix, node.style)
+                    : formatDiscordTimestamp(node.unix, node.style);
                 break;
             case "spoiler":
                 out += "[spoiler]";
@@ -785,27 +807,30 @@ function inlineToPlain(nodes: EggMarkdownInline[]): string {
             case "underline":
             case "strike":
             case "link":
-                out += inlineToPlain(node.children);
+                out += inlineToPlain(node.children, opts);
                 break;
         }
     }
     return out;
 }
 
-function blocksToPlain(blocks: EggMarkdownBlock[]): string {
+function blocksToPlain(
+    blocks: EggMarkdownBlock[],
+    opts: { utcTimestamps?: boolean } = {}
+): string {
     const parts: string[] = [];
     for (const block of blocks) {
         switch (block.type) {
             case "paragraph":
             case "heading":
             case "subtext":
-                parts.push(inlineToPlain(block.children));
+                parts.push(inlineToPlain(block.children, opts));
                 break;
             case "blockquote":
-                parts.push(blocksToPlain(block.children));
+                parts.push(blocksToPlain(block.children, opts));
                 break;
             case "list":
-                parts.push(block.items.map((item) => inlineToPlain(item)).join(" "));
+                parts.push(block.items.map((item) => inlineToPlain(item, opts)).join(" "));
                 break;
             case "codeblock":
                 parts.push(block.code.replace(/\s+/g, " ").trim());
@@ -815,7 +840,10 @@ function blocksToPlain(blocks: EggMarkdownBlock[]): string {
     return parts.filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 }
 
-export function stripEggMarkdown(input: string): string {
+export function stripEggMarkdown(
+    input: string,
+    opts: { utcTimestamps?: boolean } = {}
+): string {
     if (!input) return "";
-    return blocksToPlain(parseEggMarkdown(input));
+    return blocksToPlain(parseEggMarkdown(input), opts);
 }

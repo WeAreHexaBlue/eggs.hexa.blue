@@ -2,6 +2,8 @@
     import { resolve } from "$app/paths";
     import { m } from "$lib/paraglide/messages";
     import { localizedHref } from "$lib/i18n";
+    import { DISCORD_SUPPORT_URL, GITHUB_REPO_URL } from "$lib/web-app";
+    import EggMarkdown from "$lib/components/egg-markdown.svelte";
 
     import seggsFlat from "$lib/assets/seggs_flat.svg";
     import hbWhite from "$lib/assets/hexablue_white.svg";
@@ -29,17 +31,16 @@
         <a href={resolve(localizedHref("/events") as "/")}>{m["nav.events"]()}</a>
         <a href={resolve(localizedHref("/dashboard"))}>{m["nav.dash"]()}</a>
         <a href={resolve(localizedHref("/supporter") as "/")}>{m["nav.supporter"]()}</a>
-        <a href="https://discord.gg/G9vfEZGZnT" target="_blank" rel="noopener noreferrer"
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+        <a href={DISCORD_SUPPORT_URL} target="_blank" rel="noopener noreferrer"
             >{m["nav.support"]()}</a
         >
-        <a
-            href="https://github.com/WeAreHexaBlue/ServerEggs"
-            target="_blank"
-            rel="noopener noreferrer">{m["nav.source"]()}</a
-        >
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+        <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">{m["nav.source"]()}</a>
     </nav>
-    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-    <p class="text-gray-300">{@html m["footer.desc"]()}</p>
+    <p class="text-gray-300">
+        <EggMarkdown text={m["footer.desc"]()} inlineOnly interactive={false} />
+    </p>
 </footer>
 
 <style lang="postcss">

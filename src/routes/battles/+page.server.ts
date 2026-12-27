@@ -57,7 +57,7 @@ export async function load({ url, parent, depends }) {
                 isGlobalMod: viewerIsGlobalMod
             });
             if (!showExplicit && redacted.egg_a?.rating === "EXPLICIT") {
-                return { ...redacted, egg_a: null };
+                return { ...redacted, egg_a: null, egg_a_redacted: "explicit" };
             }
             return redacted;
         };

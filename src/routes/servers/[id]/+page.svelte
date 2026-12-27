@@ -257,7 +257,7 @@
             </div>
 
             {#if data.totalPages > 1}
-                <nav class="pagination" aria-label="Pagination">
+                <nav class="pagination" aria-label={m["a11y.pagination"]()}>
                     {#if data.page > 1}
                         <a href={resolve(pageHref(data.page - 1) as "/")} class="btn-muted">
                             ← {m["app.common.previous"]()}

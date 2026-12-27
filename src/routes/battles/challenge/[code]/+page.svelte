@@ -4,7 +4,7 @@
     import { page } from "$app/state";
     import type { Snapshot } from "./$types";
     import { readApiError } from "$lib/api-error";
-    import { authClient } from "$lib/auth-client";
+    import { signInWithDiscord } from "$lib/auth-client";
     import {
         isPlainPrimaryClick,
         resolveReferrerTarget,
@@ -100,9 +100,14 @@
 
     $effect(() => {
         if (ch.status !== "OPEN") return;
+        const expiresMs = new Date(ch.expires_at).getTime();
         nowMs = Date.now();
+        if (!Number.isFinite(expiresMs) || nowMs >= expiresMs) return;
         const timer = setInterval(() => {
             nowMs = Date.now();
+            if (nowMs >= expiresMs) {
+                clearInterval(timer);
+            }
         }, 1000);
         return () => clearInterval(timer);
     });
@@ -180,10 +185,7 @@
     }
 
     async function signInHere() {
-        await authClient.signIn.social({
-            provider: "discord",
-            callbackURL: `${page.url.pathname}${page.url.search}`
-        });
+        await signInWithDiscord(`${page.url.pathname}${page.url.search}`);
     }
 
     const effectiveChallengeStatus = $derived(
@@ -335,7 +337,7 @@
             {/if}
 
             {#if errorMsg}
-                <p class="error-msg">{errorMsg}</p>
+                <p class="error-msg" role="alert">{errorMsg}</p>
             {/if}
 
             {#if ch.status === "ACCEPTED" && ch.battle_id}
@@ -388,7 +390,10 @@
                             {#each data.poolEggs as item (item.id)}
                                 <option value={String(item.id)}>
                                     #{item.id} — {(item.text
-                                        ? stripEggMarkdown(item.text).slice(0, 60)
+                                        ? stripEggMarkdown(item.text, { utcTimestamps: true }).slice(
+                                              0,
+                                              60
+                                          )
                                         : "") || m["app.common.media_egg"]()} ({ratingLabel(
                                         item.rating
                                     )})

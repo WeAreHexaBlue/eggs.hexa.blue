@@ -6,7 +6,7 @@
     import { SvelteURLSearchParams } from "svelte/reactivity";
     import type { Snapshot } from "./$types";
     import { readApiError } from "$lib/api-error";
-    import { authClient } from "$lib/auth-client";
+    import { signInWithDiscord } from "$lib/auth-client";
     import { hasPlayingVideo, startAutoRefresh, type AutoRefreshHandle } from "$lib/auto-refresh";
     import { localizedHref, ratingLabel, resolveLocalizedText } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
@@ -31,7 +31,7 @@
     import PageHead from "$lib/components/page-head.svelte";
     import TabBar from "$lib/components/tab-bar.svelte";
     import banner from "$lib/assets/banner.png";
-    import { hexToIntColor } from "$lib/page-head";
+    import { escapeDiscordMarkdown, hexToIntColor } from "$lib/page-head";
     import { DISCORD_DISCOVERY_URL } from "$lib/web-app";
 
     let { data } = $props();
@@ -85,9 +85,11 @@
                 formatCountdown(status.next_reset_at, dailyNowMs).ended &&
                 dailyLastResetDay !== status.today_utc
             ) {
-                dailyLastResetDay = status.today_utc;
-                dailyNotice = null;
-                void invalidate("app:eggs");
+                const pendingDay = status.today_utc;
+                void invalidate("app:eggs").then(() => {
+                    dailyLastResetDay = pendingDay;
+                    dailyNotice = null;
+                });
             }
         }, 1000);
         return () => clearInterval(timer);
@@ -141,8 +143,13 @@
     });
 
     $effect(() => {
-        if (!data.showExplicit && rollRating === "EXPLICIT") {
-            rollRating = "";
+        if (!data.showExplicit) {
+            if (rollRating === "EXPLICIT") rollRating = "";
+            if (rolledEgg?.rating === "EXPLICIT") {
+                rolledEgg = null;
+                rolledCreatorProfile = null;
+                rolledCollected = false;
+            }
         }
     });
 
@@ -454,10 +461,7 @@
     const currentLocale = $derived(getLocale());
 
     async function signInHere() {
-        await authClient.signIn.social({
-            provider: "discord",
-            callbackURL: pageHref(data.page)
-        });
+        await signInWithDiscord(pageHref(data.page));
     }
 
     function removeTagTerm(bucket: "include" | "anyOf" | "exclude", value: string) {
@@ -486,7 +490,9 @@
         void goto(resolve(tabHref(data.tab) as "/"), { noScroll: true });
     }
 
-    const isTagExplore = $derived(data.tab === "explore" && Boolean(data.tag) && !data.q);
+    const isTagExplore = $derived(
+        data.tab === "explore" && hasTagQueryTerms(data.tagQuery) && !data.q
+    );
     const tabItems = $derived([
         { key: "explore", label: m["eggs.tabs.explore"](), href: tabHref("explore") },
         { key: "collected", label: m["eggs.tabs.collected"](), href: tabHref("collected") },
@@ -506,11 +512,16 @@
             : `${m["eggs.title"]()} - Server Eggs`
     );
     const eggsEmbedTitle = $derived(
-        isTagExplore ? m["eggs.embed.tag_heading"]({ tag: data.tag }) : m["eggs.title"]()
+        isTagExplore
+            ? m["eggs.embed.tag_heading"]({ tag: escapeDiscordMarkdown(data.tag) })
+            : m["eggs.title"]()
     );
     const eggsEmbedDescription = $derived(
         isTagExplore
-            ? m["eggs.embed.tag_description"]({ tag: data.tag, count: data.total })
+            ? m["eggs.embed.tag_description"]({
+                  tag: escapeDiscordMarkdown(data.tag),
+                  count: data.total
+              })
             : m["eggs.embed.description"]()
     );
     const eggsEmbedAccent = $derived(
@@ -692,7 +703,7 @@
                                     {/if}
                                 </div>
                                 {#if dailyNotice}
-                                    <p class="daily-notice">{dailyNotice}</p>
+                                    <p class="daily-notice" role="status">{dailyNotice}</p>
                                 {/if}
                                 {#if daily.egg}
                                     {#key daily.egg.id}
@@ -730,7 +741,7 @@
                         {/if}
 
                         {#if dailyError}
-                            <p class="error-msg">{dailyError}</p>
+                            <p class="error-msg" role="alert">{dailyError}</p>
                         {/if}
                     </div>
                 {/if}
@@ -777,7 +788,7 @@
                 </div>
 
                 {#if rollError}
-                    <p class="error-msg">{rollError}</p>
+                    <p class="error-msg" role="alert">{rollError}</p>
                 {/if}
 
                 {#if rolledEgg}
@@ -867,6 +878,7 @@
                 name="q"
                 bind:value={searchQuery}
                 oninput={handleSearchInput}
+                aria-label={m["a11y.search"]()}
                 placeholder={m["eggs.search.placeholder"]()}
                 class="field-input w-full min-w-0 sm:w-auto sm:flex-1"
             />
@@ -880,6 +892,7 @@
         <div class="filter-controls">
             <select
                 name="rating"
+                aria-label={m["a11y.filter_rating"]()}
                 bind:value={filterRating}
                 onchange={() => applyFilters({ replaceState: true })}
                 class="field-select"
@@ -894,6 +907,7 @@
 
             <select
                 name="lang"
+                aria-label={m["a11y.filter_language"]()}
                 bind:value={filterLang}
                 onchange={() => applyFilters({ replaceState: true })}
                 class="field-select"
@@ -906,6 +920,7 @@
 
             <select
                 name="sort"
+                aria-label={m["a11y.filter_sort"]()}
                 bind:value={filterSort}
                 onchange={() => applyFilters({ replaceState: true })}
                 class="field-select"
@@ -1016,7 +1031,7 @@
         </div>
 
         {#if data.totalPages > 1}
-            <nav class="pagination" aria-label="Pagination">
+            <nav class="pagination" aria-label={m["a11y.pagination"]()}>
                 {#if data.page > 1}
                     <a href={resolve(pageHref(data.page - 1) as "/")} class="btn-muted">
                         ← {m["app.common.previous"]()}

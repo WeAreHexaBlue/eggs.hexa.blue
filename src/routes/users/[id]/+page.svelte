@@ -101,7 +101,7 @@
                 {#if data.profile?.username}
                     <p class="handle">@{data.profile.username}</p>
                 {/if}
-                {#if data.profile && !data.profile.linkable}
+                {#if data.profile && !data.profile.isPublic}
                     <p class="private-note">{m["users.private_notice"]()}</p>
                 {/if}
             </div>
@@ -173,7 +173,7 @@
             </div>
 
             {#if data.totalPages > 1}
-                <nav class="pagination" aria-label="Pagination">
+                <nav class="pagination" aria-label={m["a11y.pagination"]()}>
                     {#if data.page > 1}
                         <a href={resolve(pageHref(data.page - 1) as "/")} class="btn-muted">
                             ← {m["app.common.previous"]()}

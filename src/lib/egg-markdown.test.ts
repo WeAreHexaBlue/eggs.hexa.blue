@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-    isSafeHttpUrl,
+    normalizeSafeHttpUrl,
     parseEggMarkdown,
     parseEggMarkdownInline,
     stripEggMarkdown
@@ -10,11 +10,14 @@ import {
 
 describe("egg-markdown safety and links", () => {
     it("allows http/https URLs and rejects unsafe protocols", () => {
-        assert.equal(isSafeHttpUrl("https://example.com/path?a=1"), "https://example.com/path?a=1");
-        assert.equal(isSafeHttpUrl("http://example.com"), "http://example.com/");
-        assert.equal(isSafeHttpUrl("javascript:alert(1)"), null);
-        assert.equal(isSafeHttpUrl("data:text/html,<script>"), null);
-        assert.equal(isSafeHttpUrl("vbscript:msgbox(1)"), null);
+        assert.equal(
+            normalizeSafeHttpUrl("https://example.com/path?a=1"),
+            "https://example.com/path?a=1"
+        );
+        assert.equal(normalizeSafeHttpUrl("http://example.com"), "http://example.com/");
+        assert.equal(normalizeSafeHttpUrl("javascript:alert(1)"), null);
+        assert.equal(normalizeSafeHttpUrl("data:text/html,<script>"), null);
+        assert.equal(normalizeSafeHttpUrl("vbscript:msgbox(1)"), null);
     });
 
     it("parses masked hyperlinks with balanced parentheses and nested bold labels", () => {
@@ -136,6 +139,16 @@ describe("egg-markdown Discord inline formatting", () => {
             assert.equal(inlines[2].animated, true);
         }
         assert.equal(inlines[4].type, "timestamp");
+        assert.equal(
+            parseEggMarkdownInline("line1\nline2", { preserveLineBreaks: true }).some(
+                (n) => n.type === "break"
+            ),
+            true
+        );
+        assert.equal(
+            parseEggMarkdownInline("line1\nline2").some((n) => n.type === "break"),
+            false
+        );
     });
 });
 
@@ -168,5 +181,9 @@ describe("egg-markdown blocks and plain-text stripping", () => {
             "**Hello** [world](https://example.com) ||hidden|| <:egg:1535645170400370729>"
         );
         assert.equal(plain, "Hello world [spoiler] :egg:");
+        assert.equal(
+            stripEggMarkdown("At <t:1700000000:d> and <t:1700000000:f>", { utcTimestamps: true }),
+            "At 2023-11-14 and 2023-11-14 22:13 UTC"
+        );
     });
 });

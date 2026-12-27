@@ -2,7 +2,12 @@
     "a11y": {
         "skip": "Vai al contenuto",
         "language": "Lingua",
-        "account": "Account"
+        "account": "Account",
+        "pagination": "Paginazione",
+        "search": "Cerca",
+        "filter_rating": "Filtra per classificazione",
+        "filter_language": "Filtra per lingua",
+        "filter_sort": "Ordinamento"
     },
     "seggs": "Server Eggs",
     "seggs_short": "Eggs",
@@ -26,36 +31,36 @@
     },
     "back": "Indietro",
     "home": {
-        "hero": "Un <b>bot Discord</b> divertente per <b>condividere contenuti</b> e far <b>crescere la tua community</b>.",
+        "hero": "Un **bot Discord** divertente per **condividere contenuti** e far **crescere la tua community**.",
         "about": {
             "title": "Informazioni su Server Eggs",
-            "desc": "<b>Server Eggs</b> permette ai membri di creare e condividere contenuti chiamati \"<b>Uova</b>\" — testo, media o entrambi.<br />Le Uova compaiono in ogni server con il bot, e quelle dei <b>server pubblici</b> includono un invito per far crescere la tua community."
+            "desc": "**Server Eggs** permette ai membri di creare e condividere contenuti chiamati \"**Uova**\" — testo, media o entrambi.\nLe Uova compaiono in ogni server con il bot, e quelle dei **server pubblici** includono un invito per far crescere la tua community."
         },
         "features": {
             "title": "Funzioni",
             "fun": {
                 "title": "Condivisione tra server",
-                "desc": "Crea un <b>Uovo</b> nel tuo server e lascia che chiunque usi <b>Server Eggs</b> lo scopra e lo collezioni."
+                "desc": "Crea un **Uovo** nel tuo server e lascia che chiunque usi **Server Eggs** lo scopra e lo collezioni."
             },
             "customizable": {
                 "title": "Personalizzabile",
-                "desc": "Configura <b>lingue</b>, <b>privacy</b>, <b>classificazioni</b>, <b>Eggboard</b> e <b>durata delle battaglie</b> per server o per utente."
+                "desc": "Configura **lingue**, **privacy**, **classificazioni**, **Eggboard** e **durata delle battaglie** per server o per utente."
             },
             "friendly": {
                 "title": "Comandi semplici",
-                "desc": "Crea Uova con <code>/crea</code>, ottienile casualmente con <code>/ricevi</code> e consulta <code>/aiuto</code> in qualsiasi momento."
+                "desc": "Crea Uova con `/crea`, ottienile casualmente con `/ricevi` e consulta `/aiuto` in qualsiasi momento."
             },
             "mod": {
                 "title": "Moderazione integrata",
-                "desc": "<b>Segnalazioni globali</b>, <b>classificazioni dei contenuti</b> e <b>filtri per server</b> o <b>per canale</b> ti aiutano a controllare ciò che appare."
+                "desc": "**Segnalazioni globali**, **classificazioni dei contenuti** e **filtri per server** o **per canale** ti aiutano a controllare ciò che appare."
             },
             "extras": {
                 "title": "Battaglie e classifiche",
-                "desc": "<b>Colleziona Uova</b>, vota nelle <b>battaglie</b> della community, sfida gli amici 1v1 e scala le <b>classifiche</b>."
+                "desc": "**Colleziona Uova**, vota nelle **battaglie** della community, sfida gli amici 1v1 e scala le **classifiche**."
             },
             "premium": {
                 "title": "Vantaggi Sostenitore",
-                "desc": "Sostieni Server Eggs per <i>{price}/mese</i> (il prezzo minimo permesso da Discord) per sbloccare il <b>badge 💎 Sostenitore</b>, <b>Uova giornaliere potenziate</b>, <b>25% di probabilità di Uova segrete</b>, un <b>Server Boost</b> e <b>limiti più comodi</b>."
+                "desc": "Sostieni Server Eggs per *{price}/mese* (il prezzo minimo permesso da Discord) per sbloccare il **badge 💎 Sostenitore**, **Uova giornaliere potenziate**, **25% di probabilità di Uova segrete**, un **Server Boost** e **limiti più comodi**."
             }
         },
         "embed": {
@@ -68,7 +73,7 @@
         },
         "cta": {
             "title": "Aggiungi Server Eggs al tuo server",
-            "button": "Aggiungi <b>Server Eggs</b>",
+            "button": "Aggiungi **Server Eggs**",
             "explore": "Esplora le Uova"
         }
     },
@@ -189,7 +194,7 @@
     },
     "footer": {
         "links_label": "Navigazione a piè di pagina",
-        "desc": "<b>Server Eggs</b>, come tutto il software HexaBlue, è libero sotto la <i>GNU General Public License 3.0</i>"
+        "desc": "**Server Eggs**, come tutto il software HexaBlue, è libero sotto la *GNU General Public License 3.0*"
     },
     "explicit": {
         "badge": "18+ Esplicito",
@@ -283,6 +288,12 @@
             "title": "Uovo #{id} - Server Eggs",
             "upvote": "Vota positivo",
             "downvote": "Vota negativo",
+            "vote_error": "Impossibile inviare il voto.",
+            "favorite_error": "Impossibile aggiornare i preferiti.",
+            "showcase_error": "Impossibile aggiornare la vetrina.",
+            "report_error": "Impossibile inviare la segnalazione.",
+            "save_error": "Impossibile salvare le modifiche.",
+            "delete_error": "Impossibile eliminare l'Uovo.",
             "battle_this": "Sfida con questo Uovo",
             "report": "Segnala Uovo",
             "report_placeholder": "Spiega perché questo Uovo viola le regole…",

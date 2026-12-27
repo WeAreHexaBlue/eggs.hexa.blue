@@ -1,10 +1,11 @@
 <script lang="ts">
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
-    import { authClient } from "$lib/auth-client";
+    import { authClient, signInWithDiscord } from "$lib/auth-client";
 
     import { m } from "$lib/paraglide/messages";
     import { localeName, localizedHref } from "$lib/i18n";
+    import { DISCORD_SUPPORT_URL } from "$lib/web-app";
 
     import { fade, slide } from "svelte/transition";
     import { cubicOut } from "svelte/easing";
@@ -25,10 +26,7 @@
 
     async function login() {
         const returnTo = `${page.url.pathname}${page.url.search}` || resolve(localizedHref("/"));
-        await authClient.signIn.social({
-            provider: "discord",
-            callbackURL: returnTo
-        });
+        await signInWithDiscord(returnTo);
     }
 
     async function performLogout() {
@@ -110,11 +108,9 @@
             aria-current={page.route.id?.startsWith("/dashboard") ? "page" : undefined}
             >{m["nav.dash"]()}</a
         >
-        <a
-            href="https://discord.gg/G9vfEZGZnT"
-            target="_blank"
-            rel="noopener noreferrer"
-            onclick={closeMenu}>{m["nav.support"]()}</a
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+        <a href={DISCORD_SUPPORT_URL} target="_blank" rel="noopener noreferrer" onclick={closeMenu}
+            >{m["nav.support"]()}</a
         >
     </span>
 {/snippet}
@@ -136,7 +132,7 @@
                     referrerpolicy="no-referrer"
                 />
             {:else}
-                <span class="" aria-hidden="true">
+                <span aria-hidden="true">
                     {(currentUser.name ?? "?").slice(0, 1).toUpperCase()}
                 </span>
             {/if}

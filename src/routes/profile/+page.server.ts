@@ -24,7 +24,7 @@ export async function load({ locals, request, url, parent }) {
 
     const userRow = await getOrCreateUser(discordId);
     const [statsResult, languages, profiles, showcase, inbox, serverBoost] = await Promise.all([
-        getUserStats(discordId),
+        getUserStats(discordId, { includeSecretHighlights: true }),
         listLanguagesSafe(),
         resolveWebUserProfiles([discordId], { viewerUserId: discordId }),
         listUserShowcaseEggs(discordId, {

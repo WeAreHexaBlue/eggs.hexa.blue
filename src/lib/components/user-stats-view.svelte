@@ -1,6 +1,6 @@
 <script lang="ts">
     import { resolve } from "$app/paths";
-    import { resolveAchievementText } from "$lib/achievements";
+    import { resolveLocalizedText } from "$lib/achievements";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import { getLocale } from "$lib/paraglide/runtime";
@@ -221,7 +221,7 @@
         </h3>
         <div class="badges-grid">
             {#each displayedAchievements as badge (badge.id)}
-                {@const localized = resolveAchievementText(badge, currentLocale)}
+                {@const localized = resolveLocalizedText(badge, currentLocale)}
                 <div
                     class="ach-pill"
                     class:locked={!badge.unlocked}

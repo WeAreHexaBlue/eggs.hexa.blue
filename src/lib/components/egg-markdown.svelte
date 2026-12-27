@@ -15,12 +15,21 @@
         compact?: boolean;
         inlineOnly?: boolean;
         interactive?: boolean;
+        preserveLineBreaks?: boolean;
     }
 
-    let { text, compact = false, inlineOnly = false, interactive = true }: Props = $props();
+    let {
+        text,
+        compact = false,
+        inlineOnly = false,
+        interactive = true,
+        preserveLineBreaks = false
+    }: Props = $props();
 
     const blocks = $derived(inlineOnly ? [] : parseEggMarkdown(text));
-    const inlines = $derived(inlineOnly ? parseEggMarkdownInline(text) : []);
+    const inlines = $derived(
+        inlineOnly ? parseEggMarkdownInline(text, { preserveLineBreaks }) : []
+    );
 
     const revealedIds = new SvelteSet<number>();
     let lastText = "";
@@ -55,6 +64,12 @@
         return Number.isFinite(d.getTime()) ? d.toISOString() : `<t:${unix}>`;
     }
 
+    function ssrTimestampLabel(unix: number): string {
+        const d = new Date(unix * 1000);
+        return Number.isFinite(d.getTime())
+            ? `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`
+            : `<t:${unix}>`;
+    }
     function emojiUrl(node: Extract<EggMarkdownInline, { type: "emoji" }>): string {
         const ext = node.animated ? "gif" : "webp";
         return `https://cdn.discordapp.com/emojis/${node.id}.${ext}?size=48`;
@@ -94,7 +109,7 @@
             >
                 {mounted
                     ? formatDiscordTimestamp(node.unix, node.style)
-                    : isoTimestamp(node.unix).slice(0, 16).replace("T", " ") + " UTC"}
+                    : ssrTimestampLabel(node.unix)}
             </time>
         {:else if node.type === "spoiler"}
             {#if interactive}
@@ -112,14 +127,16 @@
                         onclick={(e) => revealSpoiler(e, node.id)}
                         onkeydown={(e) => spoilerKeydown(e, node.id)}
                     >
-                        <span class="spoiler-concealed">
+                        <span class="spoiler-concealed" inert aria-hidden="true">
                             {@render renderInlines(node.children)}
                         </span>
                     </span>
                 {/if}
             {:else}
                 <span class="md-spoiler-static" aria-label={m["app.common.spoiler"]()}>
-                    <span class="spoiler-concealed">{@render renderInlines(node.children)}</span>
+                    <span class="spoiler-concealed" inert aria-hidden="true">
+                        {@render renderInlines(node.children)}
+                    </span>
                 </span>
             {/if}
         {:else if node.type === "link"}

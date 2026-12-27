@@ -41,7 +41,7 @@ export async function load({ url, parent, depends, cookies }) {
         ? (rawRating as Rating)
         : "";
     const lang = url.searchParams.get("lang")?.trim().toLowerCase() ?? "";
-    const rawTag = url.searchParams.get("tag")?.trim() ?? "";
+    const rawTag = (url.searchParams.get("tag") ?? "").trim().slice(0, 120);
     const tagQuery = parseTagQuery(rawTag);
     const tag = hasTagQueryTerms(tagQuery) ? formatTagQuery(tagQuery) : rawTag;
     const eggboardOnly =

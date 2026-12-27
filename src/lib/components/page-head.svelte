@@ -59,7 +59,7 @@
     const canonicalPath = $derived(normalizePath(page.url.pathname));
     const canonicalUrl = $derived(absoluteUrl(canonicalPath));
 
-    const currentLocale = getLocale();
+    const currentLocale = $derived(getLocale());
     const currentOgLocale = $derived(ogLocale(currentLocale));
 
     const alternates = $derived.by(() => {

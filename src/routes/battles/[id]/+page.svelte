@@ -4,7 +4,7 @@
     import { page } from "$app/state";
     import type { Snapshot } from "./$types";
     import { readApiError } from "$lib/api-error";
-    import { authClient } from "$lib/auth-client";
+    import { signInWithDiscord } from "$lib/auth-client";
     import {
         isPlainPrimaryClick,
         resolveReferrerTarget,
@@ -273,10 +273,7 @@
     }
 
     async function signInHere() {
-        await authClient.signIn.social({
-            provider: "discord",
-            callbackURL: `${page.url.pathname}${page.url.search}`
-        });
+        await signInWithDiscord(`${page.url.pathname}${page.url.search}`);
     }
 
     let returnTarget = $state<string | null>(null);
@@ -566,7 +563,9 @@
                                 {#each data.rematchPoolEggs as item (item.id)}
                                     <option value={String(item.id)}>
                                         #{item.id} — {(item.text
-                                            ? stripEggMarkdown(item.text).slice(0, 60)
+                                            ? stripEggMarkdown(item.text, {
+                                                  utcTimestamps: true
+                                              }).slice(0, 60)
                                             : "") || m["app.common.media_egg"]()} ({ratingLabel(
                                             item.rating
                                         )})
@@ -647,7 +646,7 @@
         </div>
 
         {#if actionError}
-            <p class="error-msg">{actionError}</p>
+            <p class="error-msg" role="alert">{actionError}</p>
         {/if}
 
         <div class="arena-grid">

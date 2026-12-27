@@ -185,12 +185,14 @@
             name="q"
             bind:value={searchQuery}
             oninput={handleSearchInput}
+            aria-label={m["a11y.search"]()}
             placeholder={m["servers.search_placeholder"]()}
             maxlength="80"
             class="field search-field"
         />
         <select
             name="lang"
+            aria-label={m["a11y.filter_language"]()}
             bind:value={selectedLang}
             onchange={() => applyFilters({ replaceState: true })}
             class="field"
@@ -202,6 +204,7 @@
         </select>
         <select
             name="sort"
+            aria-label={m["a11y.filter_sort"]()}
             bind:value={selectedSort}
             onchange={() => applyFilters({ replaceState: true })}
             class="field"
@@ -300,7 +303,7 @@
         </section>
 
         {#if data.totalPages > 1}
-            <nav class="pagination" aria-label="Pagination">
+            <nav class="pagination" aria-label={m["a11y.pagination"]()}>
                 {#if data.page > 1}
                     <a href={resolve(pageHref(data.page - 1) as "/")} class="btn-muted">
                         ← {m["app.common.previous"]()}

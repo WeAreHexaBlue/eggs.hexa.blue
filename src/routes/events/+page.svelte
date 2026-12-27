@@ -20,8 +20,18 @@
     onMount(() => {
         mounted = true;
         nowMs = Date.now();
+        const targetTimes = [
+            ...data.activeCards.map((c) => Date.parse(c.event.ends_at)),
+            ...data.extraActive.map((e) => Date.parse(e.ends_at)),
+            ...data.upcoming.map((e) => Date.parse(e.starts_at))
+        ].filter((t) => Number.isFinite(t) && t > nowMs);
+        if (targetTimes.length === 0) return;
+        const maxEndMs = Math.max(...targetTimes);
         const timer = setInterval(() => {
             nowMs = Date.now();
+            if (nowMs >= maxEndMs) {
+                clearInterval(timer);
+            }
         }, 1000);
         return () => clearInterval(timer);
     });

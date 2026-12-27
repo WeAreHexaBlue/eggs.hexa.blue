@@ -2,7 +2,12 @@
     "a11y": {
         "skip": "Skip to content",
         "language": "Language",
-        "account": "Account"
+        "account": "Account",
+        "pagination": "Pagination",
+        "search": "Search",
+        "filter_rating": "Filter by content rating",
+        "filter_language": "Filter by language",
+        "filter_sort": "Sort order"
     },
     "seggs": "Server Eggs",
     "seggs_short": "Eggs",
@@ -31,36 +36,36 @@
     },
     "back": "Back",
     "home": {
-        "hero": "A silly <b>content-sharing Discord bot</b> that <b>grows your community</b>.",
+        "hero": "A silly **content-sharing Discord bot** that **grows your community**.",
         "about": {
             "title": "About Server Eggs",
-            "desc": "<b>Server Eggs</b> lets members create and share content called \"<b>Egg</b>s\"—text, media, or both.<br />Eggs appear across every server with the bot, and Eggs from <b>public servers</b> include an invite to help grow your community."
+            "desc": "**Server Eggs** lets members create and share content called \"**Egg**s\"—text, media, or both.\nEggs appear across every server with the bot, and Eggs from **public servers** include an invite to help grow your community."
         },
         "features": {
             "title": "Features",
             "fun": {
                 "title": "Share across servers",
-                "desc": "Create an <b>Egg</b> in your server and let anyone using <b>Server Eggs</b> discover and collect it."
+                "desc": "Create an **Egg** in your server and let anyone using **Server Eggs** discover and collect it."
             },
             "customizable": {
                 "title": "Customizable",
-                "desc": "Configure <b>languages</b>, <b>privacy</b>, <b>content ratings</b>, <b>Eggboard</b>, and <b>battle timers</b> per server or per user."
+                "desc": "Configure **languages**, **privacy**, **content ratings**, **Eggboard**, and **battle timers** per server or per user."
             },
             "friendly": {
                 "title": "Simple commands",
-                "desc": "Create Eggs with <code>/create</code>, collect random ones with <code>/get</code>, and check <code>/help</code> anytime."
+                "desc": "Create Eggs with `/create`, collect random ones with `/get`, and check `/help` anytime."
             },
             "mod": {
                 "title": "Built-in moderation",
-                "desc": "<b>Global reports</b>, <b>content ratings</b>, and <b>per-server</b> or <b>per-channel filters</b> keep your server in control of what appears."
+                "desc": "**Global reports**, **content ratings**, and **per-server** or **per-channel filters** keep your server in control of what appears."
             },
             "extras": {
                 "title": "Battles & leaderboards",
-                "desc": "<b>Collect Eggs</b>, vote in community <b>battles</b>, challenge friends 1v1, and climb the <b>leaderboards</b>."
+                "desc": "**Collect Eggs**, vote in community **battles**, challenge friends 1v1, and climb the **leaderboards**."
             },
             "premium": {
                 "title": "Supporter perks",
-                "desc": "Support Server Eggs for <i>{price}/mo</i> (Discord's minimum price) to unlock a <b>💎 Supporter badge</b>, <b>daily Egg upgrades</b>, <b>25% Secret Egg odds</b>, a <b>Server Boost</b>, and <b>relaxed rate-limits</b>.",
+                "desc": "Support Server Eggs for *{price}/mo* (Discord's minimum price) to unlock a **💎 Supporter badge**, **daily Egg upgrades**, **25% Secret Egg odds**, a **Server Boost**, and **relaxed rate-limits**.",
                 "cta": "View Supporter perks"
             }
         },
@@ -74,7 +79,7 @@
         },
         "cta": {
             "title": "Add Server Eggs to your server",
-            "button": "Add <b>Server Eggs</b>",
+            "button": "Add **Server Eggs**",
             "explore": "Explore Eggs"
         }
     },
@@ -238,7 +243,7 @@
     },
     "footer": {
         "links_label": "Footer navigation",
-        "desc": "<b>Server Eggs</b>, like all HexaBlue software, is free under the <i>GNU General Public License 3.0</i>"
+        "desc": "**Server Eggs**, like all HexaBlue software, is free under the *GNU General Public License 3.0*"
     },
     "explicit": {
         "badge": "18+ Explicit",
@@ -362,6 +367,12 @@
             "title": "Egg #{id} - Server Eggs",
             "upvote": "Upvote",
             "downvote": "Downvote",
+            "vote_error": "Could not cast vote.",
+            "favorite_error": "Could not update favorite.",
+            "showcase_error": "Could not update Showcase.",
+            "report_error": "Could not send report.",
+            "save_error": "Could not save changes.",
+            "delete_error": "Could not delete Egg.",
             "favorite": "Favorite",
             "favorited": "Favorited",
             "favorited_notice": "Saved to your private Favorites.",

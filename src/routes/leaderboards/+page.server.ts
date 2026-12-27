@@ -1,5 +1,6 @@
 import { inArray } from "drizzle-orm";
 
+import { truncateDiscordMarkdown } from "$lib/page-head";
 import { db } from "$lib/server/db";
 import { egg, type Rating } from "$lib/server/db/bot-schema";
 import {
@@ -138,7 +139,9 @@ export async function load({ url, parent }) {
             eggboard: row.eggboard,
             snippet: hiddenText
                 ? null
-                : (row.text?.replace(/\|\|[\s\S]*?\|\|/g, "[spoiler]").slice(0, 240) ?? null),
+                : row.text
+                  ? truncateDiscordMarkdown(row.text, 240)
+                  : null,
             linkable: !row.secret && !hiddenByExplicit
         };
     }

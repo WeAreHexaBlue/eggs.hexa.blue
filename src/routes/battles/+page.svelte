@@ -4,7 +4,7 @@
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import { readApiError } from "$lib/api-error";
-    import { authClient } from "$lib/auth-client";
+    import { signInWithDiscord } from "$lib/auth-client";
     import { hasPlayingVideo, startAutoRefresh, type AutoRefreshHandle } from "$lib/auto-refresh";
     import { localizedHref, ratingLabel } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
@@ -209,10 +209,7 @@
     }
 
     async function signInHere() {
-        await authClient.signIn.social({
-            provider: "discord",
-            callbackURL: `${page.url.pathname}${page.url.search}`
-        });
+        await signInWithDiscord(`${page.url.pathname}${page.url.search}`);
     }
 
     function tabHref(nextTab: "open" | "finished" | "all" | "challenges"): string {
@@ -378,7 +375,7 @@
                 </label>
             {/if}
             {#if publicError}
-                <p class="error-msg">{publicError}</p>
+                <p class="error-msg" role="alert">{publicError}</p>
             {/if}
             <div class="flex flex-wrap justify-end gap-2">
                 <button type="button" class="btn-muted" onclick={() => (publicOpen = false)}>
@@ -405,7 +402,10 @@
                         {#each data.poolEggs as item (item.id)}
                             <option value={String(item.id)}>
                                 #{item.id} — {(item.text
-                                    ? stripEggMarkdown(item.text).slice(0, 60)
+                                    ? stripEggMarkdown(item.text, { utcTimestamps: true }).slice(
+                                          0,
+                                          60
+                                      )
                                     : "") || m["app.common.media_egg"]()} ({ratingLabel(
                                     item.rating
                                 )})
@@ -425,7 +425,7 @@
                 </label>
             </div>
             {#if challengeError}
-                <p class="error-msg">{challengeError}</p>
+                <p class="error-msg" role="alert">{challengeError}</p>
             {/if}
             {#if createdChallenge}
                 <div class="invite-ready">
@@ -493,7 +493,7 @@
         {:else}
             <div class="challenges-stack">
                 {#if challengeError}
-                    <p class="error-msg">{challengeError}</p>
+                    <p class="error-msg" role="alert">{challengeError}</p>
                 {/if}
                 {#if data.challenges.outgoing.length > 0}
                     <section class="grid gap-3">

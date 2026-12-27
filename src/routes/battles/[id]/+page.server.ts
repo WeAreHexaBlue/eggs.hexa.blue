@@ -35,6 +35,31 @@ export async function load({ params, parent }) {
         !showExplicit &&
         (rawBattle.egg_a?.rating === "EXPLICIT" || rawBattle.egg_b?.rating === "EXPLICIT");
 
+    if (blockedByExplicit) {
+        const redactedBattle = redactBattleForViewer(rawBattle, {
+            viewerUserId,
+            isGlobalMod: viewerIsGlobalMod,
+            showExplicit: false
+        });
+        return {
+            battle: {
+                ...redactedBattle,
+                user_a_id: null,
+                user_b_id: null,
+                winner_user_id: null,
+                egg_a: null,
+                egg_b: null
+            },
+            blockedByExplicit: true,
+            isWinner: false,
+            isChallenge: Boolean(rawBattle.user_a_id && rawBattle.user_b_id),
+            isParticipant: false,
+            rematchPoolEggs: [] as SerializedEgg[],
+            profiles: {} as Record<string, WebUserProfile>,
+            originGuild: null
+        };
+    }
+
     const [resolvedProfiles, guilds, collectedEggIds] = await Promise.all([
         resolveWebUserProfiles(
             [

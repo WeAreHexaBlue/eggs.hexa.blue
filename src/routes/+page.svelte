@@ -4,6 +4,7 @@
     import { localizedHref } from "$lib/i18n";
     import { DISCORD_DISCOVERY_URL, DISCORD_SUPPORT_URL, GITHUB_REPO_URL } from "$lib/web-app";
 
+    import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import PageHead from "$lib/components/page-head.svelte";
 
     import seggs from "$lib/assets/seggs.svg";
@@ -65,8 +66,7 @@
         <div class="cta-row">
             <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
             <a class="cta" href={DISCORD_DISCOVERY_URL} target="_blank" rel="noopener">
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                {@html m["home.cta.button"]()}
+                <EggMarkdown text={m["home.cta.button"]()} inlineOnly interactive={false} />
             </a>
             <a class="cta cta-secondary" href={resolve(localizedHref("/eggs") as "/")}>
                 {m["home.cta.explore"]()}
@@ -78,8 +78,7 @@
         <span class="herosect">
             <h1 class="hero">{m.seggs()}</h1>
             <p class="text-lg sm:text-xl">
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                {@html m["home.hero"]()}
+                <EggMarkdown text={m["home.hero"]()} inlineOnly interactive={false} />
             </p>
             {@render ctabtn()}
         </span>
@@ -114,8 +113,14 @@
 
     <section id="about" class="sect">
         <h2>{m["home.about.title"]()}</h2>
-        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        <p>{@html m["home.about.desc"]()}</p>
+        <p>
+            <EggMarkdown
+                text={m["home.about.desc"]()}
+                inlineOnly
+                interactive={false}
+                preserveLineBreaks
+            />
+        </p>
     </section>
 
     <section id="features" class="sect">
@@ -123,33 +128,55 @@
         <span class="spangrid grid-cols-1 xl:grid-cols-3">
             <span>
                 <h3>{m["home.features.fun.title"]()}</h3>
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                <p>{@html m["home.features.fun.desc"]()}</p>
+                <p>
+                    <EggMarkdown text={m["home.features.fun.desc"]()} inlineOnly interactive={false} />
+                </p>
             </span>
             <span>
                 <h3>{m["home.features.customizable.title"]()}</h3>
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                <p>{@html m["home.features.customizable.desc"]()}</p>
+                <p>
+                    <EggMarkdown
+                        text={m["home.features.customizable.desc"]()}
+                        inlineOnly
+                        interactive={false}
+                    />
+                </p>
             </span>
             <span>
                 <h3>{m["home.features.friendly.title"]()}</h3>
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                <p>{@html m["home.features.friendly.desc"]()}</p>
+                <p>
+                    <EggMarkdown
+                        text={m["home.features.friendly.desc"]()}
+                        inlineOnly
+                        interactive={false}
+                    />
+                </p>
             </span>
             <span>
                 <h3>{m["home.features.mod.title"]()}</h3>
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                <p>{@html m["home.features.mod.desc"]()}</p>
+                <p>
+                    <EggMarkdown text={m["home.features.mod.desc"]()} inlineOnly interactive={false} />
+                </p>
             </span>
             <span>
                 <h3>{m["home.features.extras.title"]()}</h3>
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                <p>{@html m["home.features.extras.desc"]()}</p>
+                <p>
+                    <EggMarkdown
+                        text={m["home.features.extras.desc"]()}
+                        inlineOnly
+                        interactive={false}
+                    />
+                </p>
             </span>
             <span>
                 <h3>{m["home.features.premium.title"]()}</h3>
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                <p>{@html m["home.features.premium.desc"]({ price: data.supporterPrice })}</p>
+                <p>
+                    <EggMarkdown
+                        text={m["home.features.premium.desc"]({ price: data.supporterPrice })}
+                        inlineOnly
+                        interactive={false}
+                    />
+                </p>
                 <a class="premium-link" href={resolve(localizedHref("/supporter") as "/")}>
                     {m["home.features.premium.cta"]()} →
                 </a>

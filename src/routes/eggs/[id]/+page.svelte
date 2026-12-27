@@ -10,7 +10,7 @@
         resolveReturnTarget,
         type BackNavSnapshot
     } from "$lib/back-nav";
-    import { localizedHref, ratingLabel, resolveLocalizedText } from "$lib/i18n";
+    import { badgeLabel, localizedHref, ratingLabel, resolveLocalizedText } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import { getLocale } from "$lib/paraglide/runtime";
     import type { Rating } from "$lib/server/db/bot-schema";
@@ -20,13 +20,7 @@
         hexToIntColor,
         truncateDiscordMarkdown
     } from "$lib/page-head";
-    import {
-        classifyWebMedia,
-        eggAccentHex,
-        eggBadges,
-        isSafeHttpUrl,
-        type EggBadge
-    } from "$lib/web-app";
+    import { classifyWebMedia, eggAccentHex, eggBadges, isSafeHttpUrl } from "$lib/web-app";
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import EggMedia from "$lib/components/egg-media.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
@@ -220,6 +214,13 @@
     let manageError = $state<string | null>(null);
 
     $effect(() => {
+        void data.egg;
+        void data.carton;
+        voteOverride = null;
+        cartonOverride = null;
+    });
+
+    $effect(() => {
         void egg.id;
         editOpen = false;
         reportOpen = false;
@@ -243,17 +244,10 @@
         editOpen = !editOpen;
     }
 
-    function badgeLabel(key: EggBadge["key"]): string {
-        if (key === "eggboard") return m["eggs.badges.eggboard"]();
-        if (key === "secret") return m["eggs.badges.secret"]();
-        if (key === "explicit") return m["eggs.badges.explicit"]();
-        if (key === "questionable") return m["eggs.badges.questionable"]();
-        return m["eggs.badges.pending"]();
-    }
-
     async function castVote(value: -1 | 1) {
         if (!data.viewerDiscordId || voting) return;
         voting = true;
+        manageError = null;
         try {
             const res = await fetch(`/api/v1/eggs/${egg.id}/vote`, {
                 method: "POST",
@@ -267,11 +261,11 @@
                 };
                 voteOverride = { id: egg.id, score: payload.vote_score, myVote: payload.my_vote };
             } else {
-                const err = await readApiError(res, "Could not cast vote.");
+                const err = await readApiError(res, m["eggs.detail.vote_error"]());
                 manageError = err.message;
             }
         } catch {
-            manageError = "Could not cast vote.";
+            manageError = m["eggs.detail.vote_error"]();
         } finally {
             voting = false;
         }
@@ -288,7 +282,7 @@
                 method: nextFav ? "POST" : "DELETE"
             });
             if (!res.ok) {
-                const err = await readApiError(res, "Could not update favorite.");
+                const err = await readApiError(res, m["eggs.detail.favorite_error"]());
                 manageError = err.message;
                 return;
             }
@@ -303,7 +297,7 @@
                 ? m["eggs.detail.favorited_notice"]()
                 : m["eggs.detail.unfavorited_notice"]();
         } catch {
-            manageError = "Could not update favorite.";
+            manageError = m["eggs.detail.favorite_error"]();
         } finally {
             togglingFavorite = false;
         }
@@ -320,7 +314,7 @@
                 method: nextPin ? "POST" : "DELETE"
             });
             if (!res.ok) {
-                const err = await readApiError(res, "Could not update Showcase.");
+                const err = await readApiError(res, m["eggs.detail.showcase_error"]());
                 manageError = err.message;
                 return;
             }
@@ -343,7 +337,7 @@
                   })
                 : m["eggs.detail.unpinned_notice"]();
         } catch {
-            manageError = "Could not update Showcase.";
+            manageError = m["eggs.detail.showcase_error"]();
         } finally {
             togglingPin = false;
         }
@@ -365,11 +359,11 @@
                 reportReason = "";
                 reportOpen = false;
             } else {
-                const err = await readApiError(res, "Could not send report.");
+                const err = await readApiError(res, m["eggs.detail.report_error"]());
                 reportStatus = err.message;
             }
         } catch {
-            reportStatus = "Could not send report.";
+            reportStatus = m["eggs.detail.report_error"]();
         } finally {
             reporting = false;
         }
@@ -384,8 +378,7 @@
             const trimmedLink = editLink.trim();
             const linkChanged = trimmedLink !== (egg.attach_link ?? "");
             const shouldClearAttachment =
-                clearAttachment ||
-                (Boolean(egg.attach_link) && !trimmedLink && !egg.media_filename);
+                clearAttachment || (Boolean(egg.attach_link) && !trimmedLink);
             const payload: Record<string, unknown> = {
                 text: editText.trim() || null,
                 clear_attachment: shouldClearAttachment,
@@ -405,14 +398,14 @@
                 body: JSON.stringify(payload)
             });
             if (!res.ok) {
-                const err = await readApiError(res, "Could not save changes.");
+                const err = await readApiError(res, m["eggs.detail.save_error"]());
                 manageError = err.message;
                 return;
             }
             editOpen = false;
             await invalidateAll();
         } catch {
-            manageError = "Could not save changes.";
+            manageError = m["eggs.detail.save_error"]();
         } finally {
             saving = false;
         }
@@ -427,12 +420,12 @@
             if (res.ok) {
                 await goto(resolve(backHref as "/"), { replaceState: true });
             } else {
-                const err = await readApiError(res, "Could not delete Egg.");
+                const err = await readApiError(res, m["eggs.detail.delete_error"]());
                 manageError = err.message;
                 confirmDelete = false;
             }
         } catch {
-            manageError = "Could not delete Egg.";
+            manageError = m["eggs.detail.delete_error"]();
             confirmDelete = false;
         } finally {
             deleting = false;
@@ -627,15 +620,15 @@
             </div>
 
             {#if cartonNotice}
-                <p class="status-note">{cartonNotice}</p>
+                <p class="status-note" role="status">{cartonNotice}</p>
             {/if}
 
             {#if reportStatus}
-                <p class="status-note">{reportStatus}</p>
+                <p class="status-note" role="status">{reportStatus}</p>
             {/if}
 
             {#if manageError}
-                <p class="error-note">{manageError}</p>
+                <p class="error-note" role="alert">{manageError}</p>
             {/if}
 
             {#if reportOpen}
@@ -803,7 +796,7 @@
                     <p class="muted mt-1 text-xs">
                         {m["eggs.detail.created_at"]()}: {mounted
                             ? new Date(egg.created_at).toLocaleDateString()
-                            : new Date(egg.created_at).toISOString().slice(0, 10)}
+                            : egg.created_at.slice(0, 10)}
                     </p>
                 </div>
             </div>

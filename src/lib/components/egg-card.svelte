@@ -1,12 +1,12 @@
 <script lang="ts">
     import { untrack } from "svelte";
     import { resolve } from "$app/paths";
-    import { localizedHref, resolveLocalizedText } from "$lib/i18n";
+    import { badgeLabel, localizedHref, resolveLocalizedText } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import { getLocale } from "$lib/paraglide/runtime";
     import type { SerializedEgg } from "$lib/server/services/eggs";
     import type { WebUserProfile } from "$lib/server/web-profiles";
-    import { eggAccentHex, eggBadges, type EggBadge } from "$lib/web-app";
+    import { eggAccentHex, eggBadges } from "$lib/web-app";
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import EggMedia from "$lib/components/egg-media.svelte";
     import SupporterBadge from "$lib/components/supporter-badge.svelte";
@@ -29,11 +29,13 @@
 
     let voteOverride = $state<{ id: number; score: number; myVote: -1 | 0 | 1 } | null>(null);
     let voting = $state(false);
+    let voteError = $state<string | null>(null);
 
     $effect(() => {
         void egg;
         if (untrack(() => !voting)) {
             voteOverride = null;
+            voteError = null;
         }
     });
 
@@ -55,17 +57,10 @@
     );
     const badges = $derived(eggBadges(egg));
 
-    function badgeLabel(key: EggBadge["key"]): string {
-        if (key === "eggboard") return m["eggs.badges.eggboard"]();
-        if (key === "secret") return m["eggs.badges.secret"]();
-        if (key === "explicit") return m["eggs.badges.explicit"]();
-        if (key === "questionable") return m["eggs.badges.questionable"]();
-        return m["eggs.badges.pending"]();
-    }
-
     async function castVote(value: -1 | 1) {
         if (!canVote || voting) return;
         voting = true;
+        voteError = null;
         try {
             const res = await fetch(`/api/v1/eggs/${egg.id}/vote`, {
                 method: "POST",
@@ -78,9 +73,14 @@
                     my_vote: -1 | 0 | 1;
                 };
                 voteOverride = { id: egg.id, score: data.vote_score, myVote: data.my_vote };
+            } else {
+                const payload = (await res.json().catch(() => null)) as {
+                    error?: { message?: string };
+                } | null;
+                voteError = payload?.error?.message ?? m["eggs.detail.vote_error"]();
             }
         } catch {
-            // Keep existing score when request fails
+            voteError = m["eggs.detail.vote_error"]();
         } finally {
             voting = false;
         }
@@ -201,6 +201,9 @@
                 ⚔️ {egg.battle_wins_count}
             </span>
         </div>
+        {#if voteError}
+            <p class="vote-error" role="alert">{voteError}</p>
+        {/if}
     </footer>
 </article>
 
@@ -332,5 +335,9 @@
 
     .chip {
         @apply inline-flex items-center gap-1 text-xs font-semibold text-gray-300;
+    }
+
+    .vote-error {
+        @apply basis-full text-right text-[11px] font-semibold text-red-300;
     }
 </style>

@@ -17,7 +17,6 @@ const MAX_MEDIA_DESCRIPTION_LENGTH = 1024;
 const MAX_GALLERY_ITEMS = 10;
 const MAX_ACTION_ROW_BUTTONS = 5;
 
-const DISCORD_TIMESTAMP_RE = /<t:(-?\d{1,13})(?::([tTdDfFR]))?>/g;
 const textEncoder = new TextEncoder();
 
 export type EmbedButton = {
@@ -182,22 +181,7 @@ export function truncateDiscordMarkdown(text: string, maxChars: number): string 
 
 export function toPlainDescription(markdown: string): string {
     if (!markdown) return "";
-    const withUtcTimestamps = markdown.replace(
-        DISCORD_TIMESTAMP_RE,
-        (match, rawUnix: string, style?: string) => {
-            const unix = Number(rawUnix);
-            if (!Number.isFinite(unix)) return match;
-            const date = new Date(unix * 1000);
-            if (!Number.isFinite(date.getTime())) return match;
-            const iso = date.toISOString();
-            if (style === "d" || style === "D") {
-                return iso.slice(0, 10);
-            }
-            return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
-        }
-    );
-
-    return stripEggMarkdown(withUtcTimestamps).replace(/\s+/g, " ").trim();
+    return stripEggMarkdown(markdown, { utcTimestamps: true }).replace(/\s+/g, " ").trim();
 }
 
 export function truncateMetaDescription(plain: string, maxLen = 160): string {

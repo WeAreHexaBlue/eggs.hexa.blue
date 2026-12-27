@@ -10,6 +10,16 @@
     }
 
     let { open, onClose, onConfirm }: Props = $props();
+    let dialogEl = $state<HTMLDialogElement | null>(null);
+
+    $effect(() => {
+        if (!dialogEl) return;
+        if (open) {
+            if (!dialogEl.open) dialogEl.showModal();
+        } else if (dialogEl.open) {
+            dialogEl.close();
+        }
+    });
 
     async function confirmEnable() {
         setExplicitCookie(true);
@@ -18,51 +28,55 @@
         onClose();
     }
 
-    function handleKeydown(e: KeyboardEvent) {
-        if (open && e.key === "Escape") {
+    function handleCancel(e: Event) {
+        e.preventDefault();
+        onClose();
+    }
+
+    function handleBackdropClick(e: MouseEvent) {
+        if (e.target === dialogEl) {
             onClose();
         }
     }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
-{#if open}
-    <div
-        class="backdrop"
-        role="presentation"
-        onclick={(e) => {
-            if (e.target === e.currentTarget) onClose();
-        }}
-    >
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="explicit-modal-title">
-            <div class="header">
-                <span class="pill">18+</span>
-                <h2 id="explicit-modal-title">{m["explicit.modal_title"]()}</h2>
-            </div>
-            <p class="desc">{m["explicit.modal_desc"]()}</p>
-            <div class="actions">
-                <button type="button" class="btn-secondary" onclick={onClose}>
-                    {m["explicit.modal_cancel"]()}
-                </button>
-                <button type="button" class="btn-danger" onclick={confirmEnable}>
-                    {m["explicit.modal_confirm"]()}
-                </button>
-            </div>
+<dialog
+    bind:this={dialogEl}
+    class="modal"
+    aria-labelledby="explicit-modal-title"
+    oncancel={handleCancel}
+    onclick={handleBackdropClick}
+>
+    <div class="modal-body">
+        <div class="header">
+            <span class="pill">18+</span>
+            <h2 id="explicit-modal-title">{m["explicit.modal_title"]()}</h2>
+        </div>
+        <p class="desc">{m["explicit.modal_desc"]()}</p>
+        <div class="actions">
+            <button type="button" class="btn-secondary" onclick={onClose}>
+                {m["explicit.modal_cancel"]()}
+            </button>
+            <button type="button" class="btn-danger" onclick={confirmEnable}>
+                {m["explicit.modal_confirm"]()}
+            </button>
         </div>
     </div>
-{/if}
+</dialog>
 
 <style lang="postcss">
     @reference "../../base.css";
 
-    .backdrop {
-        @apply fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm;
+    .modal {
+        @apply m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-red-400/40 bg-mist-900 p-0 text-white shadow-2xl;
+
+        &::backdrop {
+            @apply bg-black/75 backdrop-blur-sm;
+        }
     }
 
-    .modal {
-        @apply w-full max-w-md rounded-2xl border border-red-400/40 bg-mist-900 p-6 shadow-2xl;
-        @apply grid gap-4 text-left;
+    .modal-body {
+        @apply grid gap-4 p-6 text-left;
     }
 
     .header {
