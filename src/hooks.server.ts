@@ -47,16 +47,41 @@ function isApiV1Request(event: Parameters<Handle>[0]["event"]): boolean {
     return Boolean(event.route.id?.startsWith("/api/v1/"));
 }
 
+function safeConfiguredOrigin(): string | null {
+    const raw = env.ORIGIN?.trim();
+    if (!raw) return null;
+    try {
+        return new URL(raw).origin;
+    } catch {
+        return null;
+    }
+}
+
+function isHttpsRequest(event: Parameters<Handle>[0]["event"]): boolean {
+    if (event.url.protocol === "https:") return true;
+    const forwarded = event.request.headers.get("x-forwarded-proto");
+    if (!forwarded) return false;
+    const first = forwarded.split(",", 1)[0]?.trim().toLowerCase();
+    return first === "https";
+}
+
+function isSessionSkippedPath(pathname: string): boolean {
+    return (
+        pathname === "/api/v1/health" ||
+        pathname === "/sitemap.xml" ||
+        pathname === "/api/auth" ||
+        pathname.startsWith("/api/auth/")
+    );
+}
+
 const handleSecurityAndCsrf: Handle = async ({ event, resolve }) => {
-    const isHttps =
-        event.url.protocol === "https:" ||
-        event.request.headers.get("x-forwarded-proto") === "https";
+    const isHttps = isHttpsRequest(event);
     const isBot = isBotRequest(event.request);
     event.locals.isBot = isBot;
     if (isApiV1Request(event) && STATE_CHANGING_METHODS.has(event.request.method) && !isBot) {
         const origin = event.request.headers.get("origin");
         const fetchSite = event.request.headers.get("sec-fetch-site");
-        const configuredOrigin = env.ORIGIN?.trim() ? new URL(env.ORIGIN).origin : null;
+        const configuredOrigin = safeConfiguredOrigin();
         const allowed = origin
             ? origin === event.url.origin ||
               (configuredOrigin !== null && origin === configuredOrigin)
@@ -95,20 +120,14 @@ const handleParaglide: Handle = ({ event, resolve }) => {
 };
 
 const handleBetterAuth: Handle = async ({ event, resolve }) => {
-    if (!event.locals.isBot) {
+    const pathname = event.url.pathname;
+    if (!event.locals.isBot && !isSessionSkippedPath(pathname)) {
         const session = await auth.api.getSession({ headers: event.request.headers });
 
         if (session) {
             event.locals.session = session.session;
             event.locals.user = session.user;
         }
-    }
-
-    if (
-        !building &&
-        (event.url.pathname === "/api/auth" || event.url.pathname.startsWith("/api/auth/"))
-    ) {
-        return auth.handler(event.request);
     }
 
     return svelteKitHandler({ event, resolve, auth, building });

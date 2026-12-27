@@ -1,25 +1,12 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import type { MediaContentType } from "./media-ffmpeg";
+import { AUDIO_UPLOAD_EXTS, EXT_TO_MIME } from "$lib/media-types";
+import type { MediaContentType } from "./media-format";
 
-export const EXT_TO_MIME: Record<string, string> = {
-    ".webp": "image/webp",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".gif": "image/gif",
-    ".mp4": "video/mp4",
-    ".webm": "video/webm",
-    ".mp3": "audio/mpeg",
-    ".ogg": "audio/ogg",
-    ".wav": "audio/wav",
-    ".opus": "audio/opus",
-    ".m4a": "audio/mp4"
-};
-
-export const AUDIO_EXTS = new Set([".mp3", ".ogg", ".wav", ".opus", ".m4a"]);
+export { EXT_TO_MIME };
+export const AUDIO_EXTS = AUDIO_UPLOAD_EXTS;
 
 const SAFE_IMAGE_MIMES = new Set([
     "image/webp",
@@ -42,6 +29,10 @@ const SAFE_AUDIO_MIMES = new Set([
     "audio/x-m4a",
     "audio/aac"
 ]);
+
+function defaultMediaDir(): string | null {
+    return process.env.MEDIA_PATH?.trim() || null;
+}
 
 export function getContentType(
     filenameOrUrl: string,
@@ -85,7 +76,8 @@ export function isAudioFilename(filename: string): boolean {
 }
 
 export function isAudioUrl(url: string): boolean {
-    if (!url.startsWith("http://") && !url.startsWith("https://")) return false;
+    const lowered = url.toLowerCase();
+    if (!lowered.startsWith("http://") && !lowered.startsWith("https://")) return false;
     return isAudioFilename(url);
 }
 
@@ -127,6 +119,17 @@ export function playableMediaFilename(
     return null;
 }
 
+function isRealPathInsideDir(target: string, resolvedDir: string): boolean {
+    if (!existsSync(target)) return true;
+    try {
+        const realDir = realpathSync(resolvedDir);
+        const realTarget = realpathSync(target);
+        return realTarget.startsWith(`${realDir}${path.sep}`);
+    } catch {
+        return false;
+    }
+}
+
 export function resolveSafeMediaFileInDir(filename: string, mediaDir: string): string | null {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,139}$/.test(filename)) return null;
     if (filename.includes("..")) return null;
@@ -135,36 +138,32 @@ export function resolveSafeMediaFileInDir(filename: string, mediaDir: string): s
     const target = path.resolve(resolvedDir, filename);
 
     if (!target.startsWith(`${resolvedDir}${path.sep}`)) return null;
+    if (!isRealPathInsideDir(target, resolvedDir)) return null;
     return target;
 }
 
 export function resolveExistingMediaPath(
     attachPath: string | null | undefined,
-    mediaDir: string | null = process.env.MEDIA_PATH?.trim() || null
+    mediaDir: string | null = defaultMediaDir()
 ): string | null {
-    if (!attachPath) return null;
-    if (path.isAbsolute(attachPath) && existsSync(attachPath)) {
-        try {
-            if (statSync(attachPath).isFile()) return attachPath;
-        } catch {
-            // Fall through to mediaDir lookup
-        }
-    }
+    if (!attachPath || !mediaDir) return null;
 
     const filename = mediaFilenameFromPath(attachPath);
-    if (filename && mediaDir) {
-        const resolved = resolveSafeMediaFileInDir(filename, mediaDir);
-        if (resolved && existsSync(resolved)) {
-            return resolved;
-        }
-    }
+    if (!filename) return null;
 
-    return null;
+    const resolved = resolveSafeMediaFileInDir(filename, mediaDir);
+    if (!resolved || !existsSync(resolved)) return null;
+
+    try {
+        return statSync(resolved).isFile() ? resolved : null;
+    } catch {
+        return null;
+    }
 }
 
 export async function readMediaFile(
     attachPath: string | null | undefined,
-    mediaDir: string | null = process.env.MEDIA_PATH?.trim() || null
+    mediaDir: string | null = defaultMediaDir()
 ): Promise<Buffer | null> {
     const target = resolveExistingMediaPath(attachPath, mediaDir);
     if (!target) return null;

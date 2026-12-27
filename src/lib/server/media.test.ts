@@ -30,7 +30,7 @@ import {
 import { isPrivateOrReservedIp } from "./media-ip";
 
 describe("media file resolution", () => {
-    it("reads existing paths directly and falls back to MEDIA_PATH for legacy paths", async () => {
+    it("resolves files strictly inside MEDIA_PATH and rejects paths outside it", async () => {
         const root = await mkdtemp(path.join(tmpdir(), "seggs-media-test-"));
         const mediaDir = path.join(root, "media");
         const directDir = path.join(root, "direct");
@@ -48,9 +48,11 @@ describe("media file resolution", () => {
 
             process.env.MEDIA_PATH = mediaDir;
 
-            assert.equal(resolveExistingMediaPath(directPath), directPath);
-            assert.deepEqual(await readMediaFile(directPath), Buffer.from("direct-bytes"));
+            // Arbitrary absolute paths outside MEDIA_PATH must be rejected.
+            assert.equal(resolveExistingMediaPath(directPath), null);
+            assert.equal(await readMediaFile(directPath), null);
 
+            // Legacy paths pointing at filenames inside MEDIA_PATH still resolve safely.
             const legacyPath = "/old/bot/media/1234567890.webp";
             assert.equal(resolveExistingMediaPath(legacyPath), migratedFile);
             assert.deepEqual(await readMediaFile(legacyPath), Buffer.from("migrated-bytes"));

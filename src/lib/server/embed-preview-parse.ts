@@ -1,5 +1,6 @@
+import { escapeDiscordMarkdown } from "$lib/discord-markdown";
+import { isSafeHttpUrl } from "$lib/media-types";
 import type { EggEmbedPreview } from "./db/bot-schema";
-import { escapeDiscordMarkdown } from "./discord-egg-blocks";
 
 export const SUPPORTED_FILETYPE_REGEX =
     /\.(gif|png|jpg|jpeg|webp|mp4|webm|mp3|ogg|wav|opus|m4a)(?:[?#].*)?$/i;
@@ -49,10 +50,10 @@ export function unescapeHtmlEntities(value: string): string {
 export function sanitizeHttpUrl(
     rawUrl: string | null | undefined,
     baseUrl?: string,
-    opts: { disallowSvg?: boolean } = {}
+    opts: { disallowSvg?: boolean; unescape?: boolean } = {}
 ): string | null {
     if (!rawUrl) return null;
-    const trimmed = unescapeHtmlEntities(rawUrl.trim());
+    const trimmed = opts.unescape ? unescapeHtmlEntities(rawUrl.trim()) : rawUrl.trim();
     if (!trimmed) return null;
 
     if (baseUrl && !/^(?:https?:\/\/|\/\/|\/|\.\.?\/)/i.test(trimmed)) {
@@ -67,11 +68,12 @@ export function sanitizeHttpUrl(
     }
 
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password) return null;
 
     const finalUrl = parsed.toString();
     if (finalUrl.length > 2000) return null;
 
-    if (opts.disallowSvg && /\.svg(?:[?#].*)?$/i.test(parsed.pathname)) {
+    if (opts.disallowSvg && /\.svgz?$/i.test(parsed.pathname)) {
         return null;
     }
 
@@ -164,7 +166,14 @@ export function extractHtmlMediaAndMeta(
     };
 
     let pendingOgVideo: string | null = null;
+    let pendingOgVideoMime: string | null = null;
     let pendingStreamVideo: string | null = null;
+    let pendingStreamVideoMime: string | null = null;
+
+    const isSupportedVideoMime = (mime: string) => {
+        const lowered = mime.trim().toLowerCase();
+        return lowered.startsWith("video/mp4") || lowered.startsWith("video/webm");
+    };
 
     for (const tagMatch of html.matchAll(/<meta\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi)) {
         const attrs = readTagAttributes(tagMatch[0]);
@@ -180,16 +189,21 @@ export function extractHtmlMediaAndMeta(
                     !AUDIO_FILETYPE_REGEX.test(normalized)
                 ) {
                     candidates.video = candidates.video ?? normalized;
+                } else if (pendingOgVideoMime && isSupportedVideoMime(pendingOgVideoMime)) {
+                    candidates.video = candidates.video ?? normalized;
+                    pendingOgVideoMime = null;
                 }
                 pendingOgVideo = normalized;
             }
         } else if (prop === "og:video:type") {
             if (pendingOgVideo) {
-                const mime = content.trim().toLowerCase();
-                if (mime.startsWith("video/mp4") || mime.startsWith("video/webm")) {
+                if (isSupportedVideoMime(content)) {
                     candidates.video = candidates.video ?? pendingOgVideo;
                 }
                 pendingOgVideo = null;
+                pendingOgVideoMime = null;
+            } else {
+                pendingOgVideoMime = content;
             }
         } else if (prop === "twitter:player:stream") {
             const normalized = sanitizeHttpUrl(content, baseUrl);
@@ -199,16 +213,24 @@ export function extractHtmlMediaAndMeta(
                     !AUDIO_FILETYPE_REGEX.test(normalized)
                 ) {
                     candidates.video = candidates.video ?? normalized;
+                } else if (
+                    pendingStreamVideoMime &&
+                    isSupportedVideoMime(pendingStreamVideoMime)
+                ) {
+                    candidates.video = candidates.video ?? normalized;
+                    pendingStreamVideoMime = null;
                 }
                 pendingStreamVideo = normalized;
             }
         } else if (prop === "twitter:player:stream:content_type") {
             if (pendingStreamVideo) {
-                const mime = content.trim().toLowerCase();
-                if (mime.startsWith("video/mp4") || mime.startsWith("video/webm")) {
+                if (isSupportedVideoMime(content)) {
                     candidates.video = candidates.video ?? pendingStreamVideo;
                 }
                 pendingStreamVideo = null;
+                pendingStreamVideoMime = null;
+            } else {
+                pendingStreamVideoMime = content;
             }
         } else if (
             prop === "og:audio" ||
@@ -327,7 +349,11 @@ export function escapeMarkdownLinkLabel(text: string): string {
 }
 
 export function escapeMarkdownLinkUrl(url: string): string {
-    return url.replaceAll(" ", "%20").replaceAll("(", "%28").replaceAll(")", "%29");
+    return url
+        .replace(/[\r\n]+/g, "")
+        .replaceAll(" ", "%20")
+        .replaceAll("(", "%28")
+        .replaceAll(")", "%29");
 }
 
 export function hostLabelFromUrl(rawUrl: string): string {
@@ -379,10 +405,12 @@ export function buildEmbedPreviewDisplay(
     const candidateMedia = preview?.direct_media_url || preview?.thumbnail_url || null;
     const mediaUrl = sanitizeHttpUrl(candidateMedia, url, { disallowSvg: true });
 
+    const safeButtonUrl = isSafeHttpUrl(url) && url.length <= 512 ? url : null;
+
     return {
         text: lines.join("\n"),
         buttonLabel: openLabel,
-        buttonUrl: url.length <= 512 ? url : null,
+        buttonUrl: safeButtonUrl,
         mediaUrl
     };
 }

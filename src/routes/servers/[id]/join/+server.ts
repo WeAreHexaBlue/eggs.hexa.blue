@@ -1,28 +1,21 @@
 import { error } from "@sveltejs/kit";
 
-import { MAX_PG_BIGINT } from "$lib/server/api/http";
+import { ApiError, getClientIp, parseSnowflake } from "$lib/server/api/http";
 import { resolveAndCountGuildJoin } from "$lib/server/services/servers";
 
 export async function GET(event) {
-    const rawId = event.params.id;
-    if (!/^\d{1,19}$/.test(rawId)) {
-        error(404, "Server invite not found");
-    }
-
-    const guildId = BigInt(rawId);
-    if (guildId <= 0n || guildId > MAX_PG_BIGINT) {
-        error(404, "Server invite not found");
-    }
-
-    let ip: string;
+    let guildId: bigint;
     try {
-        ip = event.getClientAddress();
-    } catch {
-        ip = "anon";
+        guildId = parseSnowflake(event.params.id, "guild_id");
+    } catch (err) {
+        if (err instanceof ApiError) {
+            error(404, "Server invite not found");
+        }
+        throw err;
     }
 
     const invite = await resolveAndCountGuildJoin(guildId, {
-        ip,
+        ip: getClientIp(event, "anon"),
         userAgent: event.request.headers.get("user-agent")
     });
 
@@ -33,7 +26,7 @@ export async function GET(event) {
     return new Response(null, {
         status: 302,
         headers: {
-            Location: invite,
+            Location: invite.trim(),
             "Cache-Control": "no-store"
         }
     });

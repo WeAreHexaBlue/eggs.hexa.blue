@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
 import { account } from "$lib/server/db/auth-schema";
-import { ApiError, MAX_PG_BIGINT } from "./http";
+import { ApiError, MAX_PG_BIGINT, parseSnowflake } from "./http";
 
 export type Actor =
     | { kind: "bot" }
@@ -31,13 +31,24 @@ export function isBotRequest(request: Request): boolean {
 }
 
 export async function resolveActor(event: RequestEvent): Promise<Actor> {
-    if (isBotRequest(event.request)) {
+    if (event.locals.isBot ?? isBotRequest(event.request)) {
         return { kind: "bot" };
     }
 
     const sessionUser = event.locals.user;
     if (!sessionUser) {
         return { kind: "anonymous" };
+    }
+
+    if (event.locals.discordUserId !== undefined) {
+        if (event.locals.discordUserId === null) {
+            return { kind: "anonymous" };
+        }
+        return {
+            kind: "user",
+            authUserId: sessionUser.id,
+            discordUserId: event.locals.discordUserId
+        };
     }
 
     const [record] = await db
@@ -47,14 +58,17 @@ export async function resolveActor(event: RequestEvent): Promise<Actor> {
         .limit(1);
 
     if (!record || !/^\d{1,19}$/.test(record.accountId)) {
+        event.locals.discordUserId = null;
         return { kind: "anonymous" };
     }
 
     const discordUserId = BigInt(record.accountId);
     if (discordUserId <= 0n || discordUserId > MAX_PG_BIGINT) {
+        event.locals.discordUserId = null;
         return { kind: "anonymous" };
     }
 
+    event.locals.discordUserId = discordUserId;
     return {
         kind: "user",
         authUserId: sessionUser.id,
@@ -76,6 +90,15 @@ export function requireAuth(
     }
 }
 
+export function requireWebUser(
+    actor: Actor
+): asserts actor is { kind: "user"; authUserId: string; discordUserId: bigint } {
+    requireAuth(actor);
+    if (actor.kind !== "user") {
+        throw new ApiError(403, "forbidden", "Web user session required for this endpoint.");
+    }
+}
+
 /**
  * Resolves the acting Discord user ID. For web sessions this is always the
  * signed-in user; for bot requests it reads the provided user ID.
@@ -91,15 +114,5 @@ export function resolveActingUserId(
         return actor.discordUserId;
     }
 
-    const raw = String(suppliedUserId ?? "").trim();
-    if (!/^\d{1,19}$/.test(raw)) {
-        throw new ApiError(400, "invalid_id", `Invalid snowflake for ${field}.`);
-    }
-
-    const parsed = BigInt(raw);
-    if (parsed <= 0n || parsed > MAX_PG_BIGINT) {
-        throw new ApiError(400, "invalid_id", `Invalid snowflake for ${field}.`);
-    }
-
-    return parsed;
+    return parseSnowflake(suppliedUserId, field);
 }

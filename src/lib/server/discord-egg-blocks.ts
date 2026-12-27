@@ -1,6 +1,6 @@
-export function escapeDiscordMarkdown(text: string): string {
-    return text.replace(/([\\_*~|`>#[\]()])/g, "\\$1");
-}
+import { escapeDiscordMarkdown, sanitizeDiscordInlineText } from "$lib/discord-markdown";
+
+export { escapeDiscordMarkdown };
 
 export interface EggCardLabels {
     dataHeading: string;
@@ -38,14 +38,16 @@ export function buildEggDataAndStatsBlocks(opts: {
             `- **${labels.originName}**: ${escapeDiscordMarkdown(opts.originName)}`
         );
         if (opts.originDescription) {
-            dataLines.push(`- **${labels.originDesc}**: ${opts.originDescription}`);
+            dataLines.push(
+                `- **${labels.originDesc}**: ${sanitizeDiscordInlineText(opts.originDescription)}`
+            );
         }
     } else {
         dataLines.push(`**${labels.serverLabel}**: ${labels.unknownOrigin}`);
     }
 
     if (opts.mediaCredit) {
-        dataLines.push(`**${labels.mediaCredit}**: ${opts.mediaCredit}`);
+        dataLines.push(`**${labels.mediaCredit}**: ${sanitizeDiscordInlineText(opts.mediaCredit)}`);
     }
 
     const statsLines = [

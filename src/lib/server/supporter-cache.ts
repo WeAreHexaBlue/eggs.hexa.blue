@@ -177,7 +177,10 @@ export function createSupporterResolver(opts: SupporterResolverOptions): Support
 
                     const res = await fetchImpl(
                         `${DISCORD_API_BASE}/applications/${cfg.appId}/entitlements?${params.toString()}`,
-                        { headers: { Authorization: `Bot ${cfg.botToken}` } }
+                        {
+                            headers: { Authorization: `Bot ${cfg.botToken}` },
+                            signal: AbortSignal.timeout(10_000)
+                        }
                     );
                     if (!res.ok) {
                         throw new Error(`Discord entitlements HTTP ${res.status}`);
@@ -282,7 +285,10 @@ export function createSupporterResolver(opts: SupporterResolverOptions): Support
                 });
                 const res = await fetchImpl(
                     `${DISCORD_API_BASE}/applications/${cfg.appId}/entitlements?${params.toString()}`,
-                    { headers: { Authorization: `Bot ${cfg.botToken}` } }
+                    {
+                        headers: { Authorization: `Bot ${cfg.botToken}` },
+                        signal: AbortSignal.timeout(10_000)
+                    }
                 );
                 if (!res.ok) return false;
 

@@ -8,6 +8,7 @@ declare global {
             user?: User;
             session?: Session;
             isBot?: boolean;
+            discordUserId?: bigint | null;
         }
 
         // interface Error {}

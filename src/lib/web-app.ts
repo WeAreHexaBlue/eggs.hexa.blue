@@ -1,4 +1,7 @@
 import type { EggEmbedPreview, Rating } from "./server/db/bot-schema";
+import { isImageUrl, isSafeHttpUrl, isVideoUrl } from "./media-types";
+
+export { isImageUrl, isSafeHttpUrl, isVideoUrl };
 
 export const DISCORD_APP_ID = "886686500845138041";
 export const DISCORD_DISCOVERY_URL = `https://discord.com/discovery/applications/${DISCORD_APP_ID}`;
@@ -46,26 +49,8 @@ export interface ClassifiedWebMedia {
     directMediaUrl: string | null;
 }
 
-const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov", ".m4v"]);
-const IMAGE_EXTS = new Set([".webp", ".png", ".jpg", ".jpeg", ".gif", ".avif"]);
-
 const CRAWLER_UA_REGEX =
     /\b(googlebot|bingbot|bingpreview|slurp|duckduckbot|baiduspider|yandexbot|sogou|exabot|facebot|facebookexternalhit|ia_archiver|discordbot|twitterbot|telegrambot|slackbot|whatsapp|linkedinbot|pinterestbot|applebot|semrushbot|ahrefsbot|mj12bot|dotbot|petalbot|bytespider|gptbot|claudebot|anthropic-ai|ccbot|crawler|spider)\b|curl\/|wget\/|python-requests|go-http-client|headlesschrome/i;
-
-function urlExtension(raw: string | null | undefined): string {
-    if (!raw) return "";
-    const clean = raw.split("?")[0]?.split("#")[0]?.toLowerCase() ?? "";
-    const dot = clean.lastIndexOf(".");
-    return dot >= 0 ? clean.slice(dot) : "";
-}
-
-export function isVideoUrl(raw: string | null | undefined): boolean {
-    return VIDEO_EXTS.has(urlExtension(raw));
-}
-
-export function isImageUrl(raw: string | null | undefined): boolean {
-    return IMAGE_EXTS.has(urlExtension(raw));
-}
 
 export function normalizeEggSort(value: string | null | undefined): EggSortOption {
     return (EGG_SORT_OPTIONS as readonly string[]).includes(value ?? "")
@@ -127,16 +112,6 @@ export function resolveExplicitPreference(
 ): boolean {
     if (isCrawlerUserAgent(userAgent)) return false;
     return cookieValue === "1" || cookieValue === "true";
-}
-
-export function isSafeHttpUrl(raw: string | null | undefined): boolean {
-    if (!raw) return false;
-    try {
-        const parsed = new URL(raw);
-        return parsed.protocol === "http:" || parsed.protocol === "https:";
-    } catch {
-        return false;
-    }
 }
 
 export function resolveDailyCollapsed(cookieValue: string | null | undefined): boolean {

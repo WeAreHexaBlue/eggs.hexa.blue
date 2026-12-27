@@ -3,6 +3,7 @@ import { error, redirect } from "@sveltejs/kit";
 import { db } from "$lib/server/db";
 import { account } from "$lib/server/db/auth-schema";
 import { localizedHref } from "$lib/i18n";
+import { assertDiscordId, isValidDiscordId } from "./discord-client";
 import { and, eq } from "drizzle-orm";
 import { env } from "$env/dynamic/private";
 
@@ -23,15 +24,16 @@ function botHeaders(extra: Record<string, string> = {}): Record<string, string> 
 }
 
 export function guildIconUrl(
-    guildId: string,
+    guildId: string | bigint,
     icon: string | null | undefined,
     size = 128
 ): string | null {
     if (!icon) return null;
+    if (icon.startsWith("http://") || icon.startsWith("https://")) return icon;
 
     const extension = icon.startsWith("a_") ? "gif" : "png";
 
-    return `https://cdn.discordapp.com/icons/${guildId}/${icon}.${extension}?size=${size}`;
+    return `https://cdn.discordapp.com/icons/${guildId.toString()}/${icon}.${extension}?size=${size}`;
 }
 
 export function canManage(guild: DiscordPartialGuild): boolean {
@@ -90,7 +92,8 @@ async function refreshDiscordToken(record: DiscordAccount): Promise<string | nul
                 client_secret: env.DISCORD_CLIENT_SECRET!,
                 grant_type: "refresh_token",
                 refresh_token: record.refreshToken!
-            })
+            }),
+            signal: AbortSignal.timeout(10_000)
         });
 
         if (!res.ok) return null;
@@ -161,7 +164,10 @@ async function fetchUserGuilds(
         url.searchParams.set("limit", "200");
         if (after) url.searchParams.set("after", after);
 
-        let res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+        let res = await fetch(url, {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(10_000)
+        });
 
         if (res.status === 401) {
             const record = await getDiscordAccount(locals.user!.id);
@@ -171,7 +177,10 @@ async function fetchUserGuilds(
             if (!refreshed) error(401, "Could not refresh your Discord session.");
 
             token = refreshed;
-            res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+            res = await fetch(url, {
+                headers: { Authorization: `Bearer ${token}` },
+                signal: AbortSignal.timeout(10_000)
+            });
         }
 
         if (res.status === 429)
@@ -238,7 +247,10 @@ export async function getBotGuildIds(opts: { strict?: boolean } = {}): Promise<S
                 url.searchParams.set("limit", "200");
                 if (after) url.searchParams.set("after", after);
 
-                const res = await fetch(url, { headers: botHeaders() });
+                const res = await fetch(url, {
+                    headers: botHeaders(),
+                    signal: AbortSignal.timeout(10_000)
+                });
 
                 if (!res.ok) break;
 
@@ -276,8 +288,11 @@ export async function getBotGuildIds(opts: { strict?: boolean } = {}): Promise<S
 }
 
 export async function fetchBotGuild(guildId: string): Promise<DiscordGuild | null> {
-    const res = await fetch(`${DISCORD_API}/guilds/${guildId}?with_counts=true`, {
-        headers: botHeaders()
+    if (!isValidDiscordId(guildId)) return null;
+    const gid = assertDiscordId(guildId);
+    const res = await fetch(`${DISCORD_API}/guilds/${gid}?with_counts=true`, {
+        headers: botHeaders(),
+        signal: AbortSignal.timeout(10_000)
     });
 
     if (res.status === 404 || res.status === 403) return null;
@@ -292,8 +307,13 @@ export async function fetchBotGuild(guildId: string): Promise<DiscordGuild | nul
 }
 
 export async function fetchGuildChannels(guildId: string): Promise<DiscordChannel[]> {
-    const res = await fetch(`${DISCORD_API}/guilds/${guildId}/channels`, {
-        headers: botHeaders()
+    if (!isValidDiscordId(guildId)) {
+        error(400, "Invalid server ID.");
+    }
+    const gid = assertDiscordId(guildId);
+    const res = await fetch(`${DISCORD_API}/guilds/${gid}/channels`, {
+        headers: botHeaders(),
+        signal: AbortSignal.timeout(10_000)
     });
 
     if (res.status === 429) {
@@ -311,7 +331,11 @@ export async function fetchGuildChannels(guildId: string): Promise<DiscordChanne
 export async function fetchGuildEmojis(
     guildId: string
 ): Promise<Array<{ id: string; name: string; animated?: boolean }>> {
-    const res = await fetch(`${DISCORD_API}/guilds/${guildId}/emojis`, {
+    if (!isValidDiscordId(guildId)) {
+        throw new Error("Invalid Discord guild ID.");
+    }
+    const gid = assertDiscordId(guildId);
+    const res = await fetch(`${DISCORD_API}/guilds/${gid}/emojis`, {
         headers: botHeaders(),
         signal: AbortSignal.timeout(10_000)
     });
@@ -325,10 +349,13 @@ export async function fetchGuildEmojis(
 }
 
 export async function createGuildInvite(channelId: string): Promise<string | null> {
-    const res = await fetch(`${DISCORD_API}/channels/${channelId}/invites`, {
+    if (!isValidDiscordId(channelId)) return null;
+    const cid = assertDiscordId(channelId);
+    const res = await fetch(`${DISCORD_API}/channels/${cid}/invites`, {
         method: "POST",
         headers: botHeaders({ "content-type": "application/json" }),
-        body: JSON.stringify({ max_age: 0, max_uses: 0, unique: false })
+        body: JSON.stringify({ max_age: 0, max_uses: 0, unique: false }),
+        signal: AbortSignal.timeout(10_000)
     });
 
     if (!res.ok) return null;

@@ -79,9 +79,9 @@ type ValidatedThumbnail = {
     spoiler?: true;
 };
 
-export function escapeDiscordMarkdown(text: string): string {
-    return text.replace(/([\\_*~|`>#[\]()])/g, "\\$1");
-}
+import { escapeDiscordMarkdown } from "./discord-markdown";
+
+export { escapeDiscordMarkdown };
 
 export function hexToIntColor(
     hex: string | null | undefined,
