@@ -1,5 +1,6 @@
 <script lang="ts">
     import { resolve } from "$app/paths";
+    import { m } from "$lib/paraglide/messages";
 
     export interface TabBarItem {
         key: string;
@@ -16,27 +17,33 @@
 
     let { items, activeKey, ariaLabel, variant = "tabs" }: Props = $props();
 
+    let scrollerEl = $state<HTMLElement | null>(null);
+    let canScrollLeft = $state(false);
+    let canScrollRight = $state(false);
+
+    function scrollByDirection(direction: -1 | 1) {
+        if (!scrollerEl) return;
+        const step = Math.max(140, Math.round(scrollerEl.clientWidth * 0.65));
+        const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        scrollerEl.scrollBy({
+            left: direction * step,
+            behavior: reduced ? "auto" : "smooth"
+        });
+    }
+
     function horizontalTabScroll(node: HTMLElement, initialKey: string) {
         let currentKey = initialKey;
         let destroyed = false;
 
-        function updateFade() {
+        function updateScrollState() {
             const maxScroll = node.scrollWidth - node.clientWidth;
             if (maxScroll <= 1) {
-                node.removeAttribute("data-fade-left");
-                node.removeAttribute("data-fade-right");
+                canScrollLeft = false;
+                canScrollRight = false;
                 return;
             }
-            if (node.scrollLeft > 1) {
-                node.setAttribute("data-fade-left", "true");
-            } else {
-                node.removeAttribute("data-fade-left");
-            }
-            if (node.scrollLeft < maxScroll - 1) {
-                node.setAttribute("data-fade-right", "true");
-            } else {
-                node.removeAttribute("data-fade-right");
-            }
+            canScrollLeft = node.scrollLeft > 1;
+            canScrollRight = node.scrollLeft < maxScroll - 1;
         }
 
         function ensureActiveVisible(instant: boolean) {
@@ -46,7 +53,7 @@
             if (!active) return;
             const nodeRect = node.getBoundingClientRect();
             const activeRect = active.getBoundingClientRect();
-            if (activeRect.left < nodeRect.left + 24 || activeRect.right > nodeRect.right - 24) {
+            if (activeRect.left < nodeRect.left + 40 || activeRect.right > nodeRect.right - 40) {
                 const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
                 const left = Math.max(
                     0,
@@ -80,17 +87,19 @@
         }
 
         ensureActiveVisible(true);
-        updateFade();
+        updateScrollState();
 
-        node.addEventListener("wheel", onWheel, { passive: false });
-        node.addEventListener("scroll", updateFade, { passive: true });
-        const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateFade) : null;
+        const wheelTarget = node.parentElement ?? node;
+        wheelTarget.addEventListener("wheel", onWheel, { passive: false });
+        node.addEventListener("scroll", updateScrollState, { passive: true });
+        const ro =
+            typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateScrollState) : null;
         ro?.observe(node);
 
         void document.fonts?.ready.then(() => {
             if (!destroyed) {
                 ensureActiveVisible(true);
-                updateFade();
+                updateScrollState();
             }
         });
 
@@ -100,12 +109,12 @@
                     currentKey = nextKey;
                     ensureActiveVisible(false);
                 }
-                updateFade();
+                updateScrollState();
             },
             destroy() {
                 destroyed = true;
-                node.removeEventListener("wheel", onWheel);
-                node.removeEventListener("scroll", updateFade);
+                wheelTarget.removeEventListener("wheel", onWheel);
+                node.removeEventListener("scroll", updateScrollState);
                 ro?.disconnect();
             }
         };
@@ -113,24 +122,69 @@
 </script>
 
 <div class:tabs-wrap={variant === "tabs"} class:pills-wrap={variant === "pills"}>
-    <nav
-        class="tab-scroller"
-        class:tabs={variant === "tabs"}
-        class:sort-pills={variant === "pills"}
-        aria-label={ariaLabel}
-        use:horizontalTabScroll={activeKey}
-    >
-        {#each items as item (item.key)}
-            <a
-                href={resolve(item.href as "/")}
-                data-tab-key={item.key}
-                class:active={activeKey === item.key}
-                aria-current={activeKey === item.key ? "page" : undefined}
+    <div class="tab-track">
+        {#if canScrollLeft}
+            <button
+                type="button"
+                class="scroll-btn scroll-btn-left"
+                class:compact={variant === "pills"}
+                aria-label={m["app.common.previous"]()}
+                onclick={() => scrollByDirection(-1)}
             >
-                {item.label}
-            </a>
-        {/each}
-    </nav>
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path
+                        d="M12.5 5L7.5 10L12.5 15"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    />
+                </svg>
+            </button>
+        {/if}
+
+        <nav
+            bind:this={scrollerEl}
+            class="tab-scroller"
+            class:tabs={variant === "tabs"}
+            class:sort-pills={variant === "pills"}
+            aria-label={ariaLabel}
+            data-fade-left={canScrollLeft ? "true" : undefined}
+            data-fade-right={canScrollRight ? "true" : undefined}
+            use:horizontalTabScroll={activeKey}
+        >
+            {#each items as item (item.key)}
+                <a
+                    href={resolve(item.href as "/")}
+                    data-tab-key={item.key}
+                    class:active={activeKey === item.key}
+                    aria-current={activeKey === item.key ? "page" : undefined}
+                >
+                    {item.label}
+                </a>
+            {/each}
+        </nav>
+
+        {#if canScrollRight}
+            <button
+                type="button"
+                class="scroll-btn scroll-btn-right"
+                class:compact={variant === "pills"}
+                aria-label={m["app.common.next"]()}
+                onclick={() => scrollByDirection(1)}
+            >
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path
+                        d="M7.5 5L12.5 10L7.5 15"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    />
+                </svg>
+            </button>
+        {/if}
+    </div>
 </div>
 
 <style lang="postcss">
@@ -144,7 +198,36 @@
         @apply max-w-full min-w-0;
     }
 
+    .tab-track {
+        @apply relative min-w-0;
+    }
+
+    .scroll-btn {
+        @apply absolute top-1/2 z-10 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-mist-900/90 text-gray-200 shadow-md backdrop-blur-xs transition hover:border-white/30 hover:bg-mist-800 hover:text-white;
+
+        svg {
+            @apply size-4;
+        }
+
+        &.compact {
+            @apply size-6;
+
+            svg {
+                @apply size-3.5;
+            }
+        }
+    }
+
+    .scroll-btn-left {
+        @apply left-0;
+    }
+
+    .scroll-btn-right {
+        @apply right-0;
+    }
+
     .tabs {
+        --fade: 2.75rem;
         @apply gap-2;
 
         a {
@@ -153,6 +236,7 @@
     }
 
     .sort-pills {
+        --fade: 2.25rem;
         @apply gap-1.5;
 
         a {
@@ -170,21 +254,21 @@
             display: none;
         }
 
-        &:global([data-fade-left="true"]) {
-            mask-image: linear-gradient(to right, transparent, black 1.5rem);
+        &[data-fade-left="true"] {
+            mask-image: linear-gradient(to right, transparent 0.25rem, black var(--fade, 2.75rem));
         }
 
-        &:global([data-fade-right="true"]) {
-            mask-image: linear-gradient(to left, transparent, black 1.5rem);
+        &[data-fade-right="true"] {
+            mask-image: linear-gradient(to left, transparent 0.25rem, black var(--fade, 2.75rem));
         }
 
-        &:global([data-fade-left="true"][data-fade-right="true"]) {
+        &[data-fade-left="true"][data-fade-right="true"] {
             mask-image: linear-gradient(
                 to right,
-                transparent,
-                black 1.5rem,
-                black calc(100% - 1.5rem),
-                transparent
+                transparent 0.25rem,
+                black var(--fade, 2.75rem),
+                black calc(100% - var(--fade, 2.75rem)),
+                transparent calc(100% - 0.25rem)
             );
         }
 
