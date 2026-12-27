@@ -92,7 +92,6 @@ export const egg = pgTable(
             .notNull(),
         editedAt: timestamp("edited_at", { withTimezone: true, mode: "string" })
             .defaultNow()
-            .$onUpdate(() => new Date().toISOString())
             .notNull(),
         creatorId: bigint("creator_id", { mode: "bigint" }),
         originId: bigint("origin_id", { mode: "bigint" }),
@@ -104,6 +103,8 @@ export const egg = pgTable(
         rating: varchar({ length: 12 }).$type<Rating>().default("SAFE").notNull(),
         lang: varchar({ length: 5 }).default("en").notNull(),
         pendingScan: boolean("pending_scan").default(false).notNull(),
+        pendingScanActorId: bigint("pending_scan_actor_id", { mode: "bigint" }),
+        pendingScanIsEdit: boolean("pending_scan_is_edit").default(false).notNull(),
         voteScore: integer("vote_score").default(0).notNull(),
         eggboard: boolean().default(false).notNull(),
         tags: text()
@@ -130,6 +131,21 @@ export const egg = pgTable(
         index("idx_egg_attach_link").using(
             "btree",
             table.attachLink.asc().nullsLast().op("text_ops")
+        ),
+        index("idx_egg_attach_path").using(
+            "btree",
+            table.attachPath.asc().nullsLast().op("text_ops")
+        ),
+        index("idx_egg_pending_secret_rating").using(
+            "btree",
+            table.pendingScan.asc().nullsLast().op("bool_ops"),
+            table.secret.asc().nullsLast().op("bool_ops"),
+            table.rating.asc().nullsLast().op("text_ops")
+        ),
+        index("idx_egg_pending_created_at").using(
+            "btree",
+            table.pendingScan.asc().nullsLast().op("bool_ops"),
+            table.createdAt.desc().nullsLast().op("timestamptz_ops")
         ),
         index("idx_egg_pending_scan")
             .using("btree", table.id.asc().nullsLast().op("int4_ops"))
@@ -280,6 +296,10 @@ export const battle = pgTable(
         index("idx_battle_winner_user_id").using(
             "btree",
             table.winnerUserId.asc().nullsLast().op("int8_ops")
+        ),
+        index("idx_battle_guild_id").using(
+            "btree",
+            table.guildId.asc().nullsLast().op("int8_ops")
         ),
         uniqueIndex("uidx_battle_showdown_date").on(table.showdownDate),
         foreignKey({
@@ -665,6 +685,8 @@ export const notification = pgTable(
         readAt: timestamp("read_at", { withTimezone: true, mode: "string" }),
         dmSentAt: timestamp("dm_sent_at", { withTimezone: true, mode: "string" }),
         dmFailed: boolean("dm_failed").default(false).notNull(),
+        dmLockedUntil: timestamp("dm_locked_until", { withTimezone: true, mode: "string" }),
+        dmAttempts: integer("dm_attempts").default(0).notNull(),
         createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
             .defaultNow()
             .notNull()
