@@ -2,10 +2,12 @@
     import { invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { readApiError } from "$lib/api-error";
+    import { escapeDiscordMarkdown } from "$lib/discord-markdown";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import { setExplicitCookie } from "$lib/web-app";
     import banner from "$lib/assets/banner.png";
+    import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
     import NotificationsCard from "$lib/components/profile/notifications-card.svelte";
@@ -245,14 +247,26 @@
                         data.boostedGuildSummary?.name ??
                         `Server #${data.serverBoost.guild_id.slice(-4)}`}
                     {#if data.serverBoost.paused}
-                        <p>{m["profile.boost.paused_desc"]({ name: boostedGuildName })}</p>
+                        <p>
+                            <EggMarkdown
+                                text={m["profile.boost.paused_desc"]({
+                                    name: escapeDiscordMarkdown(boostedGuildName)
+                                })}
+                                inlineOnly
+                                interactive={false}
+                            />
+                        </p>
                     {:else}
                         <p>
-                            {m["profile.boost.active_desc"]({
-                                name: boostedGuildName,
-                                count: String(data.serverBoost.guild_boost_count),
-                                tier: String(data.serverBoost.guild_boost_tier)
-                            })}
+                            <EggMarkdown
+                                text={m["profile.boost.active_desc"]({
+                                    name: escapeDiscordMarkdown(boostedGuildName),
+                                    count: String(data.serverBoost.guild_boost_count),
+                                    tier: String(data.serverBoost.guild_boost_tier)
+                                })}
+                                inlineOnly
+                                interactive={false}
+                            />
                         </p>
                     {/if}
                 {:else}

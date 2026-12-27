@@ -39,7 +39,7 @@
         "hero": "A silly **content-sharing Discord bot** that **grows your community**.",
         "about": {
             "title": "About Server Eggs",
-            "desc": "**Server Eggs** lets members create and share content called \"**Egg**s\"—text, media, or both.\nEggs appear across every server with the bot, and Eggs from **public servers** include an invite to help grow your community."
+            "desc": "**Server Eggs** lets members create and share content called \"**Egg**s\"—text, media, or both.\n**Egg**s appear across every server with the bot, and **Egg**s from **public servers** include an invite to help grow your community."
         },
         "features": {
             "title": "Features",
@@ -53,7 +53,7 @@
             },
             "friendly": {
                 "title": "Simple commands",
-                "desc": "Create Eggs with `/create`, collect random ones with `/get`, and check `/help` anytime."
+                "desc": "Create **Egg**s with `/create`, collect random ones with `/get`, and check `/help` anytime."
             },
             "mod": {
                 "title": "Built-in moderation",
@@ -61,7 +61,7 @@
             },
             "extras": {
                 "title": "Battles & leaderboards",
-                "desc": "**Collect Eggs**, vote in community **battles**, challenge friends 1v1, and climb the **leaderboards**."
+                "desc": "**Collect Egg**s, vote in community **battles**, challenge friends 1v1, and climb the **leaderboards**."
             },
             "premium": {
                 "title": "Supporter perks",
@@ -419,8 +419,8 @@
                         "countPlural"
                     ],
                     "match": {
-                        "countPlural=one": "Browse **{count}** community Egg tagged **#{tag}** on Server Eggs.",
-                        "countPlural=*": "Browse **{count}** community Eggs tagged **#{tag}** on Server Eggs."
+                        "countPlural=one": "Browse **{count}** community **Egg** tagged **#{tag}** on Server Eggs.",
+                        "countPlural=*": "Browse **{count}** community **Egg**s tagged **#{tag}** on Server Eggs."
                     }
                 }
             ],
@@ -521,24 +521,24 @@
             "description": "Vote on live **Egg Battles**, jump into the **Daily Global Showdown**, or send a **1v1 Challenge** link.",
             "open_battles": "Open Battles",
             "showdown_button": "Showdown",
-            "showdown_line": "Daily Showdown: Egg #{eggA} ({votesA}) vs Egg #{eggB} ({votesB})",
+            "showdown_line": "Daily Showdown: **Egg #{eggA}** ({votesA}) vs **Egg #{eggB}** ({votesB})",
             "detail_heading": "Battle #{id}",
             "showdown_heading": "Global Showdown #{id}",
             "challenge_detail_heading": "Challenge Battle #{id}",
             "matchup": "**Egg #{eggA}** ({votesA}) vs **Egg #{eggB}** ({votesB})",
             "status_live": "Live · ends {time}",
-            "status_winner": "Winner: Egg #{id}",
+            "status_winner": "Winner: **Egg #{id}**",
             "status_tie": "Ended in a tie",
             "vote_now": "Vote Now",
             "view_results": "View Results",
             "open_battle": "Open Battle",
             "protected_description": "Protected **Egg Battle** on Server Eggs. Open on the web to view.",
             "challenge_heading": "1v1 Battle Challenge",
-            "challenge_open": "**{name}** invites you to a **{minutes}m** Egg Battle. Winner steals the loser's Egg!",
-            "challenge_accepted": "**{name}**'s **{minutes}m** Egg Battle challenge has been accepted.",
-            "challenge_cancelled": "**{name}** cancelled this **{minutes}m** Egg Battle challenge.",
-            "challenge_expired": "**{name}**'s **{minutes}m** Egg Battle challenge has expired.",
-            "challenge_protected": "A **{minutes}m** 1v1 Egg Battle challenge. Open on the web to view.",
+            "challenge_open": "**{name}** invites you to a **{minutes}m** **Egg Battle**. Winner steals the loser's **Egg**!",
+            "challenge_accepted": "**{name}**'s **{minutes}m** **Egg Battle** challenge has been accepted.",
+            "challenge_cancelled": "**{name}** cancelled this **{minutes}m** **Egg Battle** challenge.",
+            "challenge_expired": "**{name}**'s **{minutes}m** **Egg Battle** challenge has expired.",
+            "challenge_protected": "A **{minutes}m** 1v1 **Egg Battle** challenge. Open on the web to view.",
             "accept_challenge": "Accept Challenge"
         }
     },
@@ -603,8 +603,8 @@
         },
         "boost": {
             "title": "Server Boost",
-            "active_desc": "Boosting {name} ({count} active boost(s), Tier {tier}). Use /boost set in another server to switch (7-day cooldown).",
-            "paused_desc": "Your boost for {name} is paused while your Supporter subscription is inactive. Resubscribe to resume it, or remove it.",
+            "active_desc": "Boosting **{name}** · {count} active boost(s) · Tier {tier}",
+            "paused_desc": "Your boost for **{name}** is paused while your Supporter subscription is inactive. Resubscribe to resume it, or remove it.",
             "empty_desc": "Run /boost set in any server to unlock custom Eggboard emoji, Auto-Drop, and higher rate-limits.",
             "remove": "Remove Boost"
         },
@@ -713,8 +713,8 @@
         "embed": {
             "description": "Discover public **Discord communities** creating and sharing **Egg**s. Jump in and join them!",
             "browse_servers": "Browse Servers",
-            "detail_fallback": "Public **Server Eggs** community sharing Eggs across Discord.",
-            "detail_stats": "{eggs} Eggs · {collections} collections · {votes} votes",
+            "detail_fallback": "Public **Server Eggs** community sharing **Egg**s across Discord.",
+            "detail_stats": "{eggs} **Egg**s · {collections} collections · {votes} votes",
             "view_server": "View Server"
         }
     },
@@ -895,8 +895,8 @@
         "banner_leaderboard": "Leaderboard",
         "embed": {
             "description": "Join **Egg Hunts**, tag your creations to enter, and climb the leaderboard!",
-            "active_fallback": "Tag your Eggs with **#{tag}** to enter this Egg Hunt!",
-            "active_multiple": "**{count}** active Egg Hunts: {events}",
+            "active_fallback": "Tag your **Egg**s with **#{tag}** to enter this **Egg Hunt**!",
+            "active_multiple": "**{count}** active **Egg Hunts**: {events}",
             "view_events": "View Egg Hunts"
         }
     }

@@ -195,7 +195,7 @@
         ];
         if (ch.egg_a?.text) {
             lines.push(
-                `-# Egg #${ch.egg_a.id}: ${truncateDiscordMarkdown(ch.egg_a.text.replace(/\s+/g, " "), 120)}`
+                `-# **Egg #${ch.egg_a.id}**: ${truncateDiscordMarkdown(ch.egg_a.text.replace(/\s+/g, " "), 120)}`
             );
         }
         const expiresMs = Date.parse(ch.expires_at);
