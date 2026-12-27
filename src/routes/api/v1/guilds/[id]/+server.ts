@@ -8,13 +8,9 @@ import {
     parseRatingsList,
     parseSnowflake
 } from "$lib/server/api/http";
-import {
-    isValidAutoDropInterval,
-    isValidEggboardEmojiInput,
-    parseCustomDiscordEmojiId
-} from "$lib/server/boosts";
-import { hasGuildManagePermission } from "$lib/server/discord";
-import { CHANNEL_RATING_KEYS, normalizeChannelRatings } from "$lib/server/guild-settings";
+import { isValidAutoDropInterval } from "$lib/server/boosts";
+import { hasGuildManagePermission, isGlobalMod } from "$lib/server/discord";
+import { normalizeChannelRatings } from "$lib/server/guild-settings";
 import { getGuildBoostSummary } from "$lib/server/services/boosts";
 import {
     deleteGuildRow,
@@ -22,10 +18,9 @@ import {
     getGuildWithCounts,
     getOrCreateGuildRow,
     serializeGuild,
-    updateGuildRow
+    updateGuildRow,
+    validateGuildDiscordPatch
 } from "$lib/server/services/guilds";
-import { fetchGuildChannels, fetchGuildEmojis } from "$lib/server/utils";
-import { parseChannelRatingsJson } from "$lib/server/guild-settings";
 import { createCooldownTracker } from "$lib/server/web-ratelimit";
 
 const guildPatchLimiter = createCooldownTracker(1_000);
@@ -50,8 +45,11 @@ export async function GET(event) {
 
         const guildId = parseSnowflake(event.params.id, "guild_id");
         if (actor.kind === "user") {
-            const ok = await hasGuildManagePermission(actor.discordUserId, guildId);
-            if (!ok) {
+            const [canManage, isMod] = await Promise.all([
+                hasGuildManagePermission(actor.discordUserId, guildId),
+                isGlobalMod(actor.discordUserId)
+            ]);
+            if (!canManage && !isMod) {
                 throw new ApiError(403, "forbidden", "You cannot manage this server.");
             }
         }
@@ -95,8 +93,11 @@ export async function PATCH(event) {
                     retry_after_ms: rl.retryAfterMs
                 });
             }
-            const ok = await hasGuildManagePermission(actor.discordUserId, guildId);
-            if (!ok) {
+            const [canManage, isMod] = await Promise.all([
+                hasGuildManagePermission(actor.discordUserId, guildId),
+                isGlobalMod(actor.discordUserId)
+            ]);
+            if (!canManage && !isMod) {
                 throw new ApiError(403, "forbidden", "You cannot manage this server.");
             }
         }
@@ -204,118 +205,19 @@ export async function PATCH(event) {
                     "3-hour Auto-Drop requires Tier 2 (2+ active 💎 Supporter Boosts)."
                 );
             }
-            if (settingEmoji && patch.eggboard_emoji) {
-                const cleanEmoji = patch.eggboard_emoji.trim();
-                if (!isValidEggboardEmojiInput(cleanEmoji)) {
-                    throw new ApiError(
-                        400,
-                        "invalid_eggboard_emoji",
-                        "Eggboard emoji must be a single Unicode emoji or custom server emoji."
-                    );
-                }
-                const customId = parseCustomDiscordEmojiId(cleanEmoji);
-                if (customId && actor.kind === "user") {
-                    const emojis = await fetchGuildEmojis(guildId.toString());
-                    if (!emojis.some((e) => e.id === customId)) {
-                        throw new ApiError(
-                            400,
-                            "invalid_eggboard_emoji",
-                            "Custom Eggboard emoji must belong to this server."
-                        );
-                    }
-                }
+            if (settingEmoji && patch.eggboard_emoji && actor.kind === "user") {
+                await validateGuildDiscordPatch(guildId, patch, {
+                    verifyCustomEmoji: true,
+                    verifyChannels: false
+                });
             }
         }
 
         if (actor.kind === "user") {
-            const needsChannelCheck =
-                patch.logch !== undefined ||
-                patch.eggboard_channel_id !== undefined ||
-                patch.auto_drop_channel_id !== undefined ||
-                patch.channel_ratings !== undefined;
-
-            if (needsChannelCheck) {
-                let channels: DiscordChannel[];
-                try {
-                    channels = await fetchGuildChannels(guildId.toString());
-                } catch {
-                    throw new ApiError(502, "discord_error", "Could not verify server channels.");
-                }
-
-                const textChs = channels.filter((c) => c.type === 0 || c.type === 5);
-                const validTextIds = new Set(textChs.map((c) => c.id));
-                const nsfwIds = new Set(textChs.filter((c) => Boolean(c.nsfw)).map((c) => c.id));
-                const current = await getOrCreateGuildRow(guildId);
-                const currentChRatings = parseChannelRatingsJson(current.channelRatingsRaw);
-                const existingOverrideIds = new Set(
-                    CHANNEL_RATING_KEYS.flatMap((key) => currentChRatings[key])
-                );
-                const existingExplicitIds = new Set(currentChRatings.explicit);
-
-                if (
-                    patch.logch !== undefined &&
-                    patch.logch !== null &&
-                    !validTextIds.has(patch.logch.toString()) &&
-                    patch.logch !== current.logch
-                ) {
-                    throw new ApiError(
-                        400,
-                        "invalid_logch",
-                        "Invalid log channel for this server."
-                    );
-                }
-
-                if (
-                    patch.eggboard_channel_id !== undefined &&
-                    patch.eggboard_channel_id !== null &&
-                    !validTextIds.has(patch.eggboard_channel_id.toString()) &&
-                    patch.eggboard_channel_id !== current.eggboardChannelId
-                ) {
-                    throw new ApiError(
-                        400,
-                        "invalid_eggboard_channel",
-                        "Invalid Eggboard channel for this server."
-                    );
-                }
-
-                if (
-                    patch.auto_drop_channel_id !== undefined &&
-                    patch.auto_drop_channel_id !== null &&
-                    !validTextIds.has(patch.auto_drop_channel_id.toString()) &&
-                    patch.auto_drop_channel_id !== current.autoDropChannelId
-                ) {
-                    throw new ApiError(
-                        400,
-                        "invalid_auto_drop_channel",
-                        "Invalid Auto-Drop channel for this server."
-                    );
-                }
-
-                if (patch.channel_ratings !== undefined) {
-                    for (const key of CHANNEL_RATING_KEYS) {
-                        for (const chId of patch.channel_ratings[key]) {
-                            if (!validTextIds.has(chId) && !existingOverrideIds.has(chId)) {
-                                throw new ApiError(
-                                    400,
-                                    "invalid_channel_ratings",
-                                    "Invalid channel ID in channel_ratings."
-                                );
-                            }
-                            if (
-                                key === "explicit" &&
-                                !nsfwIds.has(chId) &&
-                                !existingExplicitIds.has(chId)
-                            ) {
-                                throw new ApiError(
-                                    400,
-                                    "explicit_requires_nsfw",
-                                    "Explicit default rating requires an NSFW channel."
-                                );
-                            }
-                        }
-                    }
-                }
-            }
+            await validateGuildDiscordPatch(guildId, patch, {
+                verifyCustomEmoji: false,
+                verifyChannels: true
+            });
         }
 
         const updated = await updateGuildRow(guildId, patch);

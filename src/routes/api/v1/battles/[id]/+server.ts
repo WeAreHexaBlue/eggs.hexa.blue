@@ -9,6 +9,7 @@ import {
 } from "$lib/server/api/http";
 import { isGlobalMod } from "$lib/server/discord";
 import {
+    deleteOrphanedBattle,
     getBattleById,
     redactBattleForViewer,
     updateBattleMessage
@@ -68,5 +69,16 @@ export async function PATCH(event) {
         }
 
         return jsonOk({ battle });
+    });
+}
+
+export async function DELETE(event) {
+    return handleApi(async () => {
+        const actor = await resolveActor(event);
+        requireBot(actor);
+
+        const battleId = parseSnowflake(event.params.id, "battle_id");
+        const deleted = await deleteOrphanedBattle(battleId);
+        return jsonOk({ deleted, battle_id: battleId.toString() });
     });
 }

@@ -54,9 +54,13 @@ export interface ChallengeAcceptanceInput {
 export type ChallengeAcceptanceValidation =
     { ok: true } | { ok: false; code: string; httpStatus: number; message: string };
 
-export function validateChallengeAcceptance(
-    input: ChallengeAcceptanceInput
-): ChallengeAcceptanceValidation {
+export function validateChallengeOpen(input: {
+    status: ChallengeStatus;
+    expiresAt: string;
+    challengerId: bigint;
+    acceptorId: bigint;
+    now?: Date;
+}): ChallengeAcceptanceValidation {
     const now = input.now ?? new Date();
     const expiresMs = new Date(input.expiresAt).getTime();
 
@@ -105,6 +109,15 @@ export function validateChallengeAcceptance(
         };
     }
 
+    return { ok: true };
+}
+
+export function validateChallengeEggs(input: {
+    eggAId: number;
+    eggBId: number;
+    eggASecret: boolean;
+    eggBSecret: boolean;
+}): ChallengeAcceptanceValidation {
     if (input.eggAId === input.eggBId) {
         return {
             ok: false,
@@ -124,6 +137,26 @@ export function validateChallengeAcceptance(
     }
 
     return { ok: true };
+}
+
+export function validateChallengeAcceptance(
+    input: ChallengeAcceptanceInput
+): ChallengeAcceptanceValidation {
+    const openCheck = validateChallengeOpen({
+        status: input.status,
+        expiresAt: input.expiresAt,
+        challengerId: input.challengerId,
+        acceptorId: input.acceptorId,
+        now: input.now
+    });
+    if (!openCheck.ok) return openCheck;
+
+    return validateChallengeEggs({
+        eggAId: input.eggAId,
+        eggBId: input.eggBId,
+        eggASecret: input.eggASecret,
+        eggBSecret: input.eggBSecret
+    });
 }
 
 export function canViewChallengeEggA(input: {

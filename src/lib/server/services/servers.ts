@@ -4,6 +4,7 @@ import { isValidDiscordInviteUrl } from "$lib/server/api/http";
 import { computeBoostTier, type BoostTier } from "$lib/server/boosts";
 import { db } from "$lib/server/db";
 import { guild } from "$lib/server/db/bot-schema";
+import { extractRows, validGuildInviteSql } from "$lib/server/db/helpers";
 import { langBase } from "$lib/server/languages";
 import {
     createJoinClickDeduper,
@@ -41,11 +42,6 @@ export interface GuildReachStats {
     battle_wins_count: number;
     join_clicks: number;
     public_rank: number | null;
-}
-
-function extractRows<T>(res: unknown): T[] {
-    if (Array.isArray(res)) return res as T[];
-    return ((res as { rows?: T[] }).rows ?? []) as T[];
 }
 
 interface RawServerRow {
@@ -120,7 +116,7 @@ export async function listPublicServers(opts: {
             SELECT count(*)::int AS total
             FROM guild g
             INNER JOIN egg_agg ea ON ea.guild_id = g.id
-            WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+            WHERE ${validGuildInviteSql(sql.raw("g.invite"))}
             ${langCondition}
         `),
         db.execute(sql`
@@ -165,7 +161,7 @@ export async function listPublicServers(opts: {
             INNER JOIN egg_agg ea ON ea.guild_id = g.id
             LEFT JOIN col_agg ca ON ca.guild_id = g.id
             LEFT JOIN win_agg wa ON wa.guild_id = g.id
-            WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+            WHERE ${validGuildInviteSql(sql.raw("g.invite"))}
             ${langCondition}
             ORDER BY ${orderClause}
             LIMIT ${limit}
@@ -204,7 +200,7 @@ async function computePublicGuildRank(eggCount: number): Promise<number> {
         SELECT (count(*) + 1)::int AS rank
         FROM guild g
         INNER JOIN egg_agg ea ON ea.guild_id = g.id
-        WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+        WHERE ${validGuildInviteSql(sql.raw("g.invite"))}
             AND ea.egg_count > ${eggCount}
     `);
     const row = extractRows<{ rank: number | string }>(rankRes)[0];

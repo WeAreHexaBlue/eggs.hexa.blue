@@ -1,10 +1,16 @@
+import { error } from "@sveltejs/kit";
+
+import { getClientIp } from "$lib/server/api/http";
 import { matchesServerQuery, normalizeServerSort } from "$lib/server/servers";
 import { listPublicServers } from "$lib/server/services/servers";
 import { listLanguagesSafe, resolveWebGuildSummaries } from "$lib/server/web-profiles";
+import { createCooldownTracker } from "$lib/server/web-ratelimit";
 
 const PAGE_SIZE = 18;
+const serversSearchLimiter = createCooldownTracker(5_000);
 
-export async function load({ url, depends }) {
+export async function load(event) {
+    const { url, depends } = event;
     depends("app:servers");
     const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
     const lang = (url.searchParams.get("lang") ?? "").trim() || null;
@@ -50,6 +56,12 @@ export async function load({ url, depends }) {
             lang: lang ?? "",
             sort
         };
+    }
+
+    const rateKey = event.locals.user?.id ?? getClientIp(event);
+    const rl = serversSearchLimiter.checkAndConsume(rateKey);
+    if (!rl.allowed) {
+        error(429, "Please wait a moment before searching servers again.");
     }
 
     const all = await listPublicServers({ lang, sort, limit: 500, offset: 0 });

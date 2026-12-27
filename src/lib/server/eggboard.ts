@@ -1,4 +1,5 @@
 import type { GuildChannelRatings, GuildRatings, Rating } from "./db/bot-schema";
+import { eggAccentHex, eggBadges } from "../web-app";
 
 export const DEFAULT_EGGBOARD_THRESHOLD = 5;
 export const MIN_EGGBOARD_THRESHOLD = 1;
@@ -22,31 +23,13 @@ export function normalizeEggboardThreshold(value: unknown): number {
     return isValidEggboardThreshold(value) ? value : DEFAULT_EGGBOARD_THRESHOLD;
 }
 
-const EVENT_HEX_RE = /^#?([0-9a-f]{6})$/i;
-
-function parseEventHexColor(raw: string | null | undefined): number | null {
-    const match = EVENT_HEX_RE.exec(raw?.trim() ?? "");
-    return match ? Number.parseInt(match[1], 16) : null;
-}
-
 export function eggAccentColor(egg: {
     secret: boolean;
     rating: Rating;
     eggboard?: boolean;
     event?: { accent_color?: string | null } | null;
 }): number {
-    if (egg.secret && egg.rating === "EXPLICIT") return 0xeb459e;
-    if (egg.secret && egg.eggboard) return EGGBOARD_SECRET_ACCENT_COLOR;
-    if (egg.secret) return 0xfee75c;
-    if (egg.rating === "EXPLICIT") return 0xed4245;
-    const eventColor = parseEventHexColor(egg.event?.accent_color);
-    if (eventColor !== null) {
-        if (egg.eggboard) return EGGBOARD_ACCENT_COLOR;
-        return eventColor;
-    }
-    if (egg.rating === "QUESTIONABLE") return 0xe67e22;
-    if (egg.eggboard) return EGGBOARD_ACCENT_COLOR;
-    return 0x5865f2;
+    return Number.parseInt(eggAccentHex(egg).slice(1), 16);
 }
 
 export function shouldPromoteEggboardSecret(
@@ -68,14 +51,7 @@ export function eggTitleMarker(
     },
     base: string
 ): string {
-    const badges: string[] = [];
-    if (egg.eggboard) badges.push("🍳");
-    if (egg.secret) badges.push("⭐");
-    if (egg.rating === "EXPLICIT") {
-        badges.push("🌶️");
-    } else if (egg.rating === "QUESTIONABLE") {
-        badges.push("⚠️");
-    }
+    const badges = eggBadges(egg).map((b) => b.emoji);
     const eventEmoji = egg.event?.emoji?.trim();
     if (eventEmoji) badges.push(eventEmoji);
 

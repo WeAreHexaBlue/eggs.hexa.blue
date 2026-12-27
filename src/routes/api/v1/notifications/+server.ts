@@ -1,13 +1,11 @@
-import { resolveActor } from "$lib/server/api/auth";
-import { ApiError, handleApi, jsonOk } from "$lib/server/api/http";
+import { requireWebUser, resolveActor } from "$lib/server/api/auth";
+import { handleApi, jsonOk } from "$lib/server/api/http";
 import { listUserNotifications } from "$lib/server/services/notifications";
 
 export async function GET(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
-        if (actor.kind !== "user") {
-            throw new ApiError(401, "unauthorized", "Authentication required.");
-        }
+        requireWebUser(actor);
 
         const rawLimit = Number(event.url.searchParams.get("limit") ?? "30");
         const limit = Number.isFinite(rawLimit)

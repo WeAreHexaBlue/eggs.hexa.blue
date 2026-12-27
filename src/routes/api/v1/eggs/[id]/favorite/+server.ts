@@ -1,5 +1,11 @@
 import { requireAuth, resolveActor, resolveActingUserId } from "$lib/server/api/auth";
-import { ApiError, handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
+import {
+    ApiError,
+    handleApi,
+    jsonOk,
+    parseOptionalJsonBody,
+    parsePositiveInt
+} from "$lib/server/api/http";
 import { isGlobalMod } from "$lib/server/discord";
 import { favoriteEgg, unfavoriteEgg } from "$lib/server/services/carton";
 import { createCooldownTracker } from "$lib/server/web-ratelimit";
@@ -21,11 +27,9 @@ export async function POST(event) {
         }
 
         const eggId = parsePositiveInt(event.params.id, "egg_id");
-        const body = await parseJsonBody<{ user_id?: unknown }>(event.request).catch(() => ({
-            user_id: undefined
-        }));
+        const body = await parseOptionalJsonBody<{ user_id?: unknown }>(event.request);
         const userId = resolveActingUserId(actor, body.user_id, "user_id");
-        const isMod = actor.kind === "user" ? await isGlobalMod(actor.discordUserId) : false;
+        const isMod = await isGlobalMod(userId);
 
         return jsonOk(await favoriteEgg(userId, eggId, { isGlobalMod: isMod }));
     });
@@ -46,9 +50,7 @@ export async function DELETE(event) {
         }
 
         const eggId = parsePositiveInt(event.params.id, "egg_id");
-        const body = await parseJsonBody<{ user_id?: unknown }>(event.request).catch(() => ({
-            user_id: undefined
-        }));
+        const body = await parseOptionalJsonBody<{ user_id?: unknown }>(event.request);
         const rawUserId = body.user_id ?? event.url.searchParams.get("user_id") ?? undefined;
         const userId = resolveActingUserId(actor, rawUserId, "user_id");
 

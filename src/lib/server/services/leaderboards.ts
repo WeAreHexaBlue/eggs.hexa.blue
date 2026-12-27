@@ -4,6 +4,11 @@ import { isValidDiscordInviteUrl } from "$lib/server/api/http";
 import { computeBoostTier, type BoostTier } from "$lib/server/boosts";
 import { db } from "$lib/server/db";
 import { battle, duser, egg, userCollectedEggs } from "$lib/server/db/bot-schema";
+import {
+    assignCompetitionRanks as assignRanksByScore,
+    extractRows,
+    validGuildInviteSql
+} from "$lib/server/db/helpers";
 import { getActiveBoostCountsByGuild } from "$lib/server/services/boosts";
 
 export type LeaderboardCategory =
@@ -38,11 +43,6 @@ export interface LeaderboardEntry {
     boost_tier?: BoostTier;
 }
 
-function extractRows<T>(res: unknown): T[] {
-    if (Array.isArray(res)) return res as T[];
-    return ((res as { rows?: T[] }).rows ?? []) as T[];
-}
-
 export interface LeaderboardResult {
     category: LeaderboardCategory;
     entries: LeaderboardEntry[];
@@ -50,14 +50,7 @@ export interface LeaderboardResult {
 }
 
 function assignCompetitionRanks(entries: LeaderboardEntry[]): LeaderboardEntry[] {
-    let prevCount: number | null = null;
-    let prevRank = 0;
-    return entries.map((entry, idx) => {
-        const rank = prevCount !== null && entry.count === prevCount ? prevRank : idx + 1;
-        prevCount = entry.count;
-        prevRank = rank;
-        return { ...entry, rank };
-    });
+    return assignRanksByScore(entries, (entry) => entry.count);
 }
 
 export async function getLeaderboard(
@@ -111,17 +104,15 @@ export async function getLeaderboard(
                 .from(
                     db
                         .select({
-                            uid: duser.id,
-                            c: sql<number>`count(${egg.id})::int`
+                            uid: userCollectedEggs.userId
                         })
-                        .from(duser)
-                        .leftJoin(userCollectedEggs, eq(userCollectedEggs.userId, duser.id))
-                        .leftJoin(
+                        .from(userCollectedEggs)
+                        .innerJoin(
                             egg,
                             and(eq(egg.id, userCollectedEggs.eggId), eq(egg.pendingScan, false))
                         )
-                        .groupBy(duser.id)
-                        .having(sql`count(${egg.id}) > ${selfCount}`)
+                        .groupBy(userCollectedEggs.userId)
+                        .having(sql`count(*) > ${selfCount}`)
                         .as("higher_users")
                 );
 
@@ -175,13 +166,12 @@ export async function getLeaderboard(
             const [higherRow] = await db.select({ higher: sql<number>`count(*)::int` }).from(
                 db
                     .select({
-                        uid: duser.id,
-                        c: sql<number>`count(${egg.id})::int`
+                        uid: egg.creatorId
                     })
-                    .from(duser)
-                    .leftJoin(egg, and(eq(egg.creatorId, duser.id), eq(egg.pendingScan, false)))
-                    .groupBy(duser.id)
-                    .having(sql`count(${egg.id}) > ${selfCount}`)
+                    .from(egg)
+                    .where(and(eq(egg.pendingScan, false), isNotNull(egg.creatorId)))
+                    .groupBy(egg.creatorId)
+                    .having(sql`count(*) > ${selfCount}`)
                     .as("higher_creators")
             );
 
@@ -275,7 +265,7 @@ export async function getLeaderboard(
             FROM guild g
             INNER JOIN egg_agg ea ON ea.guild_id = g.id
             LEFT JOIN col_agg ca ON ca.guild_id = g.id
-            WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+            WHERE ${validGuildInviteSql(sql.raw("g.invite"))}
             ORDER BY ea.egg_count DESC, COALESCE(ca.collections_count, 0) DESC, g.id ASC
             LIMIT ${Math.min(limit + 20, 200)}
         `);
@@ -332,7 +322,7 @@ export async function getLeaderboard(
                 INNER JOIN egg_agg ea ON ea.guild_id = g.id
                 LEFT JOIN col_agg ca ON ca.guild_id = g.id
                 WHERE g.id = ${opts.selfId}
-                    AND g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+                    AND ${validGuildInviteSql(sql.raw("g.invite"))}
             `);
             const selfRow = extractRows<{
                 id: string;
@@ -353,7 +343,7 @@ export async function getLeaderboard(
                     SELECT (count(*) + 1)::int AS rank
                     FROM guild g
                     INNER JOIN egg_agg ea ON ea.guild_id = g.id
-                    WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+                    WHERE ${validGuildInviteSql(sql.raw("g.invite"))}
                         AND ea.egg_count > ${selfCount}
                 `);
                 const rankRow = extractRows<{ rank: number | string }>(rankRes)[0];
@@ -390,7 +380,7 @@ export async function getLeaderboard(
                 cia.collected_count::int AS collected_count
             FROM guild g
             INNER JOIN col_in_agg cia ON cia.guild_id = g.id
-            WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+            WHERE ${validGuildInviteSql(sql.raw("g.invite"))}
             ORDER BY cia.collected_count DESC, g.id ASC
             LIMIT ${Math.min(limit + 20, 200)}
         `);
@@ -436,7 +426,7 @@ export async function getLeaderboard(
                 FROM guild g
                 INNER JOIN col_in_agg cia ON cia.guild_id = g.id
                 WHERE g.id = ${opts.selfId}
-                    AND g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+                    AND ${validGuildInviteSql(sql.raw("g.invite"))}
             `);
             const selfRow = extractRows<{
                 id: string;
@@ -457,7 +447,7 @@ export async function getLeaderboard(
                     SELECT (count(*) + 1)::int AS rank
                     FROM guild g
                     INNER JOIN col_in_agg cia ON cia.guild_id = g.id
-                    WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+                    WHERE ${validGuildInviteSql(sql.raw("g.invite"))}
                         AND cia.collected_count > ${selfCount}
                 `);
                 const rankRow = extractRows<{ rank: number | string }>(rankRes)[0];
@@ -500,7 +490,7 @@ export async function getLeaderboard(
             FROM guild g
             INNER JOIN col_agg ca ON ca.guild_id = g.id
             LEFT JOIN egg_agg ea ON ea.guild_id = g.id
-            WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+            WHERE ${validGuildInviteSql(sql.raw("g.invite"))}
             ORDER BY ca.collections_count DESC, COALESCE(ea.egg_count, 0) DESC, g.id ASC
             LIMIT ${Math.min(limit + 20, 200)}
         `);
@@ -557,7 +547,7 @@ export async function getLeaderboard(
                 INNER JOIN col_agg ca ON ca.guild_id = g.id
                 LEFT JOIN egg_agg ea ON ea.guild_id = g.id
                 WHERE g.id = ${opts.selfId}
-                    AND g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+                    AND ${validGuildInviteSql(sql.raw("g.invite"))}
             `);
             const selfRow = extractRows<{
                 id: string;
@@ -579,7 +569,7 @@ export async function getLeaderboard(
                     SELECT (count(*) + 1)::int AS rank
                     FROM guild g
                     INNER JOIN col_agg ca ON ca.guild_id = g.id
-                    WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+                    WHERE ${validGuildInviteSql(sql.raw("g.invite"))}
                         AND ca.collections_count > ${selfCount}
                 `);
                 const rankRow = extractRows<{ rank: number | string }>(rankRes)[0];
@@ -643,16 +633,12 @@ export async function getLeaderboard(
         const [higherRow] = await db.select({ higher: sql<number>`count(*)::int` }).from(
             db
                 .select({
-                    uid: duser.id,
-                    c: sql<number>`count(${battle.id})::int`
+                    uid: battle.winnerUserId
                 })
-                .from(duser)
-                .leftJoin(
-                    battle,
-                    and(eq(battle.winnerUserId, duser.id), isNotNull(battle.winnerUserId))
-                )
-                .groupBy(duser.id)
-                .having(sql`count(${battle.id}) > ${selfCount}`)
+                .from(battle)
+                .where(isNotNull(battle.winnerUserId))
+                .groupBy(battle.winnerUserId)
+                .having(sql`count(*) > ${selfCount}`)
                 .as("higher_battlers")
         );
 

@@ -1,7 +1,13 @@
 import { requireBot, resolveActor } from "$lib/server/api/auth";
-import { ApiError, handleApi, jsonOk, parseJsonBody, parseSnowflake } from "$lib/server/api/http";
-import type { AchievementLocalizationPatch } from "$lib/server/achievements";
-import { deleteAchievement, updateAchievement } from "$lib/server/services/dev";
+import {
+    ApiError,
+    handleApi,
+    jsonOk,
+    parseJsonBody,
+    parseLocalizationPatch,
+    parseSnowflake
+} from "$lib/server/api/http";
+import { deleteAchievement, updateAchievement } from "$lib/server/services/achievements";
 
 export async function PATCH(event) {
     return handleApi(async () => {
@@ -46,14 +52,7 @@ export async function PATCH(event) {
                       : Number.NaN;
         }
         if (body.localizations !== undefined) {
-            if (
-                !body.localizations ||
-                typeof body.localizations !== "object" ||
-                Array.isArray(body.localizations)
-            ) {
-                throw new ApiError(400, "invalid_localization", "localizations must be an object.");
-            }
-            patch.localizations = body.localizations as AchievementLocalizationPatch;
+            patch.localizations = parseLocalizationPatch(body.localizations);
         }
 
         const achievement = await updateAchievement(id, patch);

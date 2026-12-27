@@ -3,7 +3,7 @@ import {
     ApiError,
     handleApi,
     jsonOk,
-    parseJsonBody,
+    parseOptionalJsonBody,
     parseOptionalSnowflake,
     parseSnowflake
 } from "$lib/server/api/http";
@@ -15,21 +15,14 @@ import { isCrawlerUserAgent } from "$lib/web-app";
 export async function POST(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
-        const body = await parseJsonBody<{
+        const body = await parseOptionalJsonBody<{
             user_id?: unknown;
             is_supporter?: unknown;
             expected_date?: unknown;
             guild_id?: unknown;
             is_nsfw?: unknown;
             source?: unknown;
-        }>(event.request).catch(() => ({
-            user_id: undefined,
-            is_supporter: undefined,
-            expected_date: undefined,
-            guild_id: undefined,
-            is_nsfw: undefined,
-            source: undefined
-        }));
+        }>(event.request);
 
         const expectedDate =
             typeof body.expected_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.expected_date)

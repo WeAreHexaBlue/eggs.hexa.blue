@@ -9,7 +9,7 @@ import {
     parseRating
 } from "$lib/server/api/http";
 import { isGlobalMod } from "$lib/server/discord";
-import { getBotLanguages, langBase } from "$lib/server/languages";
+import { validateBotLanguageCode } from "$lib/server/language-validation";
 import { resolveReports, type ReportAction } from "$lib/server/services/reports";
 
 const VALID_ACTIONS = new Set<ReportAction>(["ignore", "rating", "lang", "delete", "delete_ban"]);
@@ -43,20 +43,7 @@ export async function POST(event) {
             if (!rawLang) {
                 throw new ApiError(400, "bad_lang", "A valid language code is required.");
             }
-            try {
-                const languages = await getBotLanguages();
-                const match = languages.find((l) => l.code === rawLang);
-                if (!match) {
-                    throw new ApiError(400, "bad_lang", "This language is not supported.");
-                }
-                lang = langBase(match.code);
-            } catch (err) {
-                if (err instanceof ApiError) throw err;
-                if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(rawLang)) {
-                    throw new ApiError(400, "bad_lang", "This language is not supported.");
-                }
-                lang = langBase(rawLang);
-            }
+            lang = await validateBotLanguageCode(rawLang);
         }
 
         const result = await resolveReports({ reportId, eggId, action, rating, lang });

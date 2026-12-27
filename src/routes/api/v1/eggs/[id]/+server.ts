@@ -3,21 +3,21 @@ import {
     ApiError,
     handleApi,
     jsonOk,
-    parseJsonBody,
+    parseMultipartOrJsonBody,
+    parseOptionalJsonBody,
     parseOptionalSnowflake,
     parsePositiveInt,
     parseRating
 } from "$lib/server/api/http";
 import { hasGuildManagePermission, isGlobalMod } from "$lib/server/discord";
-import { UPLOAD_LIMIT } from "$lib/server/media";
 import { checkFighterEgg } from "$lib/server/services/battles";
 import {
+    canViewerAccessEgg,
     deleteEggById,
     editEgg,
     ensureEggEmbedPreview,
     getEggForSend,
     getEggRowById,
-    hasUserCollectedEgg,
     hydrateEggs,
     redactEggForViewer
 } from "$lib/server/services/eggs";
@@ -68,30 +68,17 @@ export async function GET(event) {
             });
         }
 
-        if (rawRow.pendingScan && !isBot && !isMod) {
+        if (
+            !(await canViewerAccessEgg(rawRow, {
+                isBot,
+                isGlobalMod: isMod,
+                viewerUserId,
+                allowOpenBattle: false
+            }))
+        ) {
             throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
                 egg_id: eggId
             });
-        }
-
-        if (rawRow.secret && !isBot && !isMod) {
-            if (actor.kind === "anonymous") {
-                throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
-                    egg_id: eggId
-                });
-            }
-
-            const isCreator = rawRow.creatorId === actor.discordUserId;
-            const isCollector = await hasUserCollectedEgg(actor.discordUserId, eggId);
-            const isOriginMod =
-                rawRow.originId !== null &&
-                (await hasGuildManagePermission(actor.discordUserId, rawRow.originId));
-
-            if (!isCreator && !isCollector && !isOriginMod) {
-                throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
-                    egg_id: eggId
-                });
-            }
         }
 
         if (
@@ -136,54 +123,7 @@ export async function PATCH(event) {
             });
         }
 
-        const contentType = event.request.headers.get("content-type") ?? "";
-        let fields: Record<string, unknown>;
-        let fileInput: { bytes: Buffer; filename: string; mimeType?: string | null } | null = null;
-
-        if (contentType.includes("multipart/form-data")) {
-            let form: FormData;
-            try {
-                form = await event.request.formData();
-            } catch {
-                throw new ApiError(400, "invalid_payload", "Invalid multipart form data.");
-            }
-            const payloadRaw = form.get("payload");
-            if (typeof payloadRaw !== "string") {
-                throw new ApiError(400, "invalid_payload", "Missing JSON payload field.");
-            }
-            let parsedPayload: unknown;
-            try {
-                parsedPayload = JSON.parse(payloadRaw);
-            } catch {
-                throw new ApiError(400, "invalid_json", "Invalid JSON in payload field.");
-            }
-            if (
-                !parsedPayload ||
-                typeof parsedPayload !== "object" ||
-                Array.isArray(parsedPayload)
-            ) {
-                throw new ApiError(400, "invalid_payload", "Payload must be a JSON object.");
-            }
-            fields = parsedPayload as Record<string, unknown>;
-
-            const uploaded = form.get("file");
-            if (uploaded instanceof File) {
-                if (uploaded.size > UPLOAD_LIMIT) {
-                    throw new ApiError(400, "too_big", "Attachment exceeds 20 MB limit.");
-                }
-                fileInput = {
-                    bytes: Buffer.from(await uploaded.arrayBuffer()),
-                    filename: uploaded.name || "upload.bin",
-                    mimeType: uploaded.type || null
-                };
-            }
-        } else {
-            const parsedBody = await parseJsonBody<unknown>(event.request);
-            if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
-                throw new ApiError(400, "invalid_json", "Request body must be a JSON object.");
-            }
-            fields = parsedBody as Record<string, unknown>;
-        }
+        const { fields, file: fileInput } = await parseMultipartOrJsonBody(event.request);
 
         const actorId = resolveActingUserId(actor, fields.actor_id, "actor_id");
         const isMod = await isGlobalMod(actorId);
@@ -283,7 +223,7 @@ export async function DELETE(event) {
 
         let body: Record<string, unknown> = {};
         if ((event.request.headers.get("content-type") ?? "").includes("application/json")) {
-            body = await parseJsonBody<Record<string, unknown>>(event.request);
+            body = await parseOptionalJsonBody<Record<string, unknown>>(event.request);
         }
 
         const suppliedActorId = body.actor_id ?? event.url.searchParams.get("actor_id");
@@ -308,6 +248,11 @@ export async function DELETE(event) {
         }
 
         if (!canManage) {
+            if (existing.secret || existing.pendingScan) {
+                throw new ApiError(404, "not_found", `Egg #${eggId} does not exist.`, {
+                    egg_id: eggId
+                });
+            }
             throw new ApiError(403, "cannot", "You don't have permission to manage this Egg.");
         }
 

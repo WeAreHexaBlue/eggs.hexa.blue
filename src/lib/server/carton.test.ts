@@ -97,6 +97,28 @@ describe("carton slot limits and permissions", () => {
             }),
             true
         );
+        assert.equal(
+            canPinShowcaseEgg({
+                eggExists: true,
+                pendingScan: false,
+                secret: true,
+                isCreator: false,
+                isCollector: false,
+                isGlobalMod: false
+            }),
+            false
+        );
+        assert.equal(
+            canPinShowcaseEgg({
+                eggExists: true,
+                pendingScan: false,
+                secret: true,
+                isCreator: false,
+                isCollector: false,
+                isGlobalMod: true
+            }),
+            true
+        );
     });
 });
 

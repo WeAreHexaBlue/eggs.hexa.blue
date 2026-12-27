@@ -1,7 +1,6 @@
 import { requireBot, resolveActor } from "$lib/server/api/auth";
-import { ApiError, handleApi, jsonOk, parseJsonBody } from "$lib/server/api/http";
-import type { AchievementLocalizationPatch } from "$lib/server/achievements";
-import { createAchievement, listAchievements } from "$lib/server/services/dev";
+import { handleApi, jsonOk, parseJsonBody, parseLocalizationPatch } from "$lib/server/api/http";
+import { createAchievement, listAchievements } from "$lib/server/services/achievements";
 
 export async function GET(event) {
     return handleApi(async () => {
@@ -32,17 +31,7 @@ export async function POST(event) {
                   ? Number(body.sort_order.trim())
                   : null;
 
-        let localizations: AchievementLocalizationPatch | undefined;
-        if (body.localizations !== undefined) {
-            if (
-                !body.localizations ||
-                typeof body.localizations !== "object" ||
-                Array.isArray(body.localizations)
-            ) {
-                throw new ApiError(400, "invalid_localization", "localizations must be an object.");
-            }
-            localizations = body.localizations as AchievementLocalizationPatch;
-        }
+        const localizations = parseLocalizationPatch(body.localizations);
 
         const achievement = await createAchievement({
             key: typeof body.key === "string" ? body.key : null,

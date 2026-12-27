@@ -1,6 +1,7 @@
 import { requireBot, resolveActor } from "$lib/server/api/auth";
 import { ApiError, handleApi, jsonOk, parseJsonBody, parseSnowflake } from "$lib/server/api/http";
-import { getDueDailyUsers, serializeUser } from "$lib/server/services/users";
+import { getDueDailyUsers } from "$lib/server/services/daily";
+import { serializeUser } from "$lib/server/services/users";
 
 export async function POST(event) {
     return handleApi(async () => {

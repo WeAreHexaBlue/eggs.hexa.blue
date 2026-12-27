@@ -15,8 +15,16 @@ import {
 } from "$lib/server/boosts";
 export type { UserBoostStatus };
 import { db } from "$lib/server/db";
-import { duser, guild, guildSupporterBoost } from "$lib/server/db/bot-schema";
+import {
+    autoDropClaim,
+    duser,
+    egg,
+    guild,
+    guildSupporterBoost,
+    userCollectedEggs
+} from "$lib/server/db/bot-schema";
 import { getOrCreateGuildRow } from "$lib/server/services/guilds";
+import { checkCollectionMilestone } from "$lib/server/services/notifications";
 import { getOrCreateUser } from "$lib/server/services/users";
 import { getActiveSupporterIds, isUserSupporter } from "$lib/server/supporter";
 
@@ -231,11 +239,27 @@ export async function setUserServerBoost(
 
     await Promise.all([getOrCreateUser(userId), getOrCreateGuildRow(targetGuildId)]);
 
-    const prevCounts = await getActiveBoostCountsByGuild(undefined, extraActive);
-    const prevTargetCount = prevCounts.get(targetGuildId.toString()) ?? 0;
-
-    const already = await db.transaction(async (tx) => {
+    const { already, prevTargetCount } = await db.transaction(async (tx) => {
         await tx.select({ id: duser.id }).from(duser).where(eq(duser.id, userId)).for("update");
+
+        const activeRows = await tx
+            .select({ userId: guildSupporterBoost.userId })
+            .from(guildSupporterBoost)
+            .where(
+                and(
+                    eq(guildSupporterBoost.guildId, targetGuildId),
+                    eq(guildSupporterBoost.active, true)
+                )
+            );
+        const rawActiveIds = await getActiveSupporterIds();
+        const activeIds =
+            extraActive && extraActive.length > 0
+                ? new Set([...rawActiveIds, ...extraActive])
+                : rawActiveIds;
+        let currentTargetCount = 0;
+        for (const r of activeRows) {
+            if (activeIds.has(r.userId.toString())) currentTargetCount++;
+        }
 
         const [existing] = await tx
             .select()
@@ -245,13 +269,13 @@ export async function setUserServerBoost(
 
         if (existing && existing.guildId === targetGuildId) {
             if (existing.active) {
-                return true;
+                return { already: true, prevTargetCount: currentTargetCount };
             }
             await tx
                 .update(guildSupporterBoost)
                 .set({ active: true })
                 .where(eq(guildSupporterBoost.userId, userId));
-            return false;
+            return { already: false, prevTargetCount: currentTargetCount };
         }
 
         if (existing) {
@@ -278,7 +302,7 @@ export async function setUserServerBoost(
                     active: true
                 })
                 .where(eq(guildSupporterBoost.userId, userId));
-            return false;
+            return { already: false, prevTargetCount: currentTargetCount };
         }
 
         const nowIso = new Date().toISOString();
@@ -289,24 +313,39 @@ export async function setUserServerBoost(
             createdAt: nowIso,
             switchedAt: nowIso
         });
-        return false;
+        return { already: false, prevTargetCount: currentTargetCount };
     });
 
     const updated = await getUserBoostStatus(userId, {
         extraActiveUserIds: extraActive,
         isSupporterOverride: true
     });
+    if (!updated) {
+        // Concurrent removeUserServerBoost cleared the row after commit; return a safe fallback.
+        return {
+            boost: buildUserBoostStatus({
+                userId: userId.toString(),
+                guildId: targetGuildId.toString(),
+                switchedAt: new Date().toISOString(),
+                guildBoostCount: 0,
+                isSupporter: true
+            }),
+            already: false,
+            unlocked_tier_2: false
+        };
+    }
+
     if (already) {
         return {
-            boost: updated!,
+            boost: updated,
             already: true,
             unlocked_tier_2: false
         };
     }
 
-    const unlockedTier2 = prevTargetCount === 1 && (updated?.guild_boost_count ?? 0) >= 2;
+    const unlockedTier2 = prevTargetCount === 1 && updated.guild_boost_count >= 2;
     return {
-        boost: updated!,
+        boost: updated,
         already: false,
         unlocked_tier_2: unlockedTier2
     };
@@ -318,11 +357,14 @@ export async function removeUserServerBoost(userId: bigint): Promise<{
     old_guild_boost_count: number;
     old_guild_boost_tier: BoostTier;
 }> {
-    const updated = await db
-        .update(guildSupporterBoost)
-        .set({ active: false })
-        .where(and(eq(guildSupporterBoost.userId, userId), eq(guildSupporterBoost.active, true)))
-        .returning({ guildId: guildSupporterBoost.guildId });
+    const updated = await db.transaction(async (tx) => {
+        await tx.select({ id: duser.id }).from(duser).where(eq(duser.id, userId)).for("update");
+        return tx
+            .update(guildSupporterBoost)
+            .set({ active: false })
+            .where(and(eq(guildSupporterBoost.userId, userId), eq(guildSupporterBoost.active, true)))
+            .returning({ guildId: guildSupporterBoost.guildId });
+    });
 
     if (updated.length === 0) {
         return {
@@ -438,8 +480,13 @@ export async function getDueAutoDropGuilds(limit = 20): Promise<DueAutoDropGuild
         }
     }
 
-    return capped.map(({ guildIdBig: _guildIdBig, ...item }) => ({
-        ...item,
+    return capped.map((item) => ({
+        guild_id: item.guild_id,
+        channel_id: item.channel_id,
+        lang: item.lang,
+        boost_count: item.boost_count,
+        boost_tier: item.boost_tier,
+        interval_hours: item.interval_hours,
         public_booster_ids: publicByGuild.get(item.guild_id) ?? [],
         private_booster_count: privateByGuild.get(item.guild_id) ?? 0
     }));
@@ -450,4 +497,138 @@ export async function markGuildAutoDropSent(guildId: bigint): Promise<void> {
         .update(guild)
         .set({ autoDropLastAt: new Date().toISOString() })
         .where(eq(guild.id, guildId));
+}
+
+export async function claimAutoDropEgg(opts: {
+    messageId: bigint;
+    guildId: bigint;
+    eggId: number;
+    userId: bigint;
+}): Promise<{
+    claimed: boolean;
+    already_claimed: boolean;
+    already_owned: boolean;
+    claimed_by_user_id: string | null;
+}> {
+    const claimer = await getOrCreateUser(opts.userId);
+    if (claimer.banned) {
+        throw new ApiError(403, "banned", "You are banned from collecting Eggs.");
+    }
+
+    const outcome = await db.transaction(async (tx) => {
+        await tx
+            .select({ id: duser.id })
+            .from(duser)
+            .where(eq(duser.id, opts.userId))
+            .for("update");
+
+        const [guildExists] = await tx
+            .select({ id: guild.id })
+            .from(guild)
+            .where(eq(guild.id, opts.guildId))
+            .limit(1);
+        if (!guildExists) {
+            throw new ApiError(404, "guild_not_found", "This server is no longer registered.");
+        }
+
+        const [target] = await tx
+            .select({ id: egg.id, pendingScan: egg.pendingScan })
+            .from(egg)
+            .where(eq(egg.id, opts.eggId))
+            .limit(1);
+
+        if (!target || target.pendingScan) {
+            throw new ApiError(404, "not_found", `Egg #${opts.eggId} does not exist.`, {
+                egg_id: opts.eggId
+            });
+        }
+
+        const [existingClaim] = await tx
+            .select({ claimedByUserId: autoDropClaim.claimedByUserId })
+            .from(autoDropClaim)
+            .where(eq(autoDropClaim.messageId, opts.messageId))
+            .limit(1);
+
+        if (existingClaim) {
+            return {
+                claimed: false,
+                already_claimed: true,
+                already_owned: false,
+                claimed_by_user_id: existingClaim.claimedByUserId.toString(),
+                newly_collected: false
+            };
+        }
+
+        const [existingOwned] = await tx
+            .select({ eggId: userCollectedEggs.eggId })
+            .from(userCollectedEggs)
+            .where(
+                and(
+                    eq(userCollectedEggs.userId, opts.userId),
+                    eq(userCollectedEggs.eggId, opts.eggId)
+                )
+            )
+            .limit(1);
+
+        if (existingOwned) {
+            return {
+                claimed: false,
+                already_claimed: false,
+                already_owned: true,
+                claimed_by_user_id: null,
+                newly_collected: false
+            };
+        }
+
+        const claimInserted = await tx
+            .insert(autoDropClaim)
+            .values({
+                messageId: opts.messageId,
+                guildId: opts.guildId,
+                eggId: opts.eggId,
+                claimedByUserId: opts.userId
+            })
+            .onConflictDoNothing()
+            .returning({ messageId: autoDropClaim.messageId });
+
+        if (claimInserted.length === 0) {
+            const [winner] = await tx
+                .select({ claimedByUserId: autoDropClaim.claimedByUserId })
+                .from(autoDropClaim)
+                .where(eq(autoDropClaim.messageId, opts.messageId))
+                .limit(1);
+            return {
+                claimed: false,
+                already_claimed: true,
+                already_owned: false,
+                claimed_by_user_id: winner?.claimedByUserId.toString() ?? null,
+                newly_collected: false
+            };
+        }
+
+        const collectedInserted = await tx
+            .insert(userCollectedEggs)
+            .values({ userId: opts.userId, eggId: opts.eggId, guildId: opts.guildId })
+            .onConflictDoNothing()
+            .returning({ eggId: userCollectedEggs.eggId });
+
+        return {
+            claimed: true,
+            already_claimed: false,
+            already_owned: false,
+            claimed_by_user_id: opts.userId.toString(),
+            newly_collected: collectedInserted.length > 0
+        };
+    });
+
+    if (outcome.newly_collected) {
+        void checkCollectionMilestone(opts.eggId);
+    }
+
+    return {
+        claimed: outcome.claimed,
+        already_claimed: outcome.already_claimed,
+        already_owned: outcome.already_owned,
+        claimed_by_user_id: outcome.claimed_by_user_id
+    };
 }

@@ -2,6 +2,7 @@ import { resolveActor, resolveActingUserId } from "$lib/server/api/auth";
 import { isCrawlerUserAgent } from "$lib/web-app";
 import {
     ApiError,
+    getClientIp,
     handleApi,
     jsonOk,
     parseJsonBody,
@@ -25,14 +26,6 @@ import {
 
 const userRandomLimiter = createCooldownTracker(WEB_RANDOM_COOLDOWN_MS);
 const anonRandomLimiter = createCooldownTracker(WEB_ANON_RANDOM_COOLDOWN_MS);
-
-function safeClientIp(event: { getClientAddress: () => string }): string {
-    try {
-        return event.getClientAddress() || "unknown";
-    } catch {
-        return "unknown";
-    }
-}
 
 async function resolveCreatorProfile(
     egg: SerializedEgg,
@@ -64,7 +57,7 @@ export async function GET(event) {
         if (!isBot) {
             const limiter = actor.kind === "user" ? userRandomLimiter : anonRandomLimiter;
             const key =
-                actor.kind === "user" ? actor.discordUserId.toString() : safeClientIp(event);
+                actor.kind === "user" ? actor.discordUserId.toString() : getClientIp(event);
             const rl =
                 actor.kind === "user"
                     ? limiter.checkAndConsume(key, Date.now(), webRandomCooldownMs(isSupporter))
@@ -216,7 +209,7 @@ export async function POST(event) {
                 guildId: null,
                 isNsfw,
                 rating,
-                excludeIds: excludeIds?.slice(0, 50),
+                excludeIds,
                 secretChance: collectForUserId ? webRandomSecretChance(isSupporter) : 0,
                 collectForUserId,
                 viewerUserId: actor.discordUserId
@@ -249,7 +242,7 @@ export async function POST(event) {
             throw new ApiError(401, "unauthorized", "Sign in to collect Eggs.");
         }
 
-        const rl = anonRandomLimiter.checkAndConsume(safeClientIp(event));
+        const rl = anonRandomLimiter.checkAndConsume(getClientIp(event));
         if (!rl.allowed) {
             throw new ApiError(
                 429,
@@ -263,7 +256,7 @@ export async function POST(event) {
             guildId: null,
             isNsfw,
             rating,
-            excludeIds: excludeIds?.slice(0, 50),
+            excludeIds,
             secretChance: 0,
             collectForUserId: null
         });

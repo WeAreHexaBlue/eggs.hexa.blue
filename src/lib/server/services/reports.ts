@@ -3,26 +3,25 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { env } from "$env/dynamic/private";
 import { db } from "$lib/server/db";
 import { duser, egg, report, type Rating } from "$lib/server/db/bot-schema";
-import { hasGuildManagePermission, postReportLog, sendUserDm } from "$lib/server/discord";
+import { isPgUniqueViolation } from "$lib/server/db/helpers";
+import {
+    editChannelMessage,
+    postReportLog,
+    sendUserDm,
+    toLogEggPayload
+} from "$lib/server/discord";
 import { escapeDiscordMarkdown } from "$lib/server/discord-egg-blocks";
 import { formatTemplate, getAllBotLocaleData, pickLocale } from "$lib/server/languages";
 import { removeCachedEggAudioLink, safeRemoveMedia } from "$lib/server/media";
-import { getHydratedEggById, hasUserCollectedEgg } from "$lib/server/services/eggs";
+import {
+    canViewerAccessEgg,
+    getEggRowById,
+    getHydratedEggById
+} from "$lib/server/services/eggs";
 import { getOrCreateUser } from "$lib/server/services/users";
 import { ApiError } from "$lib/server/api/http";
 
 export type ReportAction = "ignore" | "rating" | "lang" | "delete" | "delete_ban";
-
-function extractPgErrorCode(err: unknown): string {
-    let cur: unknown = err;
-    for (let depth = 0; depth < 3 && cur && typeof cur === "object"; depth++) {
-        if ("code" in cur && (cur as { code?: unknown }).code !== undefined) {
-            return String((cur as { code?: unknown }).code);
-        }
-        cur = "cause" in cur ? (cur as { cause?: unknown }).cause : null;
-    }
-    return "";
-}
 
 export async function createReport(opts: {
     eggId: number;
@@ -41,26 +40,29 @@ export async function createReport(opts: {
         throw new ApiError(403, "banned", "You are banned from submitting reports.");
     }
 
-    const eggInfo = await getHydratedEggById(opts.eggId);
-    if (!eggInfo || eggInfo.pending_scan) {
+    const rawEgg = await getEggRowById(opts.eggId);
+    if (!rawEgg || rawEgg.pendingScan) {
         throw new ApiError(404, "not_found", `Egg #${opts.eggId} does not exist.`, {
             egg_id: opts.eggId
         });
     }
 
-    if (eggInfo.secret && !opts.canBypassSecret) {
-        const isCreator = eggInfo.creator_id === opts.reporterId.toString();
-        const isCollector = !isCreator && (await hasUserCollectedEgg(opts.reporterId, opts.eggId));
-        const isOriginMod =
-            !isCreator &&
-            !isCollector &&
-            eggInfo.origin_id !== null &&
-            (await hasGuildManagePermission(opts.reporterId, BigInt(eggInfo.origin_id)));
-        if (!isCreator && !isCollector && !isOriginMod) {
-            throw new ApiError(404, "not_found", `Egg #${opts.eggId} does not exist.`, {
-                egg_id: opts.eggId
-            });
-        }
+    const allowed = await canViewerAccessEgg(rawEgg, {
+        viewerUserId: opts.reporterId,
+        isGlobalMod: Boolean(opts.canBypassSecret),
+        allowOpenBattle: false
+    });
+    if (!allowed) {
+        throw new ApiError(404, "not_found", `Egg #${opts.eggId} does not exist.`, {
+            egg_id: opts.eggId
+        });
+    }
+
+    const eggInfo = await getHydratedEggById(opts.eggId);
+    if (!eggInfo || eggInfo.pending_scan) {
+        throw new ApiError(404, "not_found", `Egg #${opts.eggId} does not exist.`, {
+            egg_id: opts.eggId
+        });
     }
 
     const cleanReason = opts.reason?.trim().slice(0, 200) || null;
@@ -78,8 +80,7 @@ export async function createReport(opts: {
             .returning();
         created = rows[0];
     } catch (err) {
-        const pgCode = extractPgErrorCode(err);
-        if (pgCode === "23505") {
+        if (isPgUniqueViolation(err)) {
             throw new ApiError(409, "already", "You already reported this Egg.", {
                 egg_id: opts.eggId
             });
@@ -89,27 +90,18 @@ export async function createReport(opts: {
 
     const logMsgId = await postReportLog(
         { id: created.id, reason: created.reason },
-        {
-            id: eggInfo.id,
-            text: eggInfo.text,
-            attachPath: eggInfo.attach_path,
-            attachLink: eggInfo.attach_link,
-            mediaCredit: eggInfo.media_credit,
-            embedPreview: eggInfo.embed_preview,
-            rating: eggInfo.rating,
-            secret: eggInfo.secret,
-            eggboard: eggInfo.eggboard,
-            event: eggInfo.event,
-            creatorId: eggInfo.creator_id !== null ? BigInt(eggInfo.creator_id) : null,
+        toLogEggPayload(rawEgg, {
             creatorPublic: eggInfo.creator_public,
-            originId: eggInfo.origin_id !== null ? BigInt(eggInfo.origin_id) : null,
             originDescription: eggInfo.origin_description,
+            originInvite: eggInfo.origin_invite,
             collectionsCount: eggInfo.collections_count,
-            voteScore: eggInfo.vote_score,
-            battleWinsCount: eggInfo.battle_wins_count,
-            battleLossesCount: eggInfo.battle_losses_count,
-            battleTiesCount: eggInfo.battle_ties_count
-        },
+            battleStats: {
+                wins: eggInfo.battle_wins_count,
+                losses: eggInfo.battle_losses_count,
+                ties: eggInfo.battle_ties_count
+            },
+            event: eggInfo.event
+        }),
         opts.reporterId
     );
 
@@ -171,33 +163,14 @@ export async function getOldestReport() {
 
 async function editReportDiscordMessage(logMessageId: bigint, content: string): Promise<void> {
     const channelId = env.REPORT_CHANNEL?.trim();
-    if (!channelId || !env.DISCORD_TOKEN) return;
+    if (!channelId) return;
 
-    try {
-        const res = await fetch(
-            `https://discord.com/api/v10/channels/${channelId}/messages/${logMessageId.toString()}`,
-            {
-                method: "PATCH",
-                headers: {
-                    Authorization: `Bot ${env.DISCORD_TOKEN}`,
-                    "content-type": "application/json"
-                },
-                body: JSON.stringify({
-                    flags: 1 << 15,
-                    attachments: [],
-                    allowed_mentions: { parse: [] },
-                    components: [{ type: 10, content }]
-                })
-            }
-        );
-        if (!res.ok) {
-            console.warn(
-                `[discord] PATCH report message ${logMessageId.toString()} failed (${res.status}): ${await res.text().catch(() => "")}`
-            );
-        }
-    } catch {
-        // Ignore missing/deleted messages
-    }
+    await editChannelMessage(channelId, logMessageId, {
+        flags: 1 << 15,
+        attachments: [],
+        allowed_mentions: { parse: [] },
+        components: [{ type: 10, content }]
+    });
 }
 
 export async function resolveReports(opts: {

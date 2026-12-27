@@ -1,10 +1,16 @@
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 
 import { ApiError, isValidDiscordInviteUrl } from "$lib/server/api/http";
-import { mergeEntityLocalizations, type EntityLocalizationPatch } from "$lib/server/achievements";
+import { mergeEntityLocalizations, type EntityLocalizationPatch } from "$lib/server/localizations";
 import { computeBoostTier, type BoostTier } from "$lib/server/boosts";
 import { db } from "$lib/server/db";
 import { duser, egg, seasonalEvent, userCollectedEggs } from "$lib/server/db/bot-schema";
+import {
+    assignCompetitionRanks,
+    extractRows,
+    isPgUniqueViolation,
+    validGuildInviteSql
+} from "$lib/server/db/helpers";
 import {
     normalizeHexColor,
     parseEventDateBound,
@@ -25,11 +31,6 @@ import {
 import { normalizeTag } from "$lib/server/tags";
 
 export { getActiveEvents, getCachedEvents, getEventById, invalidateEventCache };
-
-function extractRows<T>(res: unknown): T[] {
-    if (Array.isArray(res)) return res as T[];
-    return ((res as { rows?: T[] }).rows ?? []) as T[];
-}
 
 function assignRanks<T>(
     items: T[],
@@ -193,10 +194,7 @@ export async function createEvent(input: {
             })
             .returning();
     } catch (err) {
-        const code =
-            (err as { code?: unknown; cause?: { code?: unknown } })?.code ??
-            (err as { cause?: { code?: unknown } })?.cause?.code;
-        if (String(code) === "23505") {
+        if (isPgUniqueViolation(err)) {
             throw new ApiError(409, "already_exists", `Event key "${key}" already exists.`);
         }
         throw err;
@@ -397,11 +395,17 @@ export interface EventLeaderboard {
 
 export async function getEventLeaderboard(
     eventId: bigint,
-    opts: { limit?: number; includeExplicit?: boolean; viewerUserId?: bigint | null } = {}
+    opts: {
+        limit?: number;
+        includeExplicit?: boolean;
+        includeEggs?: boolean;
+        viewerUserId?: bigint | null;
+    } = {}
 ): Promise<EventLeaderboard | null> {
     const ev = await getEventById(eventId);
     if (!ev) return null;
 
+    const includeEggs = opts.includeEggs !== false;
     const creatorLimit = Math.min(Math.max(opts.limit ?? 10, 1), 25);
     const serverFetchLimit = Math.min(creatorLimit + 20, 100);
     const eggLimit = Math.min(Math.max(opts.limit ?? 12, 1), 24);
@@ -481,7 +485,7 @@ export async function getEventLeaderboard(
                 hc.collections_count::int AS collections_count
             FROM guild g
             INNER JOIN hunt_col_in hc ON hc.guild_id = g.id
-            WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+            WHERE ${validGuildInviteSql(sql.raw("g.invite"))}
             ORDER BY hc.collections_count DESC, g.id ASC
             LIMIT ${serverFetchLimit}
         `),
@@ -515,22 +519,24 @@ export async function getEventLeaderboard(
             FROM guild g
             INNER JOIN hunt_origin_col hoc ON hoc.guild_id = g.id
             LEFT JOIN hunt_eggs he ON he.guild_id = g.id
-            WHERE g.invite IS NOT NULL AND g.invite ~ '^https://(discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/'
+            WHERE ${validGuildInviteSql(sql.raw("g.invite"))}
             ORDER BY hoc.collections_count DESC, COALESCE(he.egg_count, 0) DESC, g.id ASC
             LIMIT ${serverFetchLimit}
         `),
         getActiveBoostCountsByGuild(),
-        db
-            .select()
-            .from(egg)
-            .where(topEggsCond)
-            .orderBy(desc(egg.voteScore), desc(egg.id))
-            .limit(eggLimit)
+        includeEggs
+            ? db
+                  .select()
+                  .from(egg)
+                  .where(topEggsCond)
+                  .orderBy(desc(egg.voteScore), desc(egg.id))
+                  .limit(eggLimit)
+            : Promise.resolve([])
     ]);
 
-    const topEggs = await hydrateEggs(topEggRows, opts.viewerUserId);
+    const topEggs = includeEggs ? await hydrateEggs(topEggRows, opts.viewerUserId) : [];
 
-    const topCollectors = assignRanks(
+    const topCollectors = assignCompetitionRanks(
         collectorRows.map((row) => ({
             user_id: row.userId.toString(),
             public: Boolean(row.isPublic),
@@ -547,7 +553,7 @@ export async function getEventLeaderboard(
         .filter((row) => Boolean(row.invite && isValidDiscordInviteUrl(row.invite)))
         .slice(0, creatorLimit);
 
-    const topServersCollectedIn: EventLeaderboardServer[] = assignRanks(
+    const topServersCollectedIn: EventLeaderboardServer[] = assignCompetitionRanks(
         collectedInRows.map((row) => {
             const guildId = String(row.guild_id);
             const boostCount = boostCounts.get(guildId) ?? 0;
@@ -570,7 +576,7 @@ export async function getEventLeaderboard(
         .filter((row) => Boolean(row.invite && isValidDiscordInviteUrl(row.invite)))
         .slice(0, creatorLimit);
 
-    const topServersOriginCollected: EventLeaderboardServer[] = assignRanks(
+    const topServersOriginCollected: EventLeaderboardServer[] = assignCompetitionRanks(
         originRows.map((row) => {
             const guildId = String(row.guild_id);
             const boostCount = boostCounts.get(guildId) ?? 0;

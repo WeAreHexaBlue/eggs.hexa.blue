@@ -21,6 +21,7 @@ function parsePreviousSnapshot(raw: unknown): DmRollbackSnapshot {
         typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : 0;
 
     return {
+        claim_date: optStr(data.claim_date) ?? "",
         last_daily_at: optStr(data.last_daily_at),
         daily_last_claim_date: optStr(data.daily_last_claim_date),
         daily_streak: reqInt(data.daily_streak),
@@ -41,18 +42,22 @@ export async function POST(event) {
         const targetId = parseSnowflake(event.params.id, "user_id");
         const body = await parseJsonBody<{
             egg_id?: unknown;
+            claim_date?: unknown;
             mark_dm_attempted?: unknown;
             previous?: unknown;
         }>(event.request);
 
         const eggId = parsePositiveInt(body.egg_id, "egg_id");
-        if (eggId === null) {
-            throw new ApiError(400, "invalid_payload", "egg_id must be a positive integer.");
-        }
+        const claimDate =
+            typeof body.claim_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.claim_date)
+                ? body.claim_date
+                : undefined;
+        const previous = parsePreviousSnapshot(body.previous);
         const reverted = await revertDailyDmClaim(targetId, {
             eggId,
+            claimDate: claimDate ?? (previous.claim_date || undefined),
             markDmAttempted: Boolean(body.mark_dm_attempted),
-            previous: parsePreviousSnapshot(body.previous)
+            previous
         });
         return jsonOk({ reverted });
     });

@@ -1,30 +1,23 @@
 import { requireBot, resolveActor } from "$lib/server/api/auth";
 import {
     ApiError,
+    getClientIp,
     handleApi,
     jsonOk,
-    parseJsonBody,
+    parseMultipartOrJsonBody,
     parseOptionalSnowflake,
+    parsePagination,
     parsePositiveInt,
     parseRating,
     parseSnowflake
 } from "$lib/server/api/http";
 import { isGlobalMod } from "$lib/server/discord";
-import { UPLOAD_LIMIT } from "$lib/server/media";
 import { browseEggs, createEgg, listEggs, redactEggForViewer } from "$lib/server/services/eggs";
 import { findUser } from "$lib/server/services/users";
 import { createCooldownTracker } from "$lib/server/web-ratelimit";
 import { isCrawlerUserAgent, normalizeEggSort } from "$lib/web-app";
 
 const eggsSearchLimiter = createCooldownTracker(1_000);
-
-function safeClientIp(event: { getClientAddress: () => string }): string {
-    try {
-        return event.getClientAddress() || "unknown";
-    } catch {
-        return "unknown";
-    }
-}
 
 export async function GET(event) {
     return handleApi(async () => {
@@ -72,7 +65,7 @@ export async function GET(event) {
         const q = params.get("q")?.trim() ?? "";
         if (q && !isBot) {
             const rlKey =
-                actor.kind === "user" ? actor.discordUserId.toString() : safeClientIp(event);
+                actor.kind === "user" ? actor.discordUserId.toString() : getClientIp(event);
             const rl = eggsSearchLimiter.checkAndConsume(rlKey);
             if (!rl.allowed) {
                 throw new ApiError(429, "cooldown", "Please wait before searching again.", {
@@ -80,16 +73,10 @@ export async function GET(event) {
                 });
             }
         }
-        const limitRaw = params.get("limit");
-        const parsedLimit = limitRaw !== null ? Number(limitRaw) : NaN;
-        const limit = Number.isFinite(parsedLimit)
-            ? Math.min(Math.max(Math.trunc(parsedLimit), 1), 1000)
-            : 500;
-        const offsetRaw = params.get("offset");
-        const parsedOffset = offsetRaw !== null ? Number(offsetRaw) : NaN;
-        const offset = Number.isFinite(parsedOffset)
-            ? Math.min(Math.max(Math.trunc(parsedOffset), 0), 1_000_000)
-            : 0;
+        const maxLimit = isBot || isMod ? 1000 : actor.kind === "user" ? 200 : 100;
+        const defaultLimit = isBot ? 500 : 50;
+        const { limit, offset } = parsePagination(params, { defaultLimit, maxLimit });
+        const boundedOffset = Math.min(offset, 1_000_000);
 
         const isSelf = actor.kind === "user" && userId !== null && actor.discordUserId === userId;
         const canSeeUserPrivate = isBot || isMod || isSelf;
@@ -136,7 +123,7 @@ export async function GET(event) {
                 eggboardOnly,
                 sort,
                 limit,
-                offset,
+                offset: boundedOffset,
                 viewerUserId
             });
             return jsonOk({
@@ -162,7 +149,7 @@ export async function GET(event) {
             eggboardOnly,
             sort,
             limit,
-            offset,
+            offset: boundedOffset,
             viewerUserId,
             isBot,
             isGlobalMod: isMod
@@ -182,54 +169,7 @@ export async function POST(event) {
         const actor = await resolveActor(event);
         requireBot(actor);
 
-        const contentType = event.request.headers.get("content-type") ?? "";
-        let fields: Record<string, unknown>;
-        let fileInput: { bytes: Buffer; filename: string; mimeType?: string | null } | null = null;
-
-        if (contentType.includes("multipart/form-data")) {
-            let form: FormData;
-            try {
-                form = await event.request.formData();
-            } catch {
-                throw new ApiError(400, "invalid_payload", "Invalid multipart form data.");
-            }
-            const payloadRaw = form.get("payload");
-            if (typeof payloadRaw !== "string") {
-                throw new ApiError(400, "invalid_payload", "Missing JSON payload field.");
-            }
-            let parsedPayload: unknown;
-            try {
-                parsedPayload = JSON.parse(payloadRaw);
-            } catch {
-                throw new ApiError(400, "invalid_json", "Invalid JSON in payload field.");
-            }
-            if (
-                !parsedPayload ||
-                typeof parsedPayload !== "object" ||
-                Array.isArray(parsedPayload)
-            ) {
-                throw new ApiError(400, "invalid_payload", "Payload must be a JSON object.");
-            }
-            fields = parsedPayload as Record<string, unknown>;
-
-            const uploaded = form.get("file");
-            if (uploaded instanceof File) {
-                if (uploaded.size > UPLOAD_LIMIT) {
-                    throw new ApiError(400, "too_big", "Attachment exceeds 20 MB limit.");
-                }
-                fileInput = {
-                    bytes: Buffer.from(await uploaded.arrayBuffer()),
-                    filename: uploaded.name || "upload.bin",
-                    mimeType: uploaded.type || null
-                };
-            }
-        } else {
-            const parsedBody = await parseJsonBody<unknown>(event.request);
-            if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
-                throw new ApiError(400, "invalid_json", "Request body must be a JSON object.");
-            }
-            fields = parsedBody as Record<string, unknown>;
-        }
+        const { fields, file: fileInput } = await parseMultipartOrJsonBody(event.request);
 
         const creatorId = parseSnowflake(fields.creator_id, "creator_id");
         const originId = parseSnowflake(fields.origin_id, "origin_id");

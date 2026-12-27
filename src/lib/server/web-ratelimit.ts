@@ -46,10 +46,14 @@ export function createCooldownTracker(cooldownMs: number, maxEntries = 10000): C
         for (const [entryKey, ts] of timestamps) {
             if (nowMs - ts >= cooldownMs) {
                 timestamps.delete(entryKey);
+            } else {
+                // Entries are inserted in chronological order; once one is still active, the rest are newer.
+                break;
             }
         }
         if (timestamps.size >= maxEntries) {
-            const overflow = timestamps.size - maxEntries + 1;
+            const batchSize = Math.max(1, Math.floor(maxEntries * 0.1));
+            const overflow = timestamps.size - maxEntries + batchSize;
             let removed = 0;
             for (const entryKey of timestamps.keys()) {
                 timestamps.delete(entryKey);

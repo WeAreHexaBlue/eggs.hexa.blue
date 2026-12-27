@@ -1,4 +1,4 @@
-import { requireAuth, resolveActor } from "$lib/server/api/auth";
+import { requireWebUser, resolveActor } from "$lib/server/api/auth";
 import { ApiError, handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
 import { isGlobalMod } from "$lib/server/discord";
 import {
@@ -24,10 +24,7 @@ const webChallengeLimiter = createCooldownTracker(WEB_CHALLENGE_COOLDOWN_MS);
 export async function GET(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
-        requireAuth(actor);
-        if (actor.kind !== "user") {
-            throw new ApiError(403, "forbidden", "Web user session required for challenges.");
-        }
+        requireWebUser(actor);
         const [isMod, res] = await Promise.all([
             isGlobalMod(actor.discordUserId),
             listUserWebChallenges(actor.discordUserId)
@@ -43,8 +40,8 @@ export async function GET(event) {
                 showExplicit
             });
         return jsonOk({
-            outgoing: await Promise.all(res.outgoing.map(redact)),
-            incoming: await Promise.all(res.incoming.map(redact))
+            outgoing: res.outgoing.map(redact),
+            incoming: res.incoming.map(redact)
         });
     });
 }
@@ -52,10 +49,7 @@ export async function GET(event) {
 export async function POST(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
-        requireAuth(actor);
-        if (actor.kind !== "user") {
-            throw new ApiError(403, "forbidden", "Web user session required for challenges.");
-        }
+        requireWebUser(actor);
 
         const [isSupporter, isMod] = await Promise.all([
             isUserSupporter(actor.discordUserId, { allowSingleFallback: true }),
@@ -90,7 +84,7 @@ export async function POST(event) {
 
         return jsonOk(
             {
-                challenge: await redactChallengeForWebViewer(challenge, {
+                challenge: redactChallengeForWebViewer(challenge, {
                     viewerUserId: actor.discordUserId,
                     isGlobalMod: isMod,
                     showExplicit: allowExplicit

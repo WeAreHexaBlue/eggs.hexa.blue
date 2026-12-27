@@ -1,5 +1,5 @@
-import { requireAuth, resolveActor } from "$lib/server/api/auth";
-import { ApiError, handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
+import { requireWebUser, resolveActor } from "$lib/server/api/auth";
+import { handleApi, jsonOk, parseJsonBody, parsePositiveInt } from "$lib/server/api/http";
 import { isGlobalMod } from "$lib/server/discord";
 import { redactBattleForViewer } from "$lib/server/services/battles";
 import { acceptWebChallenge, redactChallengeForWebViewer } from "$lib/server/services/challenges";
@@ -9,10 +9,7 @@ import { buildAllowedRatings, isCrawlerUserAgent } from "$lib/web-app";
 export async function POST(event) {
     return handleApi(async () => {
         const actor = await resolveActor(event);
-        requireAuth(actor);
-        if (actor.kind !== "user") {
-            throw new ApiError(403, "forbidden", "Web user session required for challenges.");
-        }
+        requireWebUser(actor);
         const body = await parseJsonBody<Record<string, unknown>>(event.request);
 
         const eggBId =
@@ -35,7 +32,7 @@ export async function POST(event) {
 
         return jsonOk(
             {
-                challenge: await redactChallengeForWebViewer(result.challenge, {
+                challenge: redactChallengeForWebViewer(result.challenge, {
                     viewerUserId: actor.discordUserId,
                     isGlobalMod: isMod,
                     showExplicit: allowExplicit

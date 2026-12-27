@@ -147,6 +147,7 @@ export async function pinShowcaseEgg(
         !canPinShowcaseEgg({
             eggExists: true,
             pendingScan: target.pendingScan,
+            secret: target.secret,
             isCreator,
             isCollector,
             isGlobalMod: Boolean(opts.isGlobalMod)
@@ -312,10 +313,22 @@ export async function listUserShowcaseEggs(
     }
 
     const hydrated = await hydrateEggs(filteredRows, opts.viewerUserId);
-    const resolvedProfiles = await resolveWebUserProfiles(
-        hydrated.map((e) => e.creator_id),
-        { viewerUserId: opts.viewerUserId, isGlobalMod: Boolean(opts.viewerIsGlobalMod) }
-    );
+    const publicMap = new Map<string, boolean>();
+    for (const item of hydrated) {
+        if (item.creator_id) {
+            publicMap.set(item.creator_id, item.creator_public);
+        }
+    }
+    const resolvedProfiles = opts.isBot
+        ? {}
+        : await resolveWebUserProfiles(
+              hydrated.map((e) => e.creator_id),
+              {
+                  viewerUserId: opts.viewerUserId,
+                  isGlobalMod: Boolean(opts.viewerIsGlobalMod),
+                  publicMap
+              }
+          );
 
     const creatorProfiles: Record<string, WebUserProfile> = {};
     const eggs = hydrated.map((item) => {

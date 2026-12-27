@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 
 import { db } from "$lib/server/db";
 import {
@@ -9,14 +9,16 @@ import {
     userCollectedEggs,
     type NotificationKind
 } from "$lib/server/db/bot-schema";
+import { extractRows } from "$lib/server/db/helpers";
 import {
     BATTLE_WIN_MILESTONES,
     COLLECTION_MILESTONES,
     crossedMilestone,
-    isMilestoneEnabled,
     shouldCreateNotification,
     VOTE_MILESTONES
 } from "$lib/server/notifications";
+
+const MAX_DM_ATTEMPTS = 5;
 
 export interface SerializedNotification {
     id: string;
@@ -111,8 +113,8 @@ export async function checkCollectionMilestone(eggId: number): Promise<void> {
             kind: "collection_milestone",
             threshold: milestone
         });
-    } catch {
-        // Non-critical background notification check; never break callers.
+    } catch (err) {
+        console.warn(`[notifications] collection milestone check failed for egg ${eggId}:`, err);
     }
 }
 
@@ -132,8 +134,8 @@ export async function checkVoteMilestone(eggId: number, voteScore: number): Prom
             kind: "vote_milestone",
             threshold: milestone
         });
-    } catch {
-        // Non-critical background notification check; never break callers.
+    } catch (err) {
+        console.warn(`[notifications] vote milestone check failed for egg ${eggId}:`, err);
     }
 }
 
@@ -151,8 +153,11 @@ export async function checkEggboardSecretMilestone(eggId: number): Promise<void>
             kind: "eggboard_secret",
             threshold: 1
         });
-    } catch {
-        // Non-critical background notification check; never break callers.
+    } catch (err) {
+        console.warn(
+            `[notifications] eggboard secret milestone check failed for egg ${eggId}:`,
+            err
+        );
     }
 }
 
@@ -174,8 +179,8 @@ export async function checkBattleWinMilestone(eggId: number): Promise<void> {
             kind: "battle_win_milestone",
             threshold: milestone
         });
-    } catch {
-        // Non-critical background notification check; never break callers.
+    } catch (err) {
+        console.warn(`[notifications] battle win milestone check failed for egg ${eggId}:`, err);
     }
 }
 
@@ -199,6 +204,16 @@ export async function listUserNotifications(
     limit = 30
 ): Promise<{ notifications: SerializedNotification[]; unread_count: number }> {
     const safeLimit = Math.min(Math.max(limit, 1), 100);
+    const [prefs] = await db
+        .select({ notifyWeb: duser.notifyWeb })
+        .from(duser)
+        .where(eq(duser.id, userId))
+        .limit(1);
+
+    if (prefs && !prefs.notifyWeb) {
+        return { notifications: [], unread_count: 0 };
+    }
+
     const [rows, unreadCount] = await Promise.all([
         db
             .select()
@@ -206,7 +221,11 @@ export async function listUserNotifications(
             .where(eq(notification.userId, userId))
             .orderBy(desc(notification.createdAt), desc(notification.id))
             .limit(safeLimit),
-        countUnreadNotifications(userId)
+        db
+            .select({ c: count() })
+            .from(notification)
+            .where(and(eq(notification.userId, userId), isNull(notification.readAt)))
+            .then(([r]) => Number(r?.c ?? 0))
     ]);
 
     return {
@@ -246,72 +265,77 @@ export async function markNotificationsRead(
 
 export async function getPendingDmNotifications(limit = 20): Promise<PendingDmNotification[]> {
     const safeLimit = Math.min(Math.max(limit, 1), 100);
-    const rows = await db
-        .select({
-            id: notification.id,
-            userId: notification.userId,
-            eggId: notification.eggId,
-            kind: notification.kind,
-            threshold: notification.threshold,
-            createdAt: notification.createdAt,
-            lang: duser.lang,
-            notifyWeb: duser.notifyWeb,
-            notifyDm: duser.notifyDm,
-            notifyCollections: duser.notifyCollections,
-            notifyVotes: duser.notifyVotes,
-            notifyEggboardSecret: duser.notifyEggboardSecret,
-            notifyBattleWins: duser.notifyBattleWins
-        })
-        .from(notification)
-        .innerJoin(duser, eq(notification.userId, duser.id))
+
+    // Exhausted retry leases are marked permanently failed so they do not spin forever.
+    await db
+        .update(notification)
+        .set({ dmFailed: true })
         .where(
             and(
                 isNull(notification.dmSentAt),
                 eq(notification.dmFailed, false),
-                eq(duser.notifyDm, true),
+                sql`${notification.dmAttempts} >= ${MAX_DM_ATTEMPTS}`,
                 or(
-                    and(
-                        eq(notification.kind, "collection_milestone"),
-                        eq(duser.notifyCollections, true)
-                    ),
-                    and(eq(notification.kind, "vote_milestone"), eq(duser.notifyVotes, true)),
-                    and(
-                        eq(notification.kind, "eggboard_secret"),
-                        eq(duser.notifyEggboardSecret, true)
-                    ),
-                    and(
-                        eq(notification.kind, "battle_win_milestone"),
-                        eq(duser.notifyBattleWins, true)
-                    )
+                    isNull(notification.dmLockedUntil),
+                    lt(notification.dmLockedUntil, new Date().toISOString())
                 )
             )
-        )
-        .orderBy(notification.createdAt, notification.id)
-        .limit(safeLimit);
+        );
 
-    return rows
-        .filter((row) =>
-            isMilestoneEnabled(
-                {
-                    notifyWeb: row.notifyWeb,
-                    notifyDm: row.notifyDm,
-                    notifyCollections: row.notifyCollections,
-                    notifyVotes: row.notifyVotes,
-                    notifyEggboardSecret: row.notifyEggboardSecret,
-                    notifyBattleWins: row.notifyBattleWins
-                },
-                row.kind
-            )
+    const res = await db.execute(sql`
+        WITH candidate AS (
+            SELECT n.id
+            FROM notification n
+            INNER JOIN duser u ON u.id = n.user_id
+            WHERE n.dm_sent_at IS NULL
+                AND n.dm_failed = false
+                AND n.dm_attempts < ${MAX_DM_ATTEMPTS}
+                AND (n.dm_locked_until IS NULL OR n.dm_locked_until < NOW())
+                AND u.notify_dm = true
+                AND (
+                    (n.kind = 'collection_milestone' AND u.notify_collections = true)
+                    OR (n.kind = 'vote_milestone' AND u.notify_votes = true)
+                    OR (n.kind = 'eggboard_secret' AND u.notify_eggboard_secret = true)
+                    OR (n.kind = 'battle_win_milestone' AND u.notify_battle_wins = true)
+                )
+            ORDER BY n.created_at, n.id
+            LIMIT ${safeLimit}
+            FOR UPDATE OF n SKIP LOCKED
+        ),
+        claimed AS (
+            UPDATE notification n
+            SET dm_locked_until = NOW() + interval '5 minutes',
+                dm_attempts = n.dm_attempts + 1
+            FROM candidate c
+            WHERE n.id = c.id
+            RETURNING n.id, n.user_id, n.egg_id, n.kind, n.threshold, n.created_at
         )
-        .map((row) => ({
-            id: row.id.toString(),
-            user_id: row.userId.toString(),
-            lang: row.lang,
-            egg_id: row.eggId,
-            kind: row.kind,
-            threshold: row.threshold,
-            created_at: row.createdAt
-        }));
+        SELECT cl.id, cl.user_id, cl.egg_id, cl.kind, cl.threshold, cl.created_at, u.lang
+        FROM claimed cl
+        INNER JOIN duser u ON u.id = cl.user_id
+        ORDER BY cl.created_at, cl.id
+    `);
+
+    const rows = extractRows<{
+        id: string | bigint;
+        user_id: string | bigint;
+        egg_id: number | null;
+        kind: NotificationKind;
+        threshold: number;
+        created_at: string | Date;
+        lang: string;
+    }>(res);
+
+    return rows.map((row) => ({
+        id: row.id.toString(),
+        user_id: row.user_id.toString(),
+        lang: row.lang ?? "",
+        egg_id: row.egg_id,
+        kind: row.kind,
+        threshold: Number(row.threshold),
+        created_at:
+            row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at)
+    }));
 }
 
 export async function markNotificationDmResult(
@@ -319,9 +343,9 @@ export async function markNotificationDmResult(
     opts: { sent: boolean; failed?: boolean }
 ): Promise<boolean> {
     const patch = opts.sent
-        ? { dmSentAt: new Date().toISOString(), dmFailed: false }
+        ? { dmSentAt: new Date().toISOString(), dmFailed: false, dmLockedUntil: null }
         : opts.failed
-          ? { dmFailed: true }
+          ? { dmFailed: true, dmLockedUntil: null }
           : null;
     if (!patch) return false;
 

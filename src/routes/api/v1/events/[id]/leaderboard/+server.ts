@@ -24,8 +24,14 @@ export async function GET(event) {
             isBot ||
             (params.get("is_nsfw") === "true" &&
                 !isCrawlerUserAgent(event.request.headers.get("user-agent")));
+        const includeEggs = params.get("include_eggs") === "false" ? false : !isBot;
 
-        const lb = await getEventLeaderboard(id, { limit, includeExplicit, viewerUserId });
+        const lb = await getEventLeaderboard(id, {
+            limit,
+            includeExplicit,
+            includeEggs,
+            viewerUserId
+        });
         if (!lb) {
             throw new ApiError(404, "not_found", `Event ${id.toString()} does not exist.`);
         }

@@ -4,6 +4,7 @@ import { db } from "$lib/server/db";
 import { egg, eggboardEntry } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
 import {
+    checkEggboardEligibility,
     normalizeEggboardThreshold,
     resolveEggboardRating,
     shouldPromoteEggboardSecret
@@ -41,11 +42,43 @@ export function serializeEggboardEntry(row: EggboardEntryRow): SerializedEggboar
         source_channel_id: row.sourceChannelId.toString(),
         source_message_id: row.sourceMessageId.toString(),
         board_channel_id: row.boardChannelId.toString(),
-        board_message_id: row.boardMessageId !== null ? row.boardMessageId.toString() : null,
+        board_message_id:
+            row.boardMessageId !== null && row.boardMessageId !== -1n
+                ? row.boardMessageId.toString()
+                : null,
         egg_id: row.eggId,
         reaction_count: row.reactionCount,
         created_at: row.createdAt
     };
+}
+
+async function promoteEggboardSecretIfEligible(opts: {
+    eggId: number;
+    guildId: bigint;
+    reactionCount: number;
+    threshold: number;
+    secretEnabled: boolean;
+}): Promise<boolean> {
+    if (!shouldPromoteEggboardSecret(opts.reactionCount, opts.threshold, opts.secretEnabled)) {
+        return false;
+    }
+    const promoted = await db
+        .update(egg)
+        .set({ secret: true })
+        .where(
+            and(
+                eq(egg.id, opts.eggId),
+                eq(egg.secret, false),
+                eq(egg.eggboard, true),
+                eq(egg.originId, opts.guildId)
+            )
+        )
+        .returning({ id: egg.id });
+    if (promoted.length > 0) {
+        void checkEggboardSecretMilestone(opts.eggId);
+        return true;
+    }
+    return false;
 }
 
 export async function getEggboardEntry(
@@ -106,15 +139,35 @@ export async function recordEggboardMessage(opts: RecordEggboardInput): Promise<
     egg: SerializedEgg | null;
 }> {
     const guildRow = await getOrCreateGuildRow(opts.guildId);
-    if (guildRow.eggboardChannelId === null) {
-        throw new ApiError(400, "eggboard_disabled", "Eggboard is not enabled in this server.");
-    }
-    if (opts.sourceChannelId === opts.boardChannelId) {
-        throw new ApiError(
-            400,
-            "same_channel",
-            "Cannot Eggboard messages from the Eggboard itself."
-        );
+    const eligibility = checkEggboardEligibility({
+        eggboardChannelId: guildRow.eggboardChannelId,
+        sourceChannelId: opts.sourceChannelId,
+        authorIsBot: false,
+        authorIsWebhook: false,
+        sourceIsNsfw: opts.sourceIsNsfw,
+        boardIsNsfw: opts.boardIsNsfw,
+        alreadyRecorded: false,
+        reactionCount: opts.reactionCount,
+        threshold: 0
+    });
+    if (!eligibility.eligible) {
+        if (eligibility.reason === "disabled") {
+            throw new ApiError(400, "eggboard_disabled", "Eggboard is not enabled in this server.");
+        }
+        if (eligibility.reason === "same_channel") {
+            throw new ApiError(
+                400,
+                "same_channel",
+                "Cannot Eggboard messages from the Eggboard itself."
+            );
+        }
+        if (eligibility.reason === "nsfw_to_sfw_board") {
+            throw new ApiError(
+                403,
+                "nsfw_to_sfw_board",
+                "Cannot post NSFW messages to an SFW Eggboard channel."
+            );
+        }
     }
 
     const threshold = normalizeEggboardThreshold(guildRow.eggboardThreshold);
@@ -141,25 +194,22 @@ export async function recordEggboardMessage(opts: RecordEggboardInput): Promise<
                 existing.entry = serializeEggboardEntry(updated);
             }
         }
-        if (
-            shouldBeSecret &&
-            existing.egg &&
-            !existing.egg.secret &&
-            existing.egg.eggboard &&
-            existing.egg.origin_id === opts.guildId.toString()
-        ) {
-            const promoted = await db
-                .update(egg)
-                .set({ secret: true })
-                .where(and(eq(egg.id, existing.egg.id), eq(egg.secret, false)))
-                .returning({ id: egg.id });
-            if (promoted.length > 0) {
-                void checkEggboardSecretMilestone(existing.egg.id);
+        if (existing.egg && !existing.egg.secret && existing.egg.eggboard) {
+            const promoted = await promoteEggboardSecretIfEligible({
+                eggId: existing.egg.id,
+                guildId: opts.guildId,
+                reactionCount: opts.reactionCount,
+                threshold,
+                secretEnabled: guildRow.eggboardSecretEnabled
+            });
+            if (promoted) {
+                existing.egg = (await getHydratedEggById(existing.egg.id, {
+                    skipPreview: true
+                })) ?? {
+                    ...existing.egg,
+                    secret: true
+                };
             }
-            existing.egg = (await getHydratedEggById(existing.egg.id, { skipPreview: true })) ?? {
-                ...existing.egg,
-                secret: true
-            };
         }
         return { created: false, entry: existing.entry, egg: existing.egg };
     }
@@ -285,28 +335,36 @@ export async function recordEggboardMessage(opts: RecordEggboardInput): Promise<
         }
     }
 
-    const [inserted] = await db
-        .insert(eggboardEntry)
-        .values({
-            guildId: opts.guildId,
-            sourceChannelId: opts.sourceChannelId,
-            sourceMessageId: opts.sourceMessageId,
-            boardChannelId: opts.boardChannelId,
-            boardMessageId: null,
-            eggId: targetEgg!.id,
-            reactionCount: opts.reactionCount,
-            createdAt: new Date().toISOString()
-        })
-        .onConflictDoNothing({
-            target: [eggboardEntry.guildId, eggboardEntry.sourceMessageId]
-        })
-        .returning();
+    let inserted: EggboardEntryRow | undefined;
+    try {
+        [inserted] = await db
+            .insert(eggboardEntry)
+            .values({
+                guildId: opts.guildId,
+                sourceChannelId: opts.sourceChannelId,
+                sourceMessageId: opts.sourceMessageId,
+                boardChannelId: opts.boardChannelId,
+                boardMessageId: null,
+                eggId: targetEgg!.id,
+                reactionCount: opts.reactionCount,
+                createdAt: new Date().toISOString()
+            })
+            .onConflictDoNothing({
+                target: [eggboardEntry.guildId, eggboardEntry.sourceMessageId]
+            })
+            .returning();
+    } catch (err) {
+        if (!reusedExisting) {
+            await deleteEggById(targetEgg!.id).catch(() => undefined);
+        }
+        throw err;
+    }
 
     if (!inserted) {
-        if (!reusedExisting) {
+        const winner = await getEggboardEntry(opts.guildId, opts.sourceMessageId);
+        if (!reusedExisting && winner?.egg?.id !== targetEgg!.id) {
             await deleteEggById(targetEgg!.id);
         }
-        const winner = await getEggboardEntry(opts.guildId, opts.sourceMessageId);
         if (!winner) {
             throw new ApiError(500, "internal_error", "Eggboard entry vanished after conflict.");
         }
@@ -341,77 +399,64 @@ export async function updateEggboardEntry(
     egg: SerializedEgg | null;
     promoted_secret: boolean;
 }> {
-    const [existing] = await db
-        .select()
-        .from(eggboardEntry)
-        .where(
-            and(
-                eq(eggboardEntry.guildId, guildId),
-                eq(eggboardEntry.sourceMessageId, sourceMessageId)
+    const updated = await db.transaction(async (tx) => {
+        const [existing] = await tx
+            .select()
+            .from(eggboardEntry)
+            .where(
+                and(
+                    eq(eggboardEntry.guildId, guildId),
+                    eq(eggboardEntry.sourceMessageId, sourceMessageId)
+                )
             )
-        )
-        .limit(1);
+            .for("update")
+            .limit(1);
 
-    if (!existing) {
-        throw new ApiError(404, "not_found", "Eggboard entry not found.");
-    }
+        if (!existing) {
+            throw new ApiError(404, "not_found", "Eggboard entry not found.");
+        }
 
-    const entrySet: { boardMessageId?: bigint | null; reactionCount?: number } = {};
-    if (patch.boardMessageId !== undefined) {
-        entrySet.boardMessageId = patch.boardMessageId;
-    }
-    if (patch.reactionCount !== undefined) {
-        entrySet.reactionCount = patch.reactionCount;
-    }
+        const entrySet: { boardMessageId?: bigint | null; reactionCount?: number } = {};
+        if (patch.boardMessageId !== undefined) {
+            entrySet.boardMessageId = patch.boardMessageId;
+        }
+        if (patch.reactionCount !== undefined) {
+            entrySet.reactionCount = patch.reactionCount;
+        }
 
-    const updated =
-        Object.keys(entrySet).length > 0
-            ? (
-                  await db
-                      .update(eggboardEntry)
-                      .set(entrySet)
-                      .where(eq(eggboardEntry.id, existing.id))
-                      .returning()
-              )[0]
-            : existing;
+        if (Object.keys(entrySet).length === 0) {
+            return existing;
+        }
+
+        const [row] = await tx
+            .update(eggboardEntry)
+            .set(entrySet)
+            .where(eq(eggboardEntry.id, existing.id))
+            .returning();
+        return row ?? existing;
+    });
 
     let promotedSecret = false;
-    if (patch.reactionCount !== undefined && existing.eggId !== null) {
+    if (patch.reactionCount !== undefined && updated.eggId !== null) {
         const guildRow = await findGuildRow(guildId);
-        if (
-            guildRow &&
-            shouldPromoteEggboardSecret(
-                patch.reactionCount,
-                normalizeEggboardThreshold(guildRow.eggboardThreshold),
-                guildRow.eggboardSecretEnabled
-            )
-        ) {
-            const promoted = await db
-                .update(egg)
-                .set({ secret: true })
-                .where(
-                    and(
-                        eq(egg.id, existing.eggId),
-                        eq(egg.secret, false),
-                        eq(egg.eggboard, true),
-                        eq(egg.originId, guildId)
-                    )
-                )
-                .returning({ id: egg.id });
-            if (promoted.length > 0) {
-                promotedSecret = true;
-                void checkEggboardSecretMilestone(existing.eggId);
-            }
+        if (guildRow) {
+            promotedSecret = await promoteEggboardSecretIfEligible({
+                eggId: updated.eggId,
+                guildId,
+                reactionCount: patch.reactionCount,
+                threshold: normalizeEggboardThreshold(guildRow.eggboardThreshold),
+                secretEnabled: guildRow.eggboardSecretEnabled
+            });
         }
     }
 
     const hydratedEgg =
-        existing.eggId !== null
-            ? await getHydratedEggById(existing.eggId, { skipPreview: true })
+        updated.eggId !== null
+            ? await getHydratedEggById(updated.eggId, { skipPreview: true })
             : null;
 
     return {
-        entry: serializeEggboardEntry(updated ?? existing),
+        entry: serializeEggboardEntry(updated),
         egg: hydratedEgg,
         promoted_secret: promotedSecret
     };

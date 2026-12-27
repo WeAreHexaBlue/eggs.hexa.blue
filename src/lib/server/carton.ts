@@ -23,11 +23,15 @@ export function canFavoriteEgg(opts: {
 export function canPinShowcaseEgg(opts: {
     eggExists: boolean;
     pendingScan: boolean;
+    secret?: boolean;
     isCreator: boolean;
     isCollector: boolean;
     isGlobalMod: boolean;
 }): boolean {
     if (!opts.eggExists || opts.pendingScan) return false;
+    if (opts.secret && !opts.isCreator && !opts.isCollector && !opts.isGlobalMod) {
+        return false;
+    }
     return opts.isCreator || opts.isCollector || opts.isGlobalMod;
 }
 

@@ -1,16 +1,7 @@
-import { and, count, eq, inArray, notInArray, type SQL } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 
 import { db } from "$lib/server/db";
-import {
-    duser,
-    egg,
-    guild,
-    guildFilteredEggs,
-    userCollectedEggs,
-    userFavoriteEggs,
-    userShowcaseEggs,
-    type Rating
-} from "$lib/server/db/bot-schema";
+import { duser, egg, guild, userCollectedEggs, type Rating } from "$lib/server/db/bot-schema";
 import { ApiError } from "$lib/server/api/http";
 import {
     computeDailyStatus,
@@ -26,7 +17,9 @@ import {
     ensureEggEmbedPreview,
     getEggRowById,
     hydrateEggs,
+    notFilteredInGuildSql,
     redactEggForViewer,
+    uncollectEggInTx,
     type EggRow,
     type SerializedEgg
 } from "$lib/server/services/eggs";
@@ -39,6 +32,7 @@ import { buildAllowedRatings } from "$lib/web-app";
 export type DailySource = "command" | "dm" | "web";
 
 export interface DmRollbackSnapshot {
+    claim_date: string;
     last_daily_at: string | null;
     daily_last_claim_date: string | null;
     daily_streak: number;
@@ -77,8 +71,9 @@ export interface RerollDailyPayload {
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-function snapshotUserForDmRollback(row: UserRow): DmRollbackSnapshot {
+function snapshotUserForDmRollback(row: UserRow, claimDate: string): DmRollbackSnapshot {
     return {
+        claim_date: claimDate,
         last_daily_at: row.lastDailyAt,
         daily_last_claim_date: row.dailyLastClaimDate,
         daily_streak: row.dailyStreak,
@@ -108,18 +103,7 @@ async function resolveDailyPoolConditions(
         allowedRatings = channelRatingsFor(guildRow ?? null, Boolean(opts.isNsfw));
         if (allowedRatings.length === 0) return null;
 
-        const filteredRows = await tx
-            .select({ eggId: guildFilteredEggs.eggId })
-            .from(guildFilteredEggs)
-            .where(eq(guildFilteredEggs.guildId, opts.guildId));
-        if (filteredRows.length > 0) {
-            conditions.push(
-                notInArray(
-                    egg.id,
-                    filteredRows.map((r) => r.eggId)
-                )
-            );
-        }
+        conditions.push(notFilteredInGuildSql(opts.guildId));
         if (guildRow && !guildRow.allowExtLang) {
             conditions.push(eq(egg.lang, langBase(guildRow.lang)));
         }
@@ -181,18 +165,21 @@ async function pickDailyEggInTx(
     });
     if (!poolConditions) return null;
 
-    const collectedRows = await tx
-        .select({ eggId: userCollectedEggs.eggId })
-        .from(userCollectedEggs)
-        .where(eq(userCollectedEggs.userId, opts.userId));
-    const collectedIds = collectedRows.map((r) => r.eggId);
     const extraExclude = opts.extraExcludeIds ?? [];
+    const extraExcludeSql =
+        extraExclude.length > 0
+            ? sql`${egg.id} NOT IN (${sql.join(
+                  extraExclude.map((id) => sql`${id}`),
+                  sql`, `
+              )})`
+            : null;
 
-    const uncollectedExclude = [...new Set([...collectedIds, ...extraExclude])];
-    const pass1Conditions =
-        uncollectedExclude.length > 0
-            ? [...poolConditions, notInArray(egg.id, uncollectedExclude)]
-            : poolConditions;
+    const pass1Conditions: SQL[] = [
+        ...poolConditions,
+        sql`NOT EXISTS (SELECT 1 FROM user_collected_eggs uce WHERE uce.user_id = ${opts.userId} AND uce.egg_id = ${egg.id})`
+    ];
+    if (extraExcludeSql) pass1Conditions.push(extraExcludeSql);
+
     const uncollectedPick = await pickWithFallback(tx, pass1Conditions, opts.secretChance);
     if (uncollectedPick) return uncollectedPick;
 
@@ -200,10 +187,7 @@ async function pickDailyEggInTx(
         return null;
     }
 
-    const fallbackConditions =
-        extraExclude.length > 0
-            ? [...poolConditions, notInArray(egg.id, extraExclude)]
-            : poolConditions;
+    const fallbackConditions = extraExcludeSql ? [...poolConditions, extraExcludeSql] : poolConditions;
     return pickWithFallback(tx, fallbackConditions, opts.secretChance);
 }
 
@@ -225,12 +209,7 @@ async function hydrateDailyEggForViewer(
         return { egg: null, egg_redacted: null, creator_profile: null };
     }
 
-    if (
-        opts.redactExplicit &&
-        eggRow.rating === "EXPLICIT" &&
-        !opts.showExplicit &&
-        !opts.viewerIsGlobalMod
-    ) {
+    if (opts.redactExplicit && eggRow.rating === "EXPLICIT" && !opts.showExplicit) {
         return { egg: null, egg_redacted: "explicit", creator_profile: null };
     }
 
@@ -241,7 +220,7 @@ async function hydrateDailyEggForViewer(
     }
 
     let creatorProfile: WebUserProfile | null = null;
-    if (hydrated.creator_id) {
+    if (!opts.isBot && hydrated.creator_id) {
         const profiles = await resolveWebUserProfiles([hydrated.creator_id], {
             viewerUserId: opts.viewerUserId,
             isGlobalMod: Boolean(opts.viewerIsGlobalMod),
@@ -377,7 +356,8 @@ export async function claimDailyEgg(
             .returning({ eggId: userCollectedEggs.eggId });
         const wasNew = inserted.length > 0;
 
-        const dmRollback = opts.source === "dm" ? snapshotUserForDmRollback(lockedUser) : null;
+        const dmRollback =
+            opts.source === "dm" ? snapshotUserForDmRollback(lockedUser, transition.today) : null;
 
         const [updatedUser] = await tx
             .update(duser)
@@ -520,34 +500,7 @@ export async function rerollDailyEgg(
         }
 
         if (oldWasNew) {
-            await tx
-                .delete(userCollectedEggs)
-                .where(
-                    and(eq(userCollectedEggs.userId, userId), eq(userCollectedEggs.eggId, oldEggId))
-                );
-            const [oldMeta] = await tx
-                .select({ secret: egg.secret, creatorId: egg.creatorId })
-                .from(egg)
-                .where(eq(egg.id, oldEggId))
-                .limit(1);
-            if (oldMeta?.secret && oldMeta.creatorId !== userId) {
-                await tx
-                    .delete(userFavoriteEggs)
-                    .where(
-                        and(
-                            eq(userFavoriteEggs.userId, userId),
-                            eq(userFavoriteEggs.eggId, oldEggId)
-                        )
-                    );
-                await tx
-                    .delete(userShowcaseEggs)
-                    .where(
-                        and(
-                            eq(userShowcaseEggs.userId, userId),
-                            eq(userShowcaseEggs.eggId, oldEggId)
-                        )
-                    );
-            }
+            await uncollectEggInTx(tx, userId, oldEggId);
         }
 
         if (opts.guildId) {
@@ -609,11 +562,12 @@ export async function revertDailyDmClaim(
     userId: bigint,
     opts: {
         eggId: number;
+        claimDate?: string | null;
         markDmAttempted: boolean;
         previous: DmRollbackSnapshot;
     }
 ): Promise<boolean> {
-    const today = utcDateKey(new Date());
+    const targetDate = opts.claimDate ?? opts.previous.claim_date ?? utcDateKey(new Date());
 
     return db.transaction(async (tx) => {
         const [lockedUser] = await tx
@@ -624,45 +578,15 @@ export async function revertDailyDmClaim(
         if (!lockedUser) return false;
 
         if (
-            lockedUser.dailyLastClaimDate !== today ||
+            lockedUser.dailyLastClaimDate !== targetDate ||
             lockedUser.dailyEggId !== opts.eggId ||
-            lockedUser.dailyRerollDate === today
+            lockedUser.dailyRerollDate === targetDate
         ) {
             return false;
         }
 
         if (lockedUser.dailyEggWasNew) {
-            await tx
-                .delete(userCollectedEggs)
-                .where(
-                    and(
-                        eq(userCollectedEggs.userId, userId),
-                        eq(userCollectedEggs.eggId, opts.eggId)
-                    )
-                );
-            const [oldMeta] = await tx
-                .select({ secret: egg.secret, creatorId: egg.creatorId })
-                .from(egg)
-                .where(eq(egg.id, opts.eggId))
-                .limit(1);
-            if (oldMeta?.secret && oldMeta.creatorId !== userId) {
-                await tx
-                    .delete(userFavoriteEggs)
-                    .where(
-                        and(
-                            eq(userFavoriteEggs.userId, userId),
-                            eq(userFavoriteEggs.eggId, opts.eggId)
-                        )
-                    );
-                await tx
-                    .delete(userShowcaseEggs)
-                    .where(
-                        and(
-                            eq(userShowcaseEggs.userId, userId),
-                            eq(userShowcaseEggs.eggId, opts.eggId)
-                        )
-                    );
-            }
+            await uncollectEggInTx(tx, userId, opts.eggId);
         }
 
         await tx
@@ -677,11 +601,47 @@ export async function revertDailyDmClaim(
                 dailyFreezeWeek: opts.previous.daily_freeze_week,
                 dailyFreezesUsed: opts.previous.daily_freezes_used,
                 dailyLastDmDate: opts.markDmAttempted
-                    ? today
+                    ? targetDate
                     : (opts.previous.daily_last_dm_date ?? null)
             })
             .where(eq(duser.id, userId));
 
         return true;
     });
+}
+
+export async function getDueDailyUsers(supporterIds: bigint[], limit = 20): Promise<UserRow[]> {
+    if (supporterIds.length === 0) return [];
+
+    // Ensure every entitled supporter has a User row so first-time subscribers still receive Daily Eggs.
+    await db
+        .insert(duser)
+        .values(
+            supporterIds.map((id) => ({
+                id,
+                lang: "",
+                banned: false,
+                public: true,
+                allowExplicitDms: false,
+                lastDailyAt: null
+            }))
+        )
+        .onConflictDoNothing();
+
+    const todayUtc = utcDateKey(new Date());
+
+    return db
+        .select()
+        .from(duser)
+        .where(
+            and(
+                inArray(duser.id, supporterIds),
+                eq(duser.banned, false),
+                or(isNull(duser.dailyLastClaimDate), ne(duser.dailyLastClaimDate, todayUtc)),
+                or(isNull(duser.dailyLastDmDate), ne(duser.dailyLastDmDate, todayUtc)),
+                sql`(${duser.lastDailyAt} IS NULL OR to_char(${duser.lastDailyAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD') != ${todayUtc})`
+            )
+        )
+        .orderBy(sql`${duser.lastDailyAt} ASC NULLS FIRST`, duser.id)
+        .limit(limit);
 }

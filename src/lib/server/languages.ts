@@ -246,16 +246,22 @@ async function readLocales(): Promise<Record<string, BotLocaleData>> {
         return {};
     }
 
-    const raw: Record<string, Record<string, unknown>> = {};
-    for (const file of files) {
-        try {
-            const parsed = JSON.parse(await readFile(path.join(directory, file), "utf8"));
-            if (isPlainObject(parsed)) {
-                raw[file.slice(0, -".json".length)] = parsed;
+    const rawEntries = await Promise.all(
+        files.map(async (file): Promise<[string, Record<string, unknown>] | null> => {
+            try {
+                const parsed = JSON.parse(await readFile(path.join(directory, file), "utf8"));
+                if (isPlainObject(parsed)) {
+                    return [file.slice(0, -".json".length), parsed];
+                }
+            } catch {
+                // Skip malformed file
             }
-        } catch {
-            // Skip malformed file
-        }
+            return null;
+        })
+    );
+    const raw: Record<string, Record<string, unknown>> = {};
+    for (const entry of rawEntries) {
+        if (entry) raw[entry[0]] = entry[1];
     }
 
     const fallback = raw.en;
@@ -276,17 +282,20 @@ async function readLocales(): Promise<Record<string, BotLocaleData>> {
     return resolved;
 }
 
+const EMPTY_LOCALE_CACHE_TTL = 10_000;
+
 export async function getAllBotLocaleData(): Promise<Record<string, BotLocaleData>> {
-    if (localeCache && Date.now() - localeCache.at < CACHE_TTL) return localeCache.locales;
+    if (localeCache) {
+        const ttl = Object.keys(localeCache.locales).length > 0 ? CACHE_TTL : EMPTY_LOCALE_CACHE_TTL;
+        if (Date.now() - localeCache.at < ttl) return localeCache.locales;
+    }
 
     localePending ??= readLocales().finally(() => {
         localePending = null;
     });
 
     const locales = await localePending;
-    if (Object.keys(locales).length > 0) {
-        localeCache = { locales, at: Date.now() };
-    }
+    localeCache = { locales, at: Date.now() };
     return locales;
 }
 

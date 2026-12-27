@@ -1,18 +1,19 @@
-import { and, count, desc, eq, gt, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lte } from "drizzle-orm";
 
 import { ApiError } from "$lib/server/api/http";
 import { db } from "$lib/server/db";
 import {
     battle,
     battleChallenge,
+    duser,
     egg,
     type ChallengeStatus,
     type Rating
 } from "$lib/server/db/bot-schema";
-import { pickMmrCandidateId } from "$lib/server/egg-voting";
+import { isPgUniqueViolation } from "$lib/server/db/helpers";
 import {
-    checkFighterEgg,
     fightPoolIds,
+    pickUserFighterEgg,
     serializeBattles,
     type SerializedBattle
 } from "$lib/server/services/battles";
@@ -23,14 +24,15 @@ import {
     redactEggForViewer,
     type SerializedEgg
 } from "$lib/server/services/eggs";
-import { findUser, getOrCreateUser } from "$lib/server/services/users";
+import { getOrCreateUser } from "$lib/server/services/users";
 import {
     canViewChallengeEggA,
     CHALLENGE_TTL_MS,
     generateChallengeCode,
     isValidChallengeCode,
     normalizeBattleDuration,
-    validateChallengeAcceptance
+    validateChallengeEggs,
+    validateChallengeOpen
 } from "$lib/server/web-challenges";
 
 export type ChallengeRow = typeof battleChallenge.$inferSelect;
@@ -40,7 +42,9 @@ export interface SerializedChallenge {
     code: string;
     status: ChallengeStatus;
     challenger_id: string;
+    challenger_public?: boolean;
     opponent_id: string | null;
+    opponent_public?: boolean;
     egg_a_id: number;
     egg_a: SerializedEgg | null;
     egg_a_redacted?: "secret" | "pending_scan" | "explicit" | null;
@@ -64,16 +68,62 @@ export async function expireStaleChallenges(now = new Date()): Promise<void> {
 
 async function serializeChallengeRows(
     rows: ChallengeRow[],
-    viewerUserId?: bigint | null
+    viewerUserId?: bigint | null,
+    opts: { skipPreview?: boolean } = {}
 ): Promise<SerializedChallenge[]> {
     if (rows.length === 0) return [];
 
     const eggIds = [...new Set(rows.map((r) => r.eggAId))];
-    const eggRows = await db.select().from(egg).where(inArray(egg.id, eggIds));
-    const enriched = await Promise.all(eggRows.map((row) => ensureEggEmbedPreview(row)));
+    const userIds = [
+        ...new Set(
+            rows.flatMap((r) =>
+                r.opponentId !== null ? [r.challengerId, r.opponentId] : [r.challengerId]
+            )
+        )
+    ];
+    const [eggRows, userRows] = await Promise.all([
+        db.select().from(egg).where(inArray(egg.id, eggIds)),
+        userIds.length > 0
+            ? db
+                  .select({ id: duser.id, public: duser.public })
+                  .from(duser)
+                  .where(inArray(duser.id, userIds))
+            : Promise.resolve([])
+    ]);
+    const publicMap = new Map(userRows.map((u) => [u.id.toString(), u.public]));
+    const nowMs = Date.now();
+    const rowById = new Map(eggRows.map((r) => [r.id, r]));
+
+    const visibleForPreview = new Set<number>();
+    if (!opts.skipPreview) {
+        for (const row of rows) {
+            const eggRow = rowById.get(row.eggAId);
+            if (!eggRow || eggRow.pendingScan) continue;
+            const effectiveStatus: ChallengeStatus =
+                row.status === "OPEN" && new Date(row.expiresAt).getTime() <= nowMs
+                    ? "EXPIRED"
+                    : row.status;
+            if (effectiveStatus !== "OPEN") continue;
+            if (
+                canViewChallengeEggA({
+                    eggASecret: eggRow.secret,
+                    viewerUserId,
+                    challengerId: row.challengerId,
+                    acceptorId: row.opponentId
+                })
+            ) {
+                visibleForPreview.add(eggRow.id);
+            }
+        }
+    }
+
+    const enriched = await Promise.all(
+        eggRows.map((row) =>
+            visibleForPreview.has(row.id) ? ensureEggEmbedPreview(row) : Promise.resolve(row)
+        )
+    );
     const hydrated = await hydrateEggs(enriched, viewerUserId);
     const eggMap = new Map(hydrated.map((item) => [item.id, item]));
-    const nowMs = Date.now();
 
     return rows.map((row) => {
         const eggA = eggMap.get(row.eggAId) ?? null;
@@ -97,12 +147,17 @@ async function serializeChallengeRows(
                 ? "EXPIRED"
                 : row.status;
 
+        const challengerId = row.challengerId.toString();
+        const opponentId = row.opponentId !== null ? row.opponentId.toString() : null;
+
         return {
             id: row.id.toString(),
             code: row.code,
             status: effectiveStatus,
-            challenger_id: row.challengerId.toString(),
-            opponent_id: row.opponentId !== null ? row.opponentId.toString() : null,
+            challenger_id: challengerId,
+            challenger_public: publicMap.get(challengerId) ?? true,
+            opponent_id: opponentId,
+            opponent_public: opponentId ? (publicMap.get(opponentId) ?? true) : true,
             egg_a_id: row.eggAId,
             egg_a: eggA && !eggARedacted ? eggA : null,
             egg_a_redacted: eggARedacted,
@@ -112,92 +167,6 @@ async function serializeChallengeRows(
             expires_at: row.expiresAt
         };
     });
-}
-
-async function pickNonSecretUserFighterEgg(opts: {
-    userId: bigint;
-    eggId?: number | null;
-    excludeIds?: number[];
-    targetVoteScore?: number | null;
-    allowedRatings?: Rating[];
-}): Promise<SerializedEgg> {
-    const pool = await fightPoolIds(opts.userId);
-    if (pool.length === 0) {
-        throw new ApiError(
-            404,
-            "empty_pool",
-            "You don't have any eligible Eggs (create or collect an Egg first)."
-        );
-    }
-
-    const excluded = new Set(opts.excludeIds ?? []);
-
-    if (opts.eggId !== undefined && opts.eggId !== null) {
-        if (excluded.has(opts.eggId)) {
-            throw new ApiError(400, "same_egg", "Challenger and opponent Eggs must be different.");
-        }
-        if (!pool.includes(opts.eggId)) {
-            throw new ApiError(
-                403,
-                "not_your_egg",
-                `Egg #${opts.eggId} was neither created nor collected by you.`,
-                { egg_id: opts.eggId }
-            );
-        }
-        const allowExplicit = opts.allowedRatings ? opts.allowedRatings.includes("EXPLICIT") : true;
-        const checked = await checkFighterEgg({
-            eggId: opts.eggId,
-            guildId: null,
-            isNsfw: allowExplicit,
-            allowSecret: false
-        });
-        if (opts.allowedRatings && !opts.allowedRatings.includes(checked.rating)) {
-            throw new ApiError(403, "rating_not_allowed", "Selected Egg rating is not allowed.");
-        }
-        return checked;
-    }
-
-    const candidateIds = pool.filter((id) => !excluded.has(id));
-    if (candidateIds.length === 0) {
-        throw new ApiError(404, "empty_pool", "You don't have any other non-secret Eggs to fight.");
-    }
-
-    const conditions = [
-        inArray(egg.id, candidateIds),
-        eq(egg.secret, false),
-        eq(egg.pendingScan, false)
-    ];
-    if (opts.allowedRatings && opts.allowedRatings.length > 0) {
-        conditions.push(inArray(egg.rating, opts.allowedRatings));
-    }
-    const where = and(...conditions);
-
-    let pickedRow: typeof egg.$inferSelect | undefined;
-    if (opts.targetVoteScore !== undefined && opts.targetVoteScore !== null) {
-        const candidates = await db
-            .select({ id: egg.id, voteScore: egg.voteScore })
-            .from(egg)
-            .where(where);
-        const pickedId = pickMmrCandidateId(opts.targetVoteScore, candidates);
-        if (pickedId !== null) {
-            pickedRow = (await getEggRowById(pickedId)) ?? undefined;
-        }
-    } else {
-        const [countRow] = await db.select({ c: count() }).from(egg).where(where);
-        const total = Number(countRow?.c ?? 0);
-        if (total > 0) {
-            const offset = Math.floor(Math.random() * total);
-            [pickedRow] = await db.select().from(egg).where(where).offset(offset).limit(1);
-        }
-    }
-
-    if (!pickedRow) {
-        throw new ApiError(404, "empty_pool", "You don't have any non-secret Eggs that can fight.");
-    }
-
-    const enriched = await ensureEggEmbedPreview(pickedRow);
-    const [hydrated] = await hydrateEggs([enriched], opts.userId);
-    return hydrated;
 }
 
 export async function listUserChallengePoolEggs(
@@ -234,9 +203,10 @@ export async function createWebChallenge(opts: {
     }
 
     const durationMinutes = normalizeBattleDuration(opts.durationMinutes);
-    const eggA = await pickNonSecretUserFighterEgg({
+    const eggA = await pickUserFighterEgg({
         userId: opts.challengerId,
         eggId: opts.eggAId,
+        allowSecret: false,
         allowedRatings: opts.allowedRatings
     });
 
@@ -258,8 +228,11 @@ export async function createWebChallenge(opts: {
                 .returning();
             const [serialized] = await serializeChallengeRows([created], opts.challengerId);
             return serialized;
-        } catch {
-            // Retry on rare unique code collision
+        } catch (err) {
+            if (!isPgUniqueViolation(err)) {
+                console.error("[challenges] failed to create web challenge:", err);
+                throw err;
+            }
         }
     }
 
@@ -306,7 +279,9 @@ export async function listUserWebChallenges(
             .limit(capped)
     ]);
 
-    const combined = await serializeChallengeRows([...outRows, ...inRows], userId);
+    const combined = await serializeChallengeRows([...outRows, ...inRows], userId, {
+        skipPreview: true
+    });
     const byId = new Map(combined.map((item) => [item.id, item]));
 
     return {
@@ -395,15 +370,11 @@ export async function acceptWebChallenge(opts: {
         );
     }
 
-    const earlyCheck = validateChallengeAcceptance({
+    const earlyCheck = validateChallengeOpen({
         status: row.status,
         expiresAt: row.expiresAt,
         challengerId: row.challengerId,
-        acceptorId: opts.acceptorId,
-        eggAId: row.eggAId,
-        eggBId: row.eggAId + 1,
-        eggASecret: false,
-        eggBSecret: false
+        acceptorId: opts.acceptorId
     });
     if (!earlyCheck.ok) {
         throw new ApiError(earlyCheck.httpStatus, earlyCheck.code, earlyCheck.message);
@@ -414,19 +385,16 @@ export async function acceptWebChallenge(opts: {
         throw new ApiError(404, "not_found", "The challenger's Egg is no longer available.");
     }
 
-    const eggB = await pickNonSecretUserFighterEgg({
+    const eggB = await pickUserFighterEgg({
         userId: opts.acceptorId,
         eggId: opts.eggBId,
         excludeIds: [eggARow.id],
         targetVoteScore: eggARow.voteScore,
+        allowSecret: false,
         allowedRatings: opts.allowedRatings
     });
 
-    const check = validateChallengeAcceptance({
-        status: row.status,
-        expiresAt: row.expiresAt,
-        challengerId: row.challengerId,
-        acceptorId: opts.acceptorId,
+    const check = validateChallengeEggs({
         eggAId: eggARow.id,
         eggBId: eggB.id,
         eggASecret: eggARow.secret,
@@ -505,10 +473,10 @@ export function redactChallengeEggForViewer(
     };
 }
 
-export async function redactChallengeForWebViewer(
+export function redactChallengeForWebViewer(
     ch: SerializedChallenge,
     opts: { viewerUserId?: bigint | null; isGlobalMod?: boolean; showExplicit?: boolean } = {}
-): Promise<SerializedChallenge> {
+): SerializedChallenge {
     const redacted = redactChallengeEggForViewer(ch, {
         viewerUserId: opts.viewerUserId,
         isGlobalMod: opts.isGlobalMod
@@ -519,16 +487,20 @@ export async function redactChallengeForWebViewer(
     }
     if (!opts.isGlobalMod) {
         const viewerStr = opts.viewerUserId?.toString() ?? null;
-        const [chUser, oppUser] = await Promise.all([
-            redacted.challenger_id && redacted.challenger_id !== viewerStr
-                ? findUser(BigInt(redacted.challenger_id))
-                : null,
-            redacted.opponent_id && redacted.opponent_id !== viewerStr
-                ? findUser(BigInt(redacted.opponent_id))
-                : null
-        ]);
-        if (chUser && !chUser.public) redacted.challenger_id = "";
-        if (oppUser && !oppUser.public) redacted.opponent_id = null;
+        if (
+            redacted.challenger_id &&
+            redacted.challenger_id !== viewerStr &&
+            redacted.challenger_public === false
+        ) {
+            redacted.challenger_id = "";
+        }
+        if (
+            redacted.opponent_id &&
+            redacted.opponent_id !== viewerStr &&
+            redacted.opponent_public === false
+        ) {
+            redacted.opponent_id = null;
+        }
     }
     return redacted;
 }

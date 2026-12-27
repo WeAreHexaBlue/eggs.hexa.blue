@@ -1,6 +1,12 @@
 import { requireBot, resolveActor } from "$lib/server/api/auth";
-import { ApiError, handleApi, jsonOk, parseJsonBody, parseSnowflake } from "$lib/server/api/http";
-import type { EntityLocalizationPatch } from "$lib/server/achievements";
+import {
+    ApiError,
+    handleApi,
+    jsonOk,
+    parseJsonBody,
+    parseLocalizationPatch,
+    parseSnowflake
+} from "$lib/server/api/http";
 import { deleteEvent, updateEvent } from "$lib/server/services/events";
 
 export async function PATCH(event) {
@@ -62,14 +68,7 @@ export async function PATCH(event) {
                       : "";
         }
         if (body.localizations !== undefined) {
-            if (
-                !body.localizations ||
-                typeof body.localizations !== "object" ||
-                Array.isArray(body.localizations)
-            ) {
-                throw new ApiError(400, "invalid_localization", "localizations must be an object.");
-            }
-            patch.localizations = body.localizations as EntityLocalizationPatch;
+            patch.localizations = parseLocalizationPatch(body.localizations);
         }
 
         const updated = await updateEvent(id, patch);

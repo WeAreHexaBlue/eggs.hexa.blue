@@ -7,7 +7,9 @@ import {
     isValidBattleDuration,
     isValidChallengeCode,
     normalizeBattleDuration,
-    validateChallengeAcceptance
+    validateChallengeAcceptance,
+    validateChallengeEggs,
+    validateChallengeOpen
 } from "./web-challenges";
 
 describe("web challenge duration and code helpers", () => {
@@ -151,5 +153,26 @@ describe("validateChallengeAcceptance", () => {
             }),
             true
         );
+    });
+
+    it("splits open and egg validation cleanly", () => {
+        assert.deepEqual(
+            validateChallengeOpen({
+                status: "OPEN",
+                expiresAt: future,
+                challengerId: 100n,
+                acceptorId: 200n,
+                now
+            }),
+            { ok: true }
+        );
+        const eggErr = validateChallengeEggs({
+            eggAId: 5,
+            eggBId: 5,
+            eggASecret: false,
+            eggBSecret: false
+        });
+        assert.equal(eggErr.ok, false);
+        if (!eggErr.ok) assert.equal(eggErr.code, "same_egg");
     });
 });

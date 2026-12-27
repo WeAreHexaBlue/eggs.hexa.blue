@@ -104,4 +104,17 @@ describe("web random cooldown tracker", () => {
         assert.equal(tracker.size(), 3);
         assert.equal(tracker.checkAndConsume("a", 6_200).allowed, false);
     });
+
+    it("batch-evicts at capacity without dropping newer active keys", () => {
+        const tracker = createCooldownTracker(5000, 20);
+        for (let i = 0; i < 20; i++) {
+            assert.equal(tracker.checkAndConsume(`u${i}`, 10_000 + i).allowed, true);
+        }
+        assert.equal(tracker.size(), 20);
+        // Triggers 10% batch eviction (2 oldest: u0, u1) when inserting u20
+        assert.equal(tracker.checkAndConsume("u20", 10_100).allowed, true);
+        assert.equal(tracker.size(), 19);
+        assert.equal(tracker.checkAndConsume("u19", 10_150).allowed, false);
+        assert.equal(tracker.checkAndConsume("u0", 10_150).allowed, true);
+    });
 });

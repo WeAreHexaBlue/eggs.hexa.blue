@@ -1,6 +1,5 @@
 import { requireBot, resolveActor } from "$lib/server/api/auth";
-import { ApiError, handleApi, jsonOk, parseJsonBody } from "$lib/server/api/http";
-import type { EntityLocalizationPatch } from "$lib/server/achievements";
+import { handleApi, jsonOk, parseJsonBody, parseLocalizationPatch } from "$lib/server/api/http";
 import { createEvent, getActiveEvents, getCachedEvents } from "$lib/server/services/events";
 
 export async function GET(event) {
@@ -17,17 +16,7 @@ export async function POST(event) {
         requireBot(actor);
 
         const body = await parseJsonBody<Record<string, unknown>>(event.request);
-        let localizations: EntityLocalizationPatch | undefined;
-        if (body.localizations !== undefined) {
-            if (
-                !body.localizations ||
-                typeof body.localizations !== "object" ||
-                Array.isArray(body.localizations)
-            ) {
-                throw new ApiError(400, "invalid_localization", "localizations must be an object.");
-            }
-            localizations = body.localizations as EntityLocalizationPatch;
-        }
+        const localizations = parseLocalizationPatch(body.localizations);
 
         const created = await createEvent({
             key: typeof body.key === "string" ? body.key : null,

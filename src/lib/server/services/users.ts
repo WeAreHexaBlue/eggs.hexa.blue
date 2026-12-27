@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, count, eq, isNotNull, or, sql } from "drizzle-orm";
 
 import { db } from "$lib/server/db";
 import {
@@ -10,12 +10,14 @@ import {
     userCollectedEggs,
     type Rating
 } from "$lib/server/db/bot-schema";
-import { ApiError } from "$lib/server/api/http";
+import { extractRows } from "$lib/server/db/helpers";
 import { evaluateAchievements } from "$lib/server/achievements";
-import { computeDailyStatus, utcDateKey } from "$lib/server/daily";
-import { getBotLanguages } from "$lib/server/languages";
-import { getCachedAchievements } from "$lib/server/services/dev";
+import { computeDailyStatus } from "$lib/server/daily";
+import { validateBotLanguageCode } from "$lib/server/language-validation";
+import { getCachedAchievements } from "$lib/server/services/achievements";
 import { isUserSupporter } from "$lib/server/supporter";
+
+export { getDueDailyUsers } from "./daily";
 
 export type UserRow = typeof duser.$inferSelect;
 
@@ -111,17 +113,7 @@ export interface UserPatchInput {
 
 export async function updateUser(id: bigint, patch: UserPatchInput): Promise<UserRow> {
     if (patch.lang !== undefined && patch.lang !== "") {
-        try {
-            const languages = await getBotLanguages();
-            if (!languages.some((language) => language.code === patch.lang)) {
-                throw new ApiError(400, "invalid_lang", "Unknown language.");
-            }
-        } catch (err) {
-            if (err instanceof ApiError) throw err;
-            if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(patch.lang)) {
-                throw new ApiError(400, "invalid_lang", "Unknown language.");
-            }
-        }
+        await validateBotLanguageCode(patch.lang);
     }
 
     await getOrCreateUser(id);
@@ -184,7 +176,21 @@ export async function getUserStats(
     }
     const includeSecretHighlights = Boolean(opts.includeSecretHighlights);
 
-    const [[totalEggsRow], [collectedRow], [collectedSecretRow]] = await Promise.all([
+    const [
+        [totalEggsRow],
+        [collectedRow],
+        [collectedSecretRow],
+        createdRows,
+        winRows,
+        [battleRecordRow],
+        [votesRow],
+        [eggVotesRow],
+        [stealsRow],
+        [eggboardSecretRow],
+        [langsRow],
+        isSupporter,
+        achievementDefs
+    ] = await Promise.all([
         db.select({ c: count() }).from(egg).where(eq(egg.pendingScan, false)),
         db
             .select({ c: count() })
@@ -201,21 +207,68 @@ export async function getUserStats(
                     eq(egg.pendingScan, false),
                     eq(egg.secret, true)
                 )
-            )
+            ),
+        db
+            .select({
+                id: egg.id,
+                secret: egg.secret,
+                voteScore: egg.voteScore,
+                c: sql<number>`count(${userCollectedEggs.userId})::int`
+            })
+            .from(egg)
+            .leftJoin(userCollectedEggs, eq(userCollectedEggs.eggId, egg.id))
+            .where(and(eq(egg.creatorId, userId), eq(egg.pendingScan, false)))
+            .groupBy(egg.id, egg.secret, egg.voteScore)
+            .orderBy(sql`count(${userCollectedEggs.userId}) DESC`, egg.id),
+        db
+            .select({
+                id: egg.id,
+                secret: egg.secret,
+                w: sql<number>`count(${battle.id})::int`
+            })
+            .from(egg)
+            .leftJoin(battle, eq(battle.winnerId, egg.id))
+            .where(and(eq(egg.creatorId, userId), eq(egg.pendingScan, false)))
+            .groupBy(egg.id, egg.secret)
+            .orderBy(sql`count(${battle.id}) DESC`, egg.id),
+        db
+            .select({
+                total: sql<number>`count(*)::int`,
+                wins: sql<number>`count(*) FILTER (WHERE ${battle.winnerUserId} = ${userId})::int`,
+                ties: sql<number>`count(*) FILTER (WHERE ${battle.winnerUserId} IS NULL)::int`
+            })
+            .from(battle)
+            .where(
+                and(
+                    eq(battle.status, "FINISHED"),
+                    or(eq(battle.userAId, userId), eq(battle.userBId, userId))
+                )
+            ),
+        db.select({ c: count() }).from(battleVote).where(eq(battleVote.voterId, userId)),
+        db.select({ c: count() }).from(eggVote).where(eq(eggVote.voterId, userId)),
+        db
+            .select({ c: count() })
+            .from(battle)
+            .where(and(eq(battle.winnerUserId, userId), isNotNull(battle.stolenAt))),
+        db
+            .select({ c: count() })
+            .from(egg)
+            .where(
+                and(
+                    eq(egg.creatorId, userId),
+                    eq(egg.eggboard, true),
+                    eq(egg.secret, true),
+                    eq(egg.pendingScan, false)
+                )
+            ),
+        db
+            .select({ c: sql<number>`count(distinct ${egg.lang})::int` })
+            .from(userCollectedEggs)
+            .innerJoin(egg, eq(userCollectedEggs.eggId, egg.id))
+            .where(and(eq(userCollectedEggs.userId, userId), eq(egg.pendingScan, false))),
+        isUserSupporter(userId),
+        getCachedAchievements()
     ]);
-
-    const createdRows = await db
-        .select({
-            id: egg.id,
-            secret: egg.secret,
-            voteScore: egg.voteScore,
-            c: sql<number>`count(${userCollectedEggs.userId})::int`
-        })
-        .from(egg)
-        .leftJoin(userCollectedEggs, eq(userCollectedEggs.eggId, egg.id))
-        .where(and(eq(egg.creatorId, userId), eq(egg.pendingScan, false)))
-        .groupBy(egg.id, egg.secret, egg.voteScore)
-        .orderBy(sql`count(${userCollectedEggs.userId}) DESC`, egg.id);
 
     const created = createdRows.length;
     const createdSecret = createdRows.filter((row) => row.secret).length;
@@ -242,18 +295,6 @@ export async function getUserStats(
     }
     const topVoted = bestVoted && bestVoted.score > 0 ? bestVoted : null;
 
-    const winRows = await db
-        .select({
-            id: egg.id,
-            secret: egg.secret,
-            w: sql<number>`count(${battle.id})::int`
-        })
-        .from(egg)
-        .leftJoin(battle, eq(battle.winnerId, egg.id))
-        .where(and(eq(egg.creatorId, userId), eq(egg.pendingScan, false)))
-        .groupBy(egg.id, egg.secret)
-        .orderBy(sql`count(${battle.id}) DESC`, egg.id);
-
     const eggWins = winRows.reduce((sum, row) => sum + Number(row.w), 0);
     const winHighlightPool = includeSecretHighlights ? winRows : winRows.filter((r) => !r.secret);
     const topWinner =
@@ -271,49 +312,9 @@ export async function getUserStats(
         }
     }
 
-    const finishedBattles = await db
-        .select({ winnerUserId: battle.winnerUserId })
-        .from(battle)
-        .where(
-            and(
-                eq(battle.status, "FINISHED"),
-                or(eq(battle.userAId, userId), eq(battle.userBId, userId))
-            )
-        );
-
-    let wins = 0;
-    let ties = 0;
-    for (const row of finishedBattles) {
-        if (row.winnerUserId === userId) wins++;
-        else if (row.winnerUserId === null) ties++;
-    }
-    const losses = finishedBattles.length - wins - ties;
-
-    const [[votesRow], [eggVotesRow], [stealsRow], [eggboardSecretRow], [langsRow]] =
-        await Promise.all([
-            db.select({ c: count() }).from(battleVote).where(eq(battleVote.voterId, userId)),
-            db.select({ c: count() }).from(eggVote).where(eq(eggVote.voterId, userId)),
-            db
-                .select({ c: count() })
-                .from(battle)
-                .where(and(eq(battle.winnerUserId, userId), isNotNull(battle.stolenEggId))),
-            db
-                .select({ c: count() })
-                .from(egg)
-                .where(
-                    and(
-                        eq(egg.creatorId, userId),
-                        eq(egg.eggboard, true),
-                        eq(egg.secret, true),
-                        eq(egg.pendingScan, false)
-                    )
-                ),
-            db
-                .select({ c: sql<number>`count(distinct ${egg.lang})::int` })
-                .from(userCollectedEggs)
-                .innerJoin(egg, eq(userCollectedEggs.eggId, egg.id))
-                .where(and(eq(userCollectedEggs.userId, userId), eq(egg.pendingScan, false)))
-        ]);
+    const wins = Number(battleRecordRow?.wins ?? 0);
+    const ties = Number(battleRecordRow?.ties ?? 0);
+    const losses = Math.max(0, Number(battleRecordRow?.total ?? 0) - wins - ties);
 
     const collectedCount = Number(collectedRow?.c ?? 0);
     const [colRankRow, creRankRow, batRankRow] = await Promise.all([
@@ -357,15 +358,10 @@ export async function getUserStats(
 
     const extractRank = (res: unknown): number | null => {
         if (!res) return null;
-        const rows = Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? []);
-        const first = rows[0] as { rank?: number | string } | undefined;
+        const first = extractRows<{ rank?: number | string }>(res)[0];
         return first?.rank !== undefined ? Number(first.rank) : null;
     };
 
-    const [isSupporter, achievementDefs] = await Promise.all([
-        isUserSupporter(userId),
-        getCachedAchievements()
-    ]);
     const dailyStatus = computeDailyStatus(userRow, isSupporter);
     const totalEggs = Number(totalEggsRow?.c ?? 0);
     const collectedSecret = Number(collectedSecretRow?.c ?? 0);
@@ -425,42 +421,6 @@ export async function getUserStats(
             battler_rank: extractRank(batRankRow)
         }
     };
-}
-
-export async function getDueDailyUsers(supporterIds: bigint[], limit = 20): Promise<UserRow[]> {
-    if (supporterIds.length === 0) return [];
-
-    // Ensure every entitled supporter has a User row so first-time subscribers still receive Daily Eggs.
-    await db
-        .insert(duser)
-        .values(
-            supporterIds.map((id) => ({
-                id,
-                lang: "",
-                banned: false,
-                public: true,
-                allowExplicitDms: false,
-                lastDailyAt: null
-            }))
-        )
-        .onConflictDoNothing();
-
-    const todayUtc = utcDateKey(new Date());
-
-    return db
-        .select()
-        .from(duser)
-        .where(
-            and(
-                inArray(duser.id, supporterIds),
-                eq(duser.banned, false),
-                or(isNull(duser.dailyLastClaimDate), ne(duser.dailyLastClaimDate, todayUtc)),
-                or(isNull(duser.dailyLastDmDate), ne(duser.dailyLastDmDate, todayUtc)),
-                sql`(${duser.lastDailyAt} IS NULL OR to_char(${duser.lastDailyAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD') != ${todayUtc})`
-            )
-        )
-        .orderBy(sql`${duser.lastDailyAt} ASC NULLS FIRST`, duser.id)
-        .limit(limit);
 }
 
 export async function getUserCollectedIds(userId: bigint): Promise<number[]> {

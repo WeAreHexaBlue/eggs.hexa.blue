@@ -6,6 +6,8 @@ import { fetchDiscordGuild, fetchDiscordUser } from "$lib/server/discord";
 import { getBotLanguages, type BotLanguage } from "$lib/server/languages";
 import { getActiveSupporterIds } from "$lib/server/supporter";
 
+import { guildIconUrl } from "$lib/server/utils";
+
 const FALLBACK_LANGUAGES: BotLanguage[] = [
     { code: "en", name: "English" },
     { code: "it", name: "Italiano" }
@@ -44,10 +46,7 @@ export function discordUserAvatarUrl(id: string | bigint, avatar?: string | null
 }
 
 export function discordGuildIconUrl(id: string | bigint, icon?: string | null): string | null {
-    if (!icon) return null;
-    if (icon.startsWith("http://") || icon.startsWith("https://")) return icon;
-    const ext = icon.startsWith("a_") ? "gif" : "png";
-    return `https://cdn.discordapp.com/icons/${id.toString()}/${icon}.${ext}?size=128`;
+    return guildIconUrl(id, icon, 128);
 }
 
 export async function resolveWebUserProfiles(
@@ -136,10 +135,16 @@ export async function resolveWebGuildSummaries(
 
     if (uniqueIds.length === 0) return {};
 
-    const entries = await Promise.all(
-        uniqueIds.map(async (id): Promise<[string, WebGuildSummary]> => {
+    const results: Array<[string, WebGuildSummary]> = new Array(uniqueIds.length);
+    const concurrency = Math.min(8, uniqueIds.length);
+    let nextIndex = 0;
+
+    async function worker() {
+        while (nextIndex < uniqueIds.length) {
+            const idx = nextIndex++;
+            const id = uniqueIds[idx];
             const info = await fetchDiscordGuild(id);
-            return [
+            results[idx] = [
                 id,
                 {
                     id,
@@ -147,8 +152,9 @@ export async function resolveWebGuildSummaries(
                     iconUrl: discordGuildIconUrl(id, info?.icon)
                 }
             ];
-        })
-    );
+        }
+    }
 
-    return Object.fromEntries(entries);
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+    return Object.fromEntries(results);
 }

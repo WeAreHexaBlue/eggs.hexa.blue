@@ -12,9 +12,12 @@ import {
 import {
     isValidAutoDropInterval,
     isValidEggboardEmojiInput,
+    parseCustomDiscordEmojiId,
     type AutoDropIntervalHours
 } from "$lib/server/boosts";
 import { ApiError, isValidDiscordInviteUrl } from "$lib/server/api/http";
+import { validateBotLanguageCode } from "$lib/server/language-validation";
+import { fetchGuildChannels, fetchGuildEmojis } from "$lib/server/utils";
 import { escapeLikePattern } from "$lib/server/search";
 import {
     DEFAULT_EGGBOARD_THRESHOLD,
@@ -33,7 +36,6 @@ import {
     parseChannelRatingsJson,
     serializeChannelRatings
 } from "$lib/server/guild-settings";
-import { getBotLanguages } from "$lib/server/languages";
 
 const GUILD_SELECTION = {
     id: guild.id,
@@ -186,18 +188,7 @@ export interface GuildPatchInput {
 
 export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promise<GuildRow> {
     if (patch.lang !== undefined) {
-        try {
-            const languages = await getBotLanguages();
-            if (!languages.some((language) => language.code === patch.lang)) {
-                throw new ApiError(400, "invalid_lang", "Unknown language.");
-            }
-        } catch (err) {
-            if (err instanceof ApiError) throw err;
-            // If BOT_LANG_DIR is not configured in test environment, validate format
-            if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(patch.lang)) {
-                throw new ApiError(400, "invalid_lang", "Unknown language.");
-            }
-        }
+        await validateBotLanguageCode(patch.lang);
     }
 
     await getOrCreateGuildRow(id);
@@ -270,16 +261,7 @@ export async function updateGuildRow(id: bigint, patch: GuildPatchInput): Promis
 
         let nextChannelRatings = parseChannelRatingsJson(current.channelRatingsRaw);
         if (patch.channel_ratings !== undefined) {
-            const normalized = normalizeChannelRatings(patch.channel_ratings);
-            const seen = new Set<string>();
-            for (const key of CHANNEL_RATING_KEYS) {
-                normalized[key] = normalized[key].filter((chId) => {
-                    if (seen.has(chId)) return false;
-                    seen.add(chId);
-                    return true;
-                });
-            }
-            nextChannelRatings = normalized;
+            nextChannelRatings = normalizeChannelRatings(patch.channel_ratings);
         }
 
         const nextDescription =
@@ -377,6 +359,135 @@ export async function searchGuildRows(query?: string | null, limit = 50) {
         : await db.select(GUILD_SELECTION).from(guild).limit(limit);
 
     return rows.map((row) => serializeGuild(row));
+}
+
+export async function validateGuildDiscordPatch(
+    guildId: bigint,
+    patch: GuildPatchInput,
+    opts: { verifyCustomEmoji?: boolean; verifyChannels?: boolean } = {}
+): Promise<void> {
+    if (opts.verifyCustomEmoji && patch.eggboard_emoji) {
+        const cleanEmoji = patch.eggboard_emoji.trim();
+        if (cleanEmoji) {
+            if (!isValidEggboardEmojiInput(cleanEmoji)) {
+                throw new ApiError(
+                    400,
+                    "invalid_eggboard_emoji",
+                    "Eggboard emoji must be a single Unicode emoji or custom server emoji."
+                );
+            }
+            const customId = parseCustomDiscordEmojiId(cleanEmoji);
+            if (customId) {
+                let emojis: Array<{ id: string; name: string; animated?: boolean }>;
+                try {
+                    emojis = await fetchGuildEmojis(guildId.toString());
+                } catch {
+                    throw new ApiError(502, "discord_error", "Could not verify server emojis.");
+                }
+                if (!emojis.some((e) => e.id === customId)) {
+                    throw new ApiError(
+                        400,
+                        "invalid_eggboard_emoji",
+                        "Custom Eggboard emoji must belong to this server."
+                    );
+                }
+            }
+        }
+    }
+
+    if (!opts.verifyChannels) return;
+    const needsChannelCheck =
+        patch.logch !== undefined ||
+        patch.eggboard_channel_id !== undefined ||
+        patch.auto_drop_channel_id !== undefined ||
+        patch.channel_ratings !== undefined;
+    if (!needsChannelCheck) return;
+
+    let channels: DiscordChannel[];
+    try {
+        channels = await fetchGuildChannels(guildId.toString());
+    } catch {
+        throw new ApiError(502, "discord_error", "Could not verify server channels.");
+    }
+
+    const textChs = channels.filter((c) => c.type === 0 || c.type === 5);
+    const validTextIds = new Set(textChs.map((c) => c.id));
+    const nsfwIds = new Set(textChs.filter((c) => Boolean(c.nsfw)).map((c) => c.id));
+    const current = await getOrCreateGuildRow(guildId);
+    const currentChRatings = parseChannelRatingsJson(current.channelRatingsRaw);
+    const existingOverrideIds = new Set(
+        CHANNEL_RATING_KEYS.flatMap((key) => currentChRatings[key])
+    );
+    const existingExplicitIds = new Set(currentChRatings.explicit);
+
+    if (
+        patch.logch !== undefined &&
+        patch.logch !== null &&
+        !validTextIds.has(patch.logch.toString()) &&
+        patch.logch !== current.logch
+    ) {
+        throw new ApiError(400, "invalid_logch", "Invalid log channel for this server.");
+    }
+
+    if (
+        patch.eggboard_channel_id !== undefined &&
+        patch.eggboard_channel_id !== null &&
+        !validTextIds.has(patch.eggboard_channel_id.toString()) &&
+        patch.eggboard_channel_id !== current.eggboardChannelId
+    ) {
+        throw new ApiError(
+            400,
+            "invalid_eggboard_channel",
+            "Invalid Eggboard channel for this server."
+        );
+    }
+
+    if (
+        patch.auto_drop_channel_id !== undefined &&
+        patch.auto_drop_channel_id !== null &&
+        !validTextIds.has(patch.auto_drop_channel_id.toString()) &&
+        patch.auto_drop_channel_id !== current.autoDropChannelId
+    ) {
+        throw new ApiError(
+            400,
+            "invalid_auto_drop_channel",
+            "Invalid Auto-Drop channel for this server."
+        );
+    }
+
+    if (patch.channel_ratings !== undefined) {
+        for (const key of CHANNEL_RATING_KEYS) {
+            for (const chId of patch.channel_ratings[key]) {
+                if (!validTextIds.has(chId) && !existingOverrideIds.has(chId)) {
+                    throw new ApiError(
+                        400,
+                        "invalid_channel_ratings",
+                        "Invalid channel ID in channel_ratings."
+                    );
+                }
+                if (
+                    key === "explicit" &&
+                    !nsfwIds.has(chId) &&
+                    !existingExplicitIds.has(chId)
+                ) {
+                    throw new ApiError(
+                        400,
+                        "explicit_requires_nsfw",
+                        "Explicit default rating requires an NSFW channel."
+                    );
+                }
+            }
+        }
+    }
+}
+
+export async function isEggFilteredInGuild(guildId: bigint, eggId: number): Promise<boolean> {
+    const [row] = await db
+        .select({ eggId: guildFilteredEggs.eggId })
+        .from(guildFilteredEggs)
+        .where(and(eq(guildFilteredEggs.guildId, guildId), eq(guildFilteredEggs.eggId, eggId)))
+        .limit(1);
+    return Boolean(row);
 }
 
 export async function getFilteredEggIds(guildId: bigint): Promise<number[]> {
