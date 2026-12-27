@@ -5,24 +5,22 @@
     import type { Snapshot } from "./$types";
     import { readApiError } from "$lib/api-error";
     import {
-        isPlainPrimaryClick,
         resolveReferrerTarget,
         resolveReturnTarget,
         type BackNavSnapshot
     } from "$lib/back-nav";
-    import { badgeLabel, localizedHref, ratingLabel, resolveLocalizedText } from "$lib/i18n";
+    import { buildEggHeadProps } from "$lib/egg-head";
+    import { badgeLabel, localizedHref, resolveLocalizedText } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import { getLocale } from "$lib/paraglide/runtime";
     import type { Rating } from "$lib/server/db/bot-schema";
-    import {
-        escapeDiscordMarkdown,
-        extractEggEmbedMedia,
-        hexToIntColor,
-        truncateDiscordMarkdown
-    } from "$lib/page-head";
-    import { classifyWebMedia, eggAccentHex, eggBadges, isSafeHttpUrl } from "$lib/web-app";
+    import { eggAccentHex, eggBadges, isSafeHttpUrl } from "$lib/web-app";
+    import BackLink from "$lib/components/back-link.svelte";
     import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import EggMedia from "$lib/components/egg-media.svelte";
+    import EggEditForm from "$lib/components/eggs/egg-edit-form.svelte";
+    import EggReportForm from "$lib/components/eggs/egg-report-form.svelte";
+    import ExplicitGateCard from "$lib/components/explicit-gate-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
     import SupporterBadge from "$lib/components/supporter-badge.svelte";
@@ -36,76 +34,17 @@
     const hideMeta = $derived(
         data.blockedByExplicit || egg.secret || egg.rating === "EXPLICIT" || egg.pending_scan
     );
-    const media = $derived(classifyWebMedia(egg));
-
     const accent = $derived(eggAccentHex(egg));
     const badges = $derived(eggBadges(egg));
-    const eggHeadingBase = $derived(m["eggs.embed.heading"]({ id: String(egg.id) }));
-    const eggEmbedTitle = $derived.by(() => {
-        if (hideMeta) return eggHeadingBase;
-        const icons: string[] = [];
-        if (egg.eggboard) icons.push("🍳");
-        if (egg.rating === "QUESTIONABLE") icons.push("⚠️");
-        if (data.eventBadge?.emoji) icons.push(data.eventBadge.emoji);
-        return icons.length > 0 ? `${eggHeadingBase} ${icons.join(" ")}` : eggHeadingBase;
-    });
-    const eggEmbedMedia = $derived(
-        hideMeta ? { images: [] } : extractEggEmbedMedia(egg, eggHeadingBase)
+    const headProps = $derived(
+        buildEggHeadProps({
+            egg,
+            hideMeta,
+            eventEmoji: data.eventBadge?.emoji,
+            creatorProfile: data.creatorProfile,
+            originGuild: data.originGuild
+        })
     );
-    const eggEmbedDescription = $derived.by(() => {
-        if (hideMeta) return m["eggs.embed.protected_description"]();
-        const body = egg.text
-            ? truncateDiscordMarkdown(egg.text, 280)
-            : media.kind === "embed" && egg.embed_preview?.title
-              ? `**${escapeDiscordMarkdown(egg.embed_preview.title)}**`
-              : m["eggs.embed.media_description"]();
-        const metaParts: string[] = [];
-        if (data.creatorProfile?.linkable) {
-            metaParts.push(
-                `**${escapeDiscordMarkdown(data.creatorProfile.displayName)}**${data.creatorProfile.isSupporter ? " 💎" : ""}`
-            );
-        }
-        if (data.originGuild?.name) {
-            metaParts.push(escapeDiscordMarkdown(data.originGuild.name));
-        }
-        metaParts.push(`▲ ${egg.vote_score}`, `🥚 ${egg.collections_count}`);
-        if (egg.battle_wins_count > 0) {
-            metaParts.push(`⚔️ ${egg.battle_wins_count}W`);
-        }
-        if (egg.tags?.length) {
-            metaParts.push(egg.tags.map((t) => `#${t}`).join(" "));
-        }
-        return `${body}\n-# ${metaParts.join(" · ")}`;
-    });
-    const eggEmbedButtons = $derived.by(() => {
-        if (hideMeta) {
-            return [
-                { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") }
-            ];
-        }
-        const list: Array<{ label: string; url: string }> = [];
-        if (egg.origin_id && egg.origin_invite && isSafeHttpUrl(egg.origin_invite)) {
-            list.push({
-                label: m["eggs.embed.join_server"](),
-                url: resolve(localizedHref(`/servers/${egg.origin_id}/join`) as "/")
-            });
-        }
-        if (egg.creator_id && data.creatorProfile?.linkable) {
-            list.push({
-                label: m["eggs.embed.view_creator"](),
-                url: resolve(localizedHref(`/users/${egg.creator_id}`) as "/")
-            });
-        }
-        list.push({
-            label: m["eggs.embed.battle"](),
-            url: resolve(localizedHref(`/battles?egg_a=${egg.id}`) as "/")
-        });
-        list.push({
-            label: m["eggs.embed.explore"](),
-            url: resolve(localizedHref("/eggs") as "/")
-        });
-        return list;
-    });
 
     let explicitModalOpen = $state(false);
     let mounted = $state(false);
@@ -148,20 +87,11 @@
         }
     });
 
-    function handleBackClick(e: MouseEvent) {
-        if (canHistoryBack && isPlainPrimaryClick(e)) {
-            e.preventDefault();
-            window.history.back();
-        }
-    }
-
-    // Voting state
     let voteOverride = $state<{ id: number; score: number; myVote: -1 | 0 | 1 } | null>(null);
     let voting = $state(false);
     const voteScore = $derived(voteOverride?.id === egg.id ? voteOverride.score : egg.vote_score);
     const myVote = $derived(voteOverride?.id === egg.id ? voteOverride.myVote : (egg.my_vote ?? 0));
 
-    // Favorites & Showcase state
     let cartonOverride = $state<{
         eggId: number;
         isFavorite: boolean;
@@ -192,13 +122,11 @@
             : (data.carton?.showcase_limit ?? 3)
     );
 
-    // Report modal state
     let reportOpen = $state(false);
     let reportReason = $state("");
     let reportStatus = $state<string | null>(null);
     let reporting = $state(false);
 
-    // Manage edit/delete state
     let editOpen = $state(false);
     let editText = $state("");
     let editLink = $state("");
@@ -442,35 +370,21 @@
 
 <PageHead
     title={m["eggs.detail.title"]({ id: String(egg.id) })}
-    embedTitle={eggEmbedTitle}
-    description={eggEmbedDescription}
-    accentColor={hideMeta ? undefined : hexToIntColor(accent)}
-    images={eggEmbedMedia.images}
-    image={eggEmbedMedia.image}
-    primaryButton={{
-        label: m["eggs.embed.open_egg"](),
-        url: resolve(localizedHref(`/eggs/${egg.id}`) as "/")
-    }}
-    buttons={eggEmbedButtons}
+    embedTitle={headProps.embedTitle}
+    description={headProps.description}
+    accentColor={headProps.accentColor}
+    images={headProps.images}
+    primaryButton={headProps.primaryButton}
+    buttons={headProps.buttons}
 />
 
 <ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
 
-<main class="shell">
-    <div class="crumbs">
-        <a href={resolve(backHref as "/")} class="back-link" onclick={handleBackClick}>
-            ← {m["back"]()}
-        </a>
-    </div>
+<main class="shell max-w-4xl">
+    <BackLink href={backHref} {canHistoryBack} />
 
     {#if blockedByExplicit}
-        <section class="gate-card">
-            <h2>{m["explicit.gate_title"]()}</h2>
-            <p>{m["explicit.gate_desc"]()}</p>
-            <button type="button" class="btn-danger" onclick={() => (explicitModalOpen = true)}>
-                {m["explicit.enable_btn"]()}
-            </button>
-        </section>
+        <ExplicitGateCard onEnable={() => (explicitModalOpen = true)} />
     {:else}
         <article class="detail-card" style:--accent={accent}>
             <header class="detail-head">
@@ -575,8 +489,6 @@
                         >
                             {m["eggs.detail.battle_this"]()}
                         </a>
-                    {/if}
-                    {#if data.viewerDiscordId}
                         <button
                             type="button"
                             class="btn-muted"
@@ -622,101 +534,38 @@
             {#if cartonNotice}
                 <p class="status-note" role="status">{cartonNotice}</p>
             {/if}
-
             {#if reportStatus}
                 <p class="status-note" role="status">{reportStatus}</p>
             {/if}
-
             {#if manageError}
                 <p class="error-note" role="alert">{manageError}</p>
             {/if}
 
             {#if reportOpen}
-                <form class="inline-form" onsubmit={submitReport}>
-                    <textarea
-                        rows="3"
-                        bind:value={reportReason}
-                        placeholder={m["eggs.detail.report_placeholder"]()}
-                        required
-                        class="field-textarea"></textarea>
-                    <div class="flex justify-end gap-2">
-                        <button
-                            type="button"
-                            class="btn-muted"
-                            onclick={() => (reportOpen = false)}
-                        >
-                            {m["app.common.cancel"]()}
-                        </button>
-                        <button type="submit" class="btn-danger" disabled={reporting}>
-                            {m["eggs.detail.report_submit"]()}
-                        </button>
-                    </div>
-                </form>
+                <EggReportForm
+                    bind:reason={reportReason}
+                    {reporting}
+                    onSubmit={submitReport}
+                    onCancel={() => (reportOpen = false)}
+                />
             {/if}
 
             {#if editOpen && data.canManage}
-                <form class="inline-form" onsubmit={saveEdit}>
-                    <label class="field-label">
-                        <span>{m["eggs.detail.edit_text"]()}</span>
-                        <textarea rows="3" bind:value={editText} class="field-textarea"></textarea>
-                    </label>
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <label class="field-label">
-                            <span>{m["eggs.detail.edit_link"]()}</span>
-                            <input type="url" bind:value={editLink} class="field-input" />
-                        </label>
-                        <label class="field-label">
-                            <span>{m["eggs.detail.edit_credit"]()}</span>
-                            <input type="text" bind:value={editCredit} class="field-input" />
-                        </label>
-                        <label class="field-label">
-                            <span>{m["app.common.rating"]()}</span>
-                            <select bind:value={editRating} class="field-input">
-                                <option value="SAFE">{ratingLabel("SAFE")}</option>
-                                <option value="QUESTIONABLE">{ratingLabel("QUESTIONABLE")}</option>
-                                <option value="EXPLICIT">{ratingLabel("EXPLICIT")}</option>
-                            </select>
-                        </label>
-                        <label class="field-label">
-                            <span>{m["app.common.language"]()}</span>
-                            <select bind:value={editLang} class="field-input">
-                                {#if editLang && !data.languages.some((l) => l.code === editLang)}
-                                    <option value={editLang}>{editLang}</option>
-                                {/if}
-                                {#each data.languages as lang (lang.code)}
-                                    <option value={lang.code}>{lang.name} ({lang.code})</option>
-                                {/each}
-                            </select>
-                        </label>
-                        <label class="field-label sm:col-span-2">
-                            <span>{m["eggs.detail.edit_tags"]()}</span>
-                            <input
-                                type="text"
-                                bind:value={editTags}
-                                placeholder={m["eggs.detail.edit_tags_placeholder"]()}
-                                class="field-input"
-                            />
-                        </label>
-                    </div>
-                    {#if egg.media_filename || egg.attach_link}
-                        <label class="check-row">
-                            <input type="checkbox" bind:checked={clearAttachment} />
-                            <span>{m["app.common.remove_attachment"]()}</span>
-                        </label>
-                    {/if}
-                    <label class="check-row">
-                        <input type="checkbox" bind:checked={editSecret} />
-                        <span>{m["eggs.detail.edit_secret"]()}</span>
-                    </label>
-                    <div class="flex justify-end gap-2">
-                        <button type="button" class="btn-muted" onclick={() => (editOpen = false)}>
-                            {m["app.common.cancel"]()}
-                        </button>
-                        <button type="submit" class="btn-primary" disabled={saving}>
-                            {saving ? m["app.common.saving"]() : m["app.common.save"]()}
-                        </button>
-                    </div>
-                </form>
+                <EggEditForm
+                    bind:editText
+                    bind:editLink
+                    bind:editCredit
+                    bind:editRating
+                    bind:editSecret
+                    bind:editLang
+                    bind:editTags
+                    bind:clearAttachment
+                    hasAttachment={Boolean(egg.media_filename || egg.attach_link)}
+                    languages={data.languages}
+                    {saving}
+                    onSubmit={saveEdit}
+                    onCancel={() => (editOpen = false)}
+                />
             {/if}
 
             <div class="meta-grid">
@@ -807,48 +656,25 @@
 <style lang="postcss">
     @reference "../../../base.css";
 
-    .shell {
-        @apply mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 pb-16 text-left;
-    }
-
-    .crumbs {
-        @apply text-left;
-    }
-
-    .back-link {
-        @apply text-sm font-semibold text-gray-300 hover:text-white hover:underline;
-    }
-
-    .gate-card {
-        @apply grid justify-items-start gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-left;
-
-        h2 {
-            @apply text-xl font-bold text-white;
-        }
-        p {
-            @apply text-sm text-gray-300;
-        }
-    }
-
     .detail-card {
-        @apply grid gap-5 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl;
+        @apply flex flex-col gap-5 rounded-3xl border border-white/10 bg-mist-800/95 p-6 shadow-2xl;
         border-left: 5px solid var(--accent, #5865f2);
     }
 
     .detail-head {
-        @apply flex flex-wrap items-center justify-between gap-3;
+        @apply flex flex-wrap items-center justify-between gap-2;
+    }
+
+    .badges {
+        @apply flex flex-wrap items-center gap-2;
 
         h1 {
             @apply text-2xl font-extrabold text-white sm:text-3xl;
         }
     }
 
-    .badges {
-        @apply flex flex-wrap items-center gap-2;
-    }
-
     .badge {
-        @apply rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-gray-100;
+        @apply inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-gray-200;
     }
 
     .lang-meta {
@@ -856,7 +682,7 @@
     }
 
     .egg-body {
-        @apply text-left text-base leading-relaxed break-words text-gray-100;
+        @apply text-base leading-relaxed break-words text-gray-100;
     }
 
     .actions-bar {
@@ -864,75 +690,50 @@
     }
 
     .vote-box {
-        @apply flex items-center gap-2;
+        @apply inline-flex items-center overflow-hidden rounded-xl border border-white/10 bg-black/35;
     }
 
     .vote-btn {
-        @apply cursor-pointer rounded-xl bg-black/40 px-3 py-1.5 text-xs font-bold text-gray-200 transition hover:bg-white/15;
+        @apply cursor-pointer px-3 py-2 text-xs font-bold text-gray-300 transition hover:bg-white/10 hover:text-white disabled:cursor-wait;
 
         &.up.active {
-            @apply bg-emerald-500/30 text-emerald-200;
+            @apply bg-emerald-500/25 text-emerald-300;
         }
 
         &.down.active {
-            @apply bg-red-500/30 text-red-200;
+            @apply bg-red-500/25 text-red-300;
         }
     }
 
     .score {
-        @apply min-w-8 text-center text-base font-extrabold text-white;
+        @apply min-w-8 px-2 text-center text-sm font-extrabold text-white;
     }
 
     .chip {
-        @apply rounded-xl bg-black/40 px-3 py-1.5 text-xs font-bold text-gray-200;
+        @apply px-3 py-2 text-xs font-semibold text-gray-300;
     }
 
     .action-buttons {
         @apply flex flex-wrap items-center gap-2;
     }
 
-    .btn-primary {
-        @apply cursor-pointer rounded-xl bg-blurple px-4 py-2 text-xs font-bold text-white hover:bg-blurple-dark sm:text-sm;
+    .status-note {
+        @apply rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-200;
     }
 
-    .btn-muted {
-        @apply cursor-pointer rounded-xl bg-mist-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-mist-600 sm:text-sm;
-    }
-
-    .btn-danger {
-        @apply cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-500 disabled:opacity-60 sm:text-sm;
-    }
-
-    .btn-danger-ghost {
-        @apply cursor-pointer rounded-xl border border-red-400/35 px-3.5 py-2 text-xs font-semibold text-red-300 transition hover:border-red-400/60 hover:bg-red-500/15 sm:text-sm;
-    }
-
-    .inline-form {
-        @apply grid gap-3 rounded-xl border border-white/10 bg-black/30 p-4 text-left;
-    }
-
-    .field-label {
-        @apply grid gap-1 text-xs font-semibold text-gray-300;
-    }
-
-    .field-input,
-    .field-textarea {
-        @apply w-full rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-sm text-white focus:border-blurple-light focus:outline-none;
-    }
-
-    .check-row {
-        @apply inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-gray-200;
+    .error-note {
+        @apply rounded-xl border border-red-400/35 bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-200;
     }
 
     .meta-grid {
-        @apply grid gap-4 border-t border-white/10 pt-4 sm:grid-cols-3;
+        @apply grid grid-cols-1 gap-3 border-t border-white/10 pt-4 sm:grid-cols-3;
     }
 
     .meta-box {
-        @apply rounded-xl bg-black/25 p-3.5 text-left;
+        @apply rounded-2xl border border-white/10 bg-black/25 p-4;
 
         h3 {
-            @apply mb-1.5 text-xs font-bold tracking-wide text-gray-400 uppercase;
+            @apply mb-2 text-xs font-bold tracking-wide text-gray-400 uppercase;
         }
     }
 
@@ -945,14 +746,6 @@
     }
 
     .muted {
-        @apply text-sm text-gray-300;
-    }
-
-    .status-note {
-        @apply text-sm font-semibold text-emerald-300;
-    }
-
-    .error-note {
-        @apply text-sm font-semibold text-red-300;
+        @apply text-sm text-gray-400;
     }
 </style>

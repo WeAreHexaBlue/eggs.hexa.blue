@@ -215,11 +215,7 @@ export async function updateAchievement(
         sort_order?: number;
     }
 ): Promise<AchievementDefinition | null> {
-    const [existing] = await db
-        .select()
-        .from(achievement)
-        .where(eq(achievement.id, id))
-        .limit(1);
+    const [existing] = await db.select().from(achievement).where(eq(achievement.id, id)).limit(1);
     if (!existing) return null;
 
     const patch: Partial<typeof achievement.$inferInsert> = {};

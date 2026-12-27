@@ -13,11 +13,7 @@ import {
 import { escapeDiscordMarkdown } from "$lib/server/discord-egg-blocks";
 import { formatTemplate, getAllBotLocaleData, pickLocale } from "$lib/server/languages";
 import { removeCachedEggAudioLink, safeRemoveMedia } from "$lib/server/media";
-import {
-    canViewerAccessEgg,
-    getEggRowById,
-    getHydratedEggById
-} from "$lib/server/services/eggs";
+import { canViewerAccessEgg, getEggRowById, getHydratedEggById } from "$lib/server/services/eggs";
 import { getOrCreateUser } from "$lib/server/services/users";
 import { ApiError } from "$lib/server/api/http";
 

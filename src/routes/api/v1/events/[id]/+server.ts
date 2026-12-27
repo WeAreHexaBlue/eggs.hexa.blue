@@ -53,19 +53,11 @@ export async function PATCH(event) {
         }
         if (body.ends_at !== undefined) {
             patch.ends_at =
-                body.ends_at === null
-                    ? null
-                    : typeof body.ends_at === "string"
-                      ? body.ends_at
-                      : "";
+                body.ends_at === null ? null : typeof body.ends_at === "string" ? body.ends_at : "";
         }
         if (body.window !== undefined) {
             patch.window =
-                body.window === null
-                    ? null
-                    : typeof body.window === "string"
-                      ? body.window
-                      : "";
+                body.window === null ? null : typeof body.window === "string" ? body.window : "";
         }
         if (body.localizations !== undefined) {
             patch.localizations = parseLocalizationPatch(body.localizations);

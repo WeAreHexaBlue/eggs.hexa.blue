@@ -110,9 +110,10 @@ export function formatUserDisplay(
         return `Unknown User ${opts.fallbackId ?? ""}`.trim();
     }
 
-    const display = opts.includeUsername || opts.includeId
-        ? user.global_name || user.username
-        : user.global_name || "Private User";
+    const display =
+        opts.includeUsername || opts.includeId
+            ? user.global_name || user.username
+            : user.global_name || "Private User";
     const base = `**${escapeDiscordMarkdown(display)}**`;
     const parts: string[] = [];
 
@@ -179,7 +180,9 @@ export async function fetchDiscordGuild(
 
     const task = (async (): Promise<DiscordGuildInfo | null> => {
         try {
-            const res = await discordFetch(`${DISCORD_API}/guilds/${id}`, { headers: botHeaders() });
+            const res = await discordFetch(`${DISCORD_API}/guilds/${id}`, {
+                headers: botHeaders()
+            });
             if (res.status === 404 || res.status === 403) {
                 cacheSet(guildCache, id, null);
                 return null;

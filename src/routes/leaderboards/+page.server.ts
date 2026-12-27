@@ -137,11 +137,7 @@ export async function load({ url, parent }) {
             secret: row.secret,
             rating: row.rating,
             eggboard: row.eggboard,
-            snippet: hiddenText
-                ? null
-                : row.text
-                  ? truncateDiscordMarkdown(row.text, 240)
-                  : null,
+            snippet: hiddenText ? null : row.text ? truncateDiscordMarkdown(row.text, 240) : null,
             linkable: !row.secret && !hiddenByExplicit
         };
     }

@@ -114,10 +114,7 @@ export async function parseDashboardForm(opts: {
     const existingExplicitIds = new Set(currentChannelRatings.explicit);
 
     const logchValue = String(data.get("logch") ?? "");
-    if (
-        logchValue &&
-        (!/^[1-9]\d{0,18}$/.test(logchValue) || BigInt(logchValue) > MAX_PG_BIGINT)
-    ) {
+    if (logchValue && (!/^[1-9]\d{0,18}$/.test(logchValue) || BigInt(logchValue) > MAX_PG_BIGINT)) {
         return { ok: false, status: 400, error: "invalid_logch" };
     }
     if (
@@ -133,11 +130,7 @@ export async function parseDashboardForm(opts: {
             if (!validTextChannelIds.has(chId) && !existingOverrideIds.has(chId)) {
                 return { ok: false, status: 400, error: "invalid_channel_ratings" };
             }
-            if (
-                key === "explicit" &&
-                !nsfwChannelIds.has(chId) &&
-                !existingExplicitIds.has(chId)
-            ) {
+            if (key === "explicit" && !nsfwChannelIds.has(chId) && !existingExplicitIds.has(chId)) {
                 return { ok: false, status: 400, error: "invalid_channel_ratings" };
             }
         }
@@ -205,8 +198,7 @@ export async function parseDashboardForm(opts: {
             } else if (
                 !/^[1-9]\d{0,18}$/.test(rawCh) ||
                 BigInt(rawCh) > MAX_PG_BIGINT ||
-                (!validTextChannelIds.has(rawCh) &&
-                    rawCh !== current.autoDropChannelId?.toString())
+                (!validTextChannelIds.has(rawCh) && rawCh !== current.autoDropChannelId?.toString())
             ) {
                 return { ok: false, status: 400, error: "invalid_auto_drop_channel" };
             } else {
@@ -224,11 +216,7 @@ export async function parseDashboardForm(opts: {
                     return { ok: false, status: 400, error: "invalid_auto_drop_interval" };
                 }
                 // Preserve a previously configured 3h interval when downgraded to Tier 1 so unrelated saves still work.
-                if (
-                    parsedInt === 3 &&
-                    boostTier < 2 &&
-                    current.autoDropIntervalHours !== 3
-                ) {
+                if (parsedInt === 3 && boostTier < 2 && current.autoDropIntervalHours !== 3) {
                     return { ok: false, status: 403, error: "boost_tier_2_required" };
                 }
                 nextAutoDropInterval = parsedInt;

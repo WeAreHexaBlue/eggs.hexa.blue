@@ -297,10 +297,7 @@ export const battle = pgTable(
             "btree",
             table.winnerUserId.asc().nullsLast().op("int8_ops")
         ),
-        index("idx_battle_guild_id").using(
-            "btree",
-            table.guildId.asc().nullsLast().op("int8_ops")
-        ),
+        index("idx_battle_guild_id").using("btree", table.guildId.asc().nullsLast().op("int8_ops")),
         uniqueIndex("uidx_battle_showdown_date").on(table.showdownDate),
         foreignKey({
             columns: [table.eggAId],

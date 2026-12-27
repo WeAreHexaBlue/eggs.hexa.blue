@@ -200,7 +200,7 @@
     @reference "../../../base.css";
 
     .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 text-left;
+        @apply gap-6;
     }
 
     .user-head {
@@ -233,25 +233,5 @@
 
     .private-note {
         @apply mt-1 text-xs text-gray-400;
-    }
-
-    .eggs-grid {
-        @apply grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3;
-    }
-
-    .empty-box {
-        @apply rounded-2xl border border-white/10 bg-mist-800/70 p-10 text-center text-gray-300;
-    }
-
-    .pagination {
-        @apply flex items-center justify-center gap-4 pt-2;
-    }
-
-    .page-info {
-        @apply text-sm font-semibold text-gray-300;
-    }
-
-    .btn-muted {
-        @apply cursor-pointer rounded-xl bg-mist-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-mist-600 sm:text-sm;
     }
 </style>

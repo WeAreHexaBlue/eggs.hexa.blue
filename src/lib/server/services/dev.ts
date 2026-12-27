@@ -4,11 +4,7 @@ import { ApiError } from "$lib/server/api/http";
 import { db } from "$lib/server/db";
 import { embedhost, presence } from "$lib/server/db/bot-schema";
 import { isPgUniqueViolation } from "$lib/server/db/helpers";
-import {
-    invalidateEmbedHostCache,
-    isValidEmbedHostname,
-    normalizeHost
-} from "$lib/server/media";
+import { invalidateEmbedHostCache, isValidEmbedHostname, normalizeHost } from "$lib/server/media";
 
 export {
     createAchievement,

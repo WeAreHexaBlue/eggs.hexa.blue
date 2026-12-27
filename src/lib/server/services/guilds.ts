@@ -465,11 +465,7 @@ export async function validateGuildDiscordPatch(
                         "Invalid channel ID in channel_ratings."
                     );
                 }
-                if (
-                    key === "explicit" &&
-                    !nsfwIds.has(chId) &&
-                    !existingExplicitIds.has(chId)
-                ) {
+                if (key === "explicit" && !nsfwIds.has(chId) && !existingExplicitIds.has(chId)) {
                     throw new ApiError(
                         400,
                         "explicit_requires_nsfw",

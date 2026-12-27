@@ -47,8 +47,7 @@ async function notifyScanUploader(
     const locales = await getAllBotLocaleData();
     const locale = pickLocale(locales, lang);
     const createEdit = (locale?.lines?.eggs as Record<string, unknown> | undefined)?.create_edit as
-        | Record<string, string>
-        | undefined;
+        Record<string, string> | undefined;
 
     const fallback =
         key === "illegal"
@@ -143,7 +142,11 @@ export async function finishCsamScan(
 
     if (result.status === "harmful") {
         const offenderId =
-            opts.actorId ?? eggRow?.pendingScanActorId ?? eggRow?.creatorId ?? opts.creatorId ?? null;
+            opts.actorId ??
+            eggRow?.pendingScanActorId ??
+            eggRow?.creatorId ??
+            opts.creatorId ??
+            null;
         if (offenderId !== null) {
             await db.update(duser).set({ banned: true }).where(eq(duser.id, offenderId));
         }
@@ -201,7 +204,9 @@ export async function finishCsamScan(
         db
             .select()
             .from(eggboardEntry)
-            .where(and(eq(eggboardEntry.eggId, clearedEgg.id), isNull(eggboardEntry.boardMessageId)))
+            .where(
+                and(eq(eggboardEntry.eggId, clearedEgg.id), isNull(eggboardEntry.boardMessageId))
+            )
     ]);
 
     const guildsWithLog = logGuildRows.filter(
@@ -244,7 +249,10 @@ export async function finishCsamScan(
         originInvite: originRow?.invite ?? null,
         collectionsCount: Number(collRow?.c ?? 0),
         battleStats,
-        event: matchEggEvent({ tags: clearedEgg.tags, created_at: clearedEgg.createdAt }, cachedEvents)
+        event: matchEggEvent(
+            { tags: clearedEgg.tags, created_at: clearedEgg.createdAt },
+            cachedEvents
+        )
     });
 
     const isEdit = opts.isEdit ?? eggRow.pendingScanIsEdit ?? false;

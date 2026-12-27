@@ -159,7 +159,11 @@ async function buildEggContainerPayload(
           })
         : revealCreator
           ? formatTemplate(
-                getNestedString(lines, ["eggs", "send", "unknown_creator"], "Unknown User {user_id}"),
+                getNestedString(
+                    lines,
+                    ["eggs", "send", "unknown_creator"],
+                    "Unknown User {user_id}"
+                ),
                 { user_id: egg.creatorId?.toString() ?? "" }
             )
           : "Private User";

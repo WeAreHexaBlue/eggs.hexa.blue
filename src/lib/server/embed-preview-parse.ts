@@ -213,10 +213,7 @@ export function extractHtmlMediaAndMeta(
                     !AUDIO_FILETYPE_REGEX.test(normalized)
                 ) {
                     candidates.video = candidates.video ?? normalized;
-                } else if (
-                    pendingStreamVideoMime &&
-                    isSupportedVideoMime(pendingStreamVideoMime)
-                ) {
+                } else if (pendingStreamVideoMime && isSupportedVideoMime(pendingStreamVideoMime)) {
                     candidates.video = candidates.video ?? normalized;
                     pendingStreamVideoMime = null;
                 }

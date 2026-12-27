@@ -6,21 +6,23 @@
     import { readApiError } from "$lib/api-error";
     import { signInWithDiscord } from "$lib/auth-client";
     import {
-        isPlainPrimaryClick,
         resolveReferrerTarget,
         resolveReturnTarget,
         type BackNavSnapshot
     } from "$lib/back-nav";
-    import { localizedHref, ratingLabel } from "$lib/i18n";
+    import { useCopyLink } from "$lib/copy-link.svelte";
+    import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
-    import { stripEggMarkdown } from "$lib/egg-markdown";
     import {
         escapeDiscordMarkdown,
         extractEggEmbedMedia,
         truncateDiscordMarkdown
     } from "$lib/page-head";
     import { formatCountdown } from "$lib/web-app";
+    import BackLink from "$lib/components/back-link.svelte";
     import EggCard from "$lib/components/egg-card.svelte";
+    import EggPoolSelect from "$lib/components/egg-pool-select.svelte";
+    import ExplicitGateCard from "$lib/components/explicit-gate-card.svelte";
     import ExplicitGateModal from "$lib/components/explicit-gate-modal.svelte";
     import PageHead from "$lib/components/page-head.svelte";
     import SupporterBadge from "$lib/components/supporter-badge.svelte";
@@ -45,15 +47,15 @@
     let selectedEggB = $state("");
     let accepting = $state(false);
     let cancelling = $state(false);
-    let copied = $state(false);
     let errorMsg = $state<string | null>(null);
     let nowMs = $state(Date.now());
+    const copyState = useCopyLink();
 
     $effect(() => {
         void ch.code;
         selectedEggB = "";
         errorMsg = null;
-        copied = false;
+        copyState.reset();
     });
 
     let returnTarget = $state<string | null>(null);
@@ -91,13 +93,6 @@
         }
     });
 
-    function handleBackClick(e: MouseEvent) {
-        if (canHistoryBack && isPlainPrimaryClick(e)) {
-            e.preventDefault();
-            window.history.back();
-        }
-    }
-
     $effect(() => {
         if (ch.status !== "OPEN") return;
         const expiresMs = new Date(ch.expires_at).getTime();
@@ -113,18 +108,6 @@
     });
 
     const expiryCountdown = $derived(formatCountdown(ch.expires_at, nowMs));
-
-    async function copyInviteUrl() {
-        try {
-            await navigator.clipboard.writeText(page.url.href);
-            copied = true;
-            setTimeout(() => {
-                copied = false;
-            }, 2000);
-        } catch {
-            errorMsg = "Could not copy invite link.";
-        }
-    }
 
     async function cancelChallenge() {
         if (cancelling) return;
@@ -280,21 +263,11 @@
 
 <ExplicitGateModal open={explicitModalOpen} onClose={() => (explicitModalOpen = false)} />
 
-<main class="shell">
-    <div class="crumbs">
-        <a href={resolve(backHref as "/")} class="back-link" onclick={handleBackClick}>
-            ← {m["back"]()}
-        </a>
-    </div>
+<main class="shell max-w-3xl">
+    <BackLink href={backHref} {canHistoryBack} />
 
     {#if blockedByExplicit}
-        <section class="gate-card">
-            <h2>{m["explicit.gate_title"]()}</h2>
-            <p>{m["explicit.gate_desc"]()}</p>
-            <button type="button" class="btn-danger" onclick={() => (explicitModalOpen = true)}>
-                {m["explicit.enable_btn"]()}
-            </button>
-        </section>
+        <ExplicitGateCard onEnable={() => (explicitModalOpen = true)} />
     {:else}
         <section class="invite-card">
             <header class="invite-head">
@@ -320,9 +293,7 @@
                     </div>
                 {:else}
                     <div class="status-pill">
-                        {challengeStatusLabel(
-                            ch.status === "OPEN" && expiryCountdown.ended ? "EXPIRED" : ch.status
-                        )}
+                        {challengeStatusLabel(effectiveChallengeStatus)}
                     </div>
                 {/if}
             </header>
@@ -336,8 +307,8 @@
                 />
             {/if}
 
-            {#if errorMsg}
-                <p class="error-msg" role="alert">{errorMsg}</p>
+            {#if errorMsg || copyState.error}
+                <p class="error-msg" role="alert">{errorMsg ?? copyState.error}</p>
             {/if}
 
             {#if ch.status === "ACCEPTED" && ch.battle_id}
@@ -362,8 +333,19 @@
                 <div class="status-box">
                     <p>{m["battles.challenge.own_notice"]()}</p>
                     <div class="flex flex-wrap justify-center gap-2 sm:justify-end">
-                        <button type="button" class="btn-muted" onclick={copyInviteUrl}>
-                            {copied ? m["app.common.copied"]() : m["app.common.copy_link"]()}
+                        <button
+                            type="button"
+                            class="btn-muted"
+                            onclick={() =>
+                                copyState.copy(
+                                    page.url.href,
+                                    ch.code,
+                                    "Could not copy invite link."
+                                )}
+                        >
+                            {copyState.copiedKey === ch.code
+                                ? m["app.common.copied"]()
+                                : m["app.common.copy_link"]()}
                         </button>
                         <button
                             type="button"
@@ -383,24 +365,12 @@
                 </div>
             {:else}
                 <form class="accept-form" onsubmit={acceptChallenge}>
-                    <label class="field-label">
-                        <span>{m["battles.challenge.choose_egg"]()}</span>
-                        <select bind:value={selectedEggB} class="field-input w-full min-w-0">
-                            <option value="">{m["battles.create_challenge.random_egg"]()}</option>
-                            {#each data.poolEggs as item (item.id)}
-                                <option value={String(item.id)}>
-                                    #{item.id} — {(item.text
-                                        ? stripEggMarkdown(item.text, { utcTimestamps: true }).slice(
-                                              0,
-                                              60
-                                          )
-                                        : "") || m["app.common.media_egg"]()} ({ratingLabel(
-                                        item.rating
-                                    )})
-                                </option>
-                            {/each}
-                        </select>
-                    </label>
+                    <EggPoolSelect
+                        eggs={data.poolEggs}
+                        bind:value={selectedEggB}
+                        label={m["battles.challenge.choose_egg"]()}
+                        cssClass="field-label"
+                    />
                     <button type="submit" class="btn-primary" disabled={accepting}>
                         {accepting
                             ? m["app.common.loading"]()
@@ -414,29 +384,6 @@
 
 <style lang="postcss">
     @reference "../../../../base.css";
-
-    .shell {
-        @apply mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-16 text-left;
-    }
-
-    .crumbs {
-        @apply text-left;
-    }
-
-    .back-link {
-        @apply text-sm font-semibold text-gray-300 hover:text-white hover:underline;
-    }
-
-    .gate-card {
-        @apply grid justify-items-start gap-3 rounded-2xl border border-red-400/40 bg-mist-800 p-6 text-left;
-
-        h2 {
-            @apply text-xl font-bold text-white;
-        }
-        p {
-            @apply text-sm text-gray-300;
-        }
-    }
 
     .invite-card {
         @apply grid gap-5 rounded-2xl border border-white/10 bg-mist-800/95 p-6 shadow-xl;
@@ -472,29 +419,5 @@
 
     .accept-form {
         @apply grid gap-3 rounded-xl border border-blurple-light/30 bg-black/30 p-4 text-left;
-    }
-
-    .field-label {
-        @apply grid gap-1 text-xs font-semibold text-gray-300;
-    }
-
-    .field-input {
-        @apply rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-sm text-white focus:border-blurple-light focus:outline-none;
-    }
-
-    .btn-primary {
-        @apply cursor-pointer rounded-xl bg-blurple px-4 py-2.5 text-sm font-bold text-white hover:bg-blurple-dark disabled:opacity-60;
-    }
-
-    .btn-muted {
-        @apply cursor-pointer rounded-xl bg-mist-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-mist-600;
-    }
-
-    .btn-danger {
-        @apply cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-sm font-bold text-white hover:bg-red-500;
-    }
-
-    .error-msg {
-        @apply text-sm font-semibold text-red-300;
     }
 </style>

@@ -9,10 +9,7 @@ import {
     userCollectedEggs,
     type BattleStatus
 } from "$lib/server/db/bot-schema";
-import {
-    evaluateBattleStealEligibility,
-    resolveBattleStealTarget
-} from "$lib/server/battle-steal";
+import { evaluateBattleStealEligibility, resolveBattleStealTarget } from "$lib/server/battle-steal";
 import { hydrateEggs, redactEggForViewer, type SerializedEgg } from "$lib/server/services/eggs";
 
 export type BattleRow = typeof battle.$inferSelect;
@@ -48,7 +45,11 @@ export interface SerializedBattle {
     my_vote?: number | null;
 }
 
-export function isBattleStillOpen(status: BattleStatus, endsAt: string, nowMs = Date.now()): boolean {
+export function isBattleStillOpen(
+    status: BattleStatus,
+    endsAt: string,
+    nowMs = Date.now()
+): boolean {
     return status === "OPEN" && new Date(endsAt).getTime() > nowMs;
 }
 

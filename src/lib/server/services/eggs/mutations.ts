@@ -53,11 +53,7 @@ type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * showcase/favorites ownership invariants (unpinning non-secret AND secret Eggs when
  * the user is not the creator, and unfavoriting secret Eggs when not the creator).
  */
-export async function uncollectEggInTx(
-    tx: DbTx,
-    userId: bigint,
-    eggId: number
-): Promise<boolean> {
+export async function uncollectEggInTx(tx: DbTx, userId: bigint, eggId: number): Promise<boolean> {
     const deleted = await tx
         .delete(userCollectedEggs)
         .where(and(eq(userCollectedEggs.userId, userId), eq(userCollectedEggs.eggId, eggId)))

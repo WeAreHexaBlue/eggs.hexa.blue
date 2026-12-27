@@ -2,13 +2,14 @@
     import { onMount } from "svelte";
     import { afterNavigate, goto, invalidate } from "$app/navigation";
     import { resolve } from "$app/paths";
-    import { page } from "$app/state";
     import { SvelteURLSearchParams } from "svelte/reactivity";
     import { startAutoRefresh, type AutoRefreshHandle } from "$lib/auto-refresh";
+    import { useFilterSync } from "$lib/filter-sync.svelte";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import type { ServerDirectorySort } from "$lib/server/servers";
     import PageHead from "$lib/components/page-head.svelte";
+    import PaginationBar from "$lib/components/pagination-bar.svelte";
     import banner from "$lib/assets/banner.png";
     import { DISCORD_DISCOVERY_URL } from "$lib/web-app";
 
@@ -18,8 +19,7 @@
     let selectedLang = $state("");
     let selectedSort = $state<ServerDirectorySort>("eggs");
 
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    let inFlightNav = $state(0);
+    const filterSync = useFilterSync();
     let lastServerKey = "";
 
     $effect(() => {
@@ -27,23 +27,17 @@
         if (key === lastServerKey) return;
         lastServerKey = key;
 
-        if (inFlightNav === 0) {
+        if (filterSync.inFlight === 0) {
             selectedLang = data.lang;
             selectedSort = data.sort;
         }
 
-        if (data.q === searchQuery.trim() || (debounceTimer === null && inFlightNav === 0)) {
+        if (
+            data.q === searchQuery.trim() ||
+            (!filterSync.hasPendingDebounce && filterSync.inFlight === 0)
+        ) {
             searchQuery = data.q;
         }
-    });
-
-    $effect(() => {
-        return () => {
-            if (debounceTimer) {
-                clearTimeout(debounceTimer);
-                debounceTimer = null;
-            }
-        };
     });
 
     let refresher: AutoRefreshHandle | null = null;
@@ -53,7 +47,9 @@
             intervalMs: 30_000,
             minVisibilityGapMs: 15_000,
             shouldPause: () =>
-                inFlightNav > 0 || debounceTimer !== null || searchQuery.trim() !== data.q,
+                filterSync.inFlight > 0 ||
+                filterSync.hasPendingDebounce ||
+                searchQuery.trim() !== data.q,
             refresh: () => invalidate("app:servers")
         });
         return () => {
@@ -92,45 +88,15 @@
     }
 
     async function applyFilters(opts: { replaceState?: boolean } = {}) {
-        if (debounceTimer) {
-            clearTimeout(debounceTimer);
-            debounceTimer = null;
-        }
-        const target = resolve(buildFilterHref(1) as "/");
-        if (target === `${page.url.pathname}${page.url.search}`) return;
-
-        inFlightNav += 1;
-        try {
-            await goto(target, {
-                keepFocus: true,
-                noScroll: true,
-                replaceState: opts.replaceState ?? true
-            });
-        } finally {
-            inFlightNav = Math.max(0, inFlightNav - 1);
-        }
+        await filterSync.apply(resolve(buildFilterHref(1) as "/"), opts);
     }
 
     function handleSearchInput() {
-        if (debounceTimer) {
-            clearTimeout(debounceTimer);
-            debounceTimer = null;
-        }
-        if (searchQuery.trim() === "") {
-            void applyFilters({ replaceState: true });
-            return;
-        }
-        debounceTimer = setTimeout(() => {
-            debounceTimer = null;
-            void applyFilters({ replaceState: true });
-        }, 150);
+        filterSync.schedule(searchQuery, () => resolve(buildFilterHref(1) as "/"));
     }
 
     function clearFilters() {
-        if (debounceTimer) {
-            clearTimeout(debounceTimer);
-            debounceTimer = null;
-        }
+        filterSync.cancel();
         searchQuery = "";
         selectedLang = "";
         selectedSort = "eggs";
@@ -226,7 +192,7 @@
             <p>{m["servers.empty"]()}</p>
         </div>
     {:else}
-        <section class="servers-grid" class:loading={inFlightNav > 0}>
+        <section class="servers-grid" class:loading={filterSync.inFlight > 0}>
             {#each data.servers as server (server.id)}
                 {@const summary = data.guildSummaries[server.id]}
                 <article class="server-card">
@@ -302,39 +268,12 @@
             {/each}
         </section>
 
-        {#if data.totalPages > 1}
-            <nav class="pagination" aria-label={m["a11y.pagination"]()}>
-                {#if data.page > 1}
-                    <a href={resolve(pageHref(data.page - 1) as "/")} class="btn-muted">
-                        ← {m["app.common.previous"]()}
-                    </a>
-                {/if}
-                <span class="page-info">
-                    {m["app.common.page_of"]({
-                        page: String(data.page),
-                        total: String(data.totalPages)
-                    })}
-                </span>
-                {#if data.page < data.totalPages}
-                    <a href={resolve(pageHref(data.page + 1) as "/")} class="btn-muted">
-                        {m["app.common.next"]()} →
-                    </a>
-                {/if}
-            </nav>
-        {/if}
+        <PaginationBar page={data.page} totalPages={data.totalPages} {pageHref} />
     {/if}
 </main>
 
 <style lang="postcss">
     @reference "../../base.css";
-
-    .shell {
-        @apply mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-16 text-left;
-    }
-
-    .page-head h1 {
-        @apply text-3xl font-extrabold text-white sm:text-4xl;
-    }
 
     .filter-bar {
         @apply flex flex-col gap-2 rounded-2xl border border-white/10 bg-mist-800/90 p-3 shadow-lg sm:flex-row sm:flex-wrap sm:items-center;
@@ -414,21 +353,5 @@
 
     .join-btn {
         @apply relative z-10 cursor-pointer rounded-xl bg-blurple px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blurple-dark;
-    }
-
-    .empty-box {
-        @apply rounded-2xl border border-white/10 bg-mist-800/70 p-10 text-center text-gray-300;
-    }
-
-    .pagination {
-        @apply flex items-center justify-center gap-4 pt-2;
-    }
-
-    .page-info {
-        @apply text-sm font-semibold text-gray-300;
-    }
-
-    .btn-muted {
-        @apply cursor-pointer rounded-xl bg-mist-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-mist-600 sm:text-sm;
     }
 </style>

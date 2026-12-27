@@ -187,7 +187,9 @@ async function pickDailyEggInTx(
         return null;
     }
 
-    const fallbackConditions = extraExcludeSql ? [...poolConditions, extraExcludeSql] : poolConditions;
+    const fallbackConditions = extraExcludeSql
+        ? [...poolConditions, extraExcludeSql]
+        : poolConditions;
     return pickWithFallback(tx, fallbackConditions, opts.secretChance);
 }
 

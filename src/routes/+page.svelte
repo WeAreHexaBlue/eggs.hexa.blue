@@ -129,7 +129,11 @@
             <span>
                 <h3>{m["home.features.fun.title"]()}</h3>
                 <p>
-                    <EggMarkdown text={m["home.features.fun.desc"]()} inlineOnly interactive={false} />
+                    <EggMarkdown
+                        text={m["home.features.fun.desc"]()}
+                        inlineOnly
+                        interactive={false}
+                    />
                 </p>
             </span>
             <span>
@@ -155,7 +159,11 @@
             <span>
                 <h3>{m["home.features.mod.title"]()}</h3>
                 <p>
-                    <EggMarkdown text={m["home.features.mod.desc"]()} inlineOnly interactive={false} />
+                    <EggMarkdown
+                        text={m["home.features.mod.desc"]()}
+                        inlineOnly
+                        interactive={false}
+                    />
                 </p>
             </span>
             <span>

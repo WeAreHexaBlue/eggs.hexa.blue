@@ -214,9 +214,12 @@ describe("achievement helpers", () => {
     });
 
     it("merges, updates, clears, and validates achievement localizations", () => {
-        const added = mergeAchievementLocalizations({}, {
-            IT: { name: "Primo Uovo", description: "Crea il tuo primo Uovo." }
-        });
+        const added = mergeAchievementLocalizations(
+            {},
+            {
+                IT: { name: "Primo Uovo", description: "Crea il tuo primo Uovo." }
+            }
+        );
         assert.deepEqual(added, {
             it: { name: "Primo Uovo", description: "Crea il tuo primo Uovo." }
         });
@@ -244,9 +247,7 @@ describe("achievement helpers", () => {
         assert.deepEqual(removed, {});
 
         assert.throws(() => mergeAchievementLocalizations({}, { "bad!": { name: "x" } }));
-        assert.throws(() =>
-            mergeAchievementLocalizations({}, { it: { name: "x".repeat(101) } })
-        );
+        assert.throws(() => mergeAchievementLocalizations({}, { it: { name: "x".repeat(101) } }));
         assert.throws(() =>
             mergeAchievementLocalizations({}, { it: { description: "x".repeat(201) } })
         );

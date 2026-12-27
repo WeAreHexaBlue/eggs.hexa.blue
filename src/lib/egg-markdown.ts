@@ -775,10 +775,7 @@ export function parseEggMarkdownInline(
     return parseInlineSegment(normalized, 0, state);
 }
 
-function inlineToPlain(
-    nodes: EggMarkdownInline[],
-    opts: { utcTimestamps?: boolean } = {}
-): string {
+function inlineToPlain(nodes: EggMarkdownInline[], opts: { utcTimestamps?: boolean } = {}): string {
     let out = "";
     for (const node of nodes) {
         switch (node.type) {
@@ -814,10 +811,7 @@ function inlineToPlain(
     return out;
 }
 
-function blocksToPlain(
-    blocks: EggMarkdownBlock[],
-    opts: { utcTimestamps?: boolean } = {}
-): string {
+function blocksToPlain(blocks: EggMarkdownBlock[], opts: { utcTimestamps?: boolean } = {}): string {
     const parts: string[] = [];
     for (const block of blocks) {
         switch (block.type) {
@@ -840,10 +834,7 @@ function blocksToPlain(
     return parts.filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 }
 
-export function stripEggMarkdown(
-    input: string,
-    opts: { utcTimestamps?: boolean } = {}
-): string {
+export function stripEggMarkdown(input: string, opts: { utcTimestamps?: boolean } = {}): string {
     if (!input) return "";
     return blocksToPlain(parseEggMarkdown(input), opts);
 }

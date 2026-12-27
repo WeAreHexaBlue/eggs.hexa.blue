@@ -56,8 +56,7 @@ export async function GET(event) {
 
         if (!isBot) {
             const limiter = actor.kind === "user" ? userRandomLimiter : anonRandomLimiter;
-            const key =
-                actor.kind === "user" ? actor.discordUserId.toString() : getClientIp(event);
+            const key = actor.kind === "user" ? actor.discordUserId.toString() : getClientIp(event);
             const rl =
                 actor.kind === "user"
                     ? limiter.checkAndConsume(key, Date.now(), webRandomCooldownMs(isSupporter))

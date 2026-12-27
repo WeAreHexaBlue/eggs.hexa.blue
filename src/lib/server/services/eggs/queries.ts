@@ -45,14 +45,16 @@ import {
     normalizeTag,
     parseTagQuery
 } from "$lib/server/tags";
-import {
-    channelRatingsFor,
-    findGuildRow,
-    getOrCreateGuildRow
-} from "$lib/server/services/guilds";
+import { channelRatingsFor, findGuildRow, getOrCreateGuildRow } from "$lib/server/services/guilds";
 import { getOrCreateUser } from "$lib/server/services/users";
 import { ensureEggEmbedPreview } from "./embed-preview";
-import { getEggRowById, hasUserCollectedEgg, hydrateEggs, type EggRow, type SerializedEgg } from "./hydration";
+import {
+    getEggRowById,
+    hasUserCollectedEgg,
+    hydrateEggs,
+    type EggRow,
+    type SerializedEgg
+} from "./hydration";
 import {
     guildLangMatchesSql,
     notFilteredInGuildSql,
@@ -199,12 +201,7 @@ export async function pickRandomEgg(
         if (picked) return picked;
 
         // Concurrent deletion can empty a high random offset; fall back to offset 0.
-        const [fallback] = await db
-            .select()
-            .from(egg)
-            .where(where)
-            .orderBy(asc(egg.id))
-            .limit(1);
+        const [fallback] = await db.select().from(egg).where(where).orderBy(asc(egg.id)).limit(1);
         return fallback ?? null;
     }
 
@@ -676,9 +673,13 @@ export async function browseEggs(opts: {
                     eq(egg.id, parsedId),
                     eq(egg.pendingScan, false),
                     eq(egg.secret, false),
-                    ...(allowedRatings.length > 0 ? [inArray(egg.rating, allowedRatings)] : [sql`false`]),
+                    ...(allowedRatings.length > 0
+                        ? [inArray(egg.rating, allowedRatings)]
+                        : [sql`false`]),
                     ...(opts.guildId ? [notFilteredInGuildSql(opts.guildId)] : []),
-                    ...(guildRow && !guildRow.allowExtLang ? [guildLangMatchesSql(guildRow.lang)] : []),
+                    ...(guildRow && !guildRow.allowExtLang
+                        ? [guildLangMatchesSql(guildRow.lang)]
+                        : []),
                     ...(opts.rating ? [eq(egg.rating, opts.rating)] : []),
                     ...(opts.lang ? [guildLangMatchesSql(opts.lang)] : []),
                     ...(tagQuery ? buildTagQuerySql(egg.tags, tagQuery) : []),

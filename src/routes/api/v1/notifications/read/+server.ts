@@ -6,7 +6,10 @@ import {
     parseOptionalJsonBody,
     parseSnowflake
 } from "$lib/server/api/http";
-import { countUnreadNotifications, markNotificationsRead } from "$lib/server/services/notifications";
+import {
+    countUnreadNotifications,
+    markNotificationsRead
+} from "$lib/server/services/notifications";
 
 const MAX_READ_IDS = 200;
 

@@ -362,7 +362,9 @@ export async function removeUserServerBoost(userId: bigint): Promise<{
         return tx
             .update(guildSupporterBoost)
             .set({ active: false })
-            .where(and(eq(guildSupporterBoost.userId, userId), eq(guildSupporterBoost.active, true)))
+            .where(
+                and(eq(guildSupporterBoost.userId, userId), eq(guildSupporterBoost.active, true))
+            )
             .returning({ guildId: guildSupporterBoost.guildId });
     });
 

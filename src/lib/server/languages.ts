@@ -286,7 +286,8 @@ const EMPTY_LOCALE_CACHE_TTL = 10_000;
 
 export async function getAllBotLocaleData(): Promise<Record<string, BotLocaleData>> {
     if (localeCache) {
-        const ttl = Object.keys(localeCache.locales).length > 0 ? CACHE_TTL : EMPTY_LOCALE_CACHE_TTL;
+        const ttl =
+            Object.keys(localeCache.locales).length > 0 ? CACHE_TTL : EMPTY_LOCALE_CACHE_TTL;
         if (Date.now() - localeCache.at < ttl) return localeCache.locales;
     }
 

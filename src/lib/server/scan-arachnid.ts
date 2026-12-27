@@ -159,7 +159,10 @@ export async function scanCsam(
     let contentType =
         opts?.contentType ?? detected?.contentType ?? getContentType(filename, opts?.mimeType);
 
-    if (contentType === "audio" && (detected?.contentType === "image" || detected?.contentType === "video")) {
+    if (
+        contentType === "audio" &&
+        (detected?.contentType === "image" || detected?.contentType === "video")
+    ) {
         contentType = detected.contentType;
     }
 
