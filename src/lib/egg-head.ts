@@ -11,13 +11,19 @@ import {
 } from "$lib/page-head";
 import type { SerializedEgg } from "$lib/server/services/eggs";
 import type { WebGuildSummary, WebUserProfile } from "$lib/server/web-profiles";
-import { classifyWebMedia, eggAccentHex, isSafeHttpUrl } from "$lib/web-app";
+import {
+    classifyWebMedia,
+    DEFAULT_EMBED_ACCENT_COLOR,
+    eggAccentHex,
+    isSafeHttpUrl
+} from "$lib/web-app";
 
 export interface EggHeadProps {
     embedTitle: string;
     description: string;
     accentColor: number;
     images: EmbedMediaItem[];
+    image?: string;
     primaryButton: EmbedButton;
     buttons: EmbedButton[];
 }
@@ -102,8 +108,9 @@ export function buildEggHeadProps(opts: {
     return {
         embedTitle,
         description,
-        accentColor: hexToIntColor(eggAccentHex(egg)),
+        accentColor: hideMeta ? DEFAULT_EMBED_ACCENT_COLOR : hexToIntColor(eggAccentHex(egg)),
         images: embedMedia.images,
+        image: embedMedia.image,
         primaryButton: {
             label: m["eggs.embed.open_egg"](),
             url: resolve(localizedHref(`/eggs/${egg.id}`) as "/")

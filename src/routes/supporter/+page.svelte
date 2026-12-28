@@ -1,6 +1,6 @@
 <script lang="ts">
     import { resolve } from "$app/paths";
-    import { authClient } from "$lib/auth-client";
+    import { signInWithDiscord } from "$lib/auth-client";
     import { localizedHref } from "$lib/i18n";
     import { m } from "$lib/paraglide/messages";
     import {
@@ -16,10 +16,7 @@
     let { data } = $props();
 
     async function signInHere() {
-        await authClient.signIn.social({
-            provider: "discord",
-            callbackURL: localizedHref("/supporter")
-        });
+        await signInWithDiscord(localizedHref("/supporter"));
     }
 
     const perks = $derived([

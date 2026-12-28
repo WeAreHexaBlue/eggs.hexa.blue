@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
     createCooldownTracker,
+    createWindowRateLimiter,
     WEB_ANON_RANDOM_COOLDOWN_MS,
     WEB_BATTLE_COOLDOWN_MS,
     WEB_CHALLENGE_COOLDOWN_MS,
@@ -116,5 +117,38 @@ describe("web random cooldown tracker", () => {
         assert.equal(tracker.size(), 19);
         assert.equal(tracker.checkAndConsume("u19", 10_150).allowed, false);
         assert.equal(tracker.checkAndConsume("u0", 10_150).allowed, true);
+    });
+});
+
+describe("window rate limiter", () => {
+    it("allows bursts up to maxRequests inside the window and resets afterwards", () => {
+        const limiter = createWindowRateLimiter(3, 10_000, 5);
+        assert.deepEqual(limiter.checkAndConsume("ip:1", 1_000), {
+            allowed: true,
+            retryAfterMs: 0
+        });
+        assert.deepEqual(limiter.checkAndConsume("ip:1", 2_000), {
+            allowed: true,
+            retryAfterMs: 0
+        });
+        assert.deepEqual(limiter.checkAndConsume("ip:1", 3_000), {
+            allowed: true,
+            retryAfterMs: 0
+        });
+        assert.deepEqual(limiter.checkAndConsume("ip:1", 4_000), {
+            allowed: false,
+            retryAfterMs: 7_000
+        });
+        assert.deepEqual(limiter.checkAndConsume("ip:2", 4_000), {
+            allowed: true,
+            retryAfterMs: 0
+        });
+        assert.deepEqual(limiter.checkAndConsume("ip:1", 11_000), {
+            allowed: true,
+            retryAfterMs: 0
+        });
+        assert.equal(limiter.size(), 2);
+        limiter.reset("ip:1");
+        assert.equal(limiter.size(), 1);
     });
 });

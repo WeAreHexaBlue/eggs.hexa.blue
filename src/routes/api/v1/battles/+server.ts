@@ -1,3 +1,5 @@
+import { eq } from "drizzle-orm";
+
 import { requireAuth, resolveActor } from "$lib/server/api/auth";
 import {
     ApiError,
@@ -7,7 +9,8 @@ import {
     parseOptionalSnowflake,
     parsePositiveInt
 } from "$lib/server/api/http";
-import type { BattleStatus } from "$lib/server/db/bot-schema";
+import { db } from "$lib/server/db";
+import { duser, type BattleStatus } from "$lib/server/db/bot-schema";
 import { isGlobalMod } from "$lib/server/discord";
 import {
     createBattle,
@@ -121,10 +124,18 @@ export async function POST(event) {
         const tag = typeof body.tag === "string" && body.tag.trim() ? body.tag.trim() : null;
 
         if (actor.kind === "user") {
-            const [isSupporter, isMod] = await Promise.all([
+            const [[userRow], isSupporter, isMod] = await Promise.all([
+                db
+                    .select({ banned: duser.banned })
+                    .from(duser)
+                    .where(eq(duser.id, actor.discordUserId))
+                    .limit(1),
                 isUserSupporter(actor.discordUserId, { allowSingleFallback: true }),
                 isGlobalMod(actor.discordUserId)
             ]);
+            if (userRow?.banned) {
+                throw new ApiError(403, "banned", "You are banned from starting battles.");
+            }
             const rl = webBattleLimiter.checkAndConsume(
                 actor.discordUserId.toString(),
                 Date.now(),

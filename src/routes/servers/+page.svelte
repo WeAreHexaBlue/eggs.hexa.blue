@@ -92,7 +92,7 @@
     }
 
     function handleSearchInput() {
-        filterSync.schedule(searchQuery, () => resolve(buildFilterHref(1) as "/"));
+        filterSync.schedule(searchQuery, () => resolve(buildFilterHref(1) as "/"), 350);
     }
 
     function clearFilters() {

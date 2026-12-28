@@ -44,14 +44,25 @@
     @reference "../../../base.css";
 
     .event-banner {
-        @apply flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-mist-800/90 px-4 py-2.5;
+        @apply relative isolate flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-mist-800/90 px-4 py-3 transition hover:border-blurple-light/60;
+
+        &:has(.event-banner-link:focus-visible) {
+            @apply ring-2 ring-blurple-light;
+        }
     }
 
     .event-banner-link {
-        @apply flex min-w-0 flex-wrap items-center gap-2 hover:underline;
+        @apply flex min-w-0 flex-wrap items-center gap-2 focus-visible:outline-none;
+
+        &::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+        }
     }
 
     .event-banner-secondary {
-        @apply text-xs font-bold text-blurple-light hover:text-white hover:underline;
+        @apply relative z-10 shrink-0 text-xs font-bold text-blurple-light hover:underline;
     }
 </style>

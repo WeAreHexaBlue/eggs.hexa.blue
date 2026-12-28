@@ -96,3 +96,69 @@ export function createCooldownTracker(cooldownMs: number, maxEntries = 10000): C
         }
     };
 }
+
+export interface WindowRateLimiter {
+    checkAndConsume(key: string, nowMs?: number): CooldownResult;
+    reset(key?: string): void;
+    size(): number;
+}
+
+export function createWindowRateLimiter(
+    maxRequests: number,
+    windowMs: number,
+    maxEntries = 10000
+): WindowRateLimiter {
+    const entries = new Map<string, { count: number; windowStart: number }>();
+
+    function prune(nowMs: number) {
+        for (const [entryKey, state] of entries) {
+            if (nowMs - state.windowStart >= windowMs) {
+                entries.delete(entryKey);
+            } else {
+                break;
+            }
+        }
+        if (entries.size >= maxEntries) {
+            const batchSize = Math.max(1, Math.floor(maxEntries * 0.1));
+            const overflow = entries.size - maxEntries + batchSize;
+            let removed = 0;
+            for (const entryKey of entries.keys()) {
+                entries.delete(entryKey);
+                removed++;
+                if (removed >= overflow) break;
+            }
+        }
+    }
+
+    return {
+        checkAndConsume(key: string, nowMs = Date.now()): CooldownResult {
+            const existing = entries.get(key);
+            if (!existing || nowMs - existing.windowStart >= windowMs) {
+                if (!existing && entries.size >= maxEntries) {
+                    prune(nowMs);
+                }
+                entries.delete(key);
+                entries.set(key, { count: 1, windowStart: nowMs });
+                return { allowed: true, retryAfterMs: 0 };
+            }
+            if (existing.count >= maxRequests) {
+                return {
+                    allowed: false,
+                    retryAfterMs: Math.max(0, windowMs - (nowMs - existing.windowStart))
+                };
+            }
+            existing.count += 1;
+            return { allowed: true, retryAfterMs: 0 };
+        },
+        reset(key?: string) {
+            if (key === undefined) {
+                entries.clear();
+            } else {
+                entries.delete(key);
+            }
+        },
+        size() {
+            return entries.size;
+        }
+    };
+}

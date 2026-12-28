@@ -4,10 +4,10 @@ import { getClientIp } from "$lib/server/api/http";
 import { matchesServerQuery, normalizeServerSort } from "$lib/server/servers";
 import { listPublicServers } from "$lib/server/services/servers";
 import { listLanguagesSafe, resolveWebGuildSummaries } from "$lib/server/web-profiles";
-import { createCooldownTracker } from "$lib/server/web-ratelimit";
+import { createWindowRateLimiter } from "$lib/server/web-ratelimit";
 
 const PAGE_SIZE = 18;
-const serversSearchLimiter = createCooldownTracker(5_000);
+const serversSearchLimiter = createWindowRateLimiter(20, 30_000);
 
 export async function load(event) {
     const { url, depends } = event;

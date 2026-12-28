@@ -299,13 +299,20 @@ export async function processAttachmentToDir(
             outPath
         ];
 
-        const remuxRes = await runMediaCommand("ffmpeg", remuxArgs);
-        if (remuxRes.code !== 0 || !existsSync(outPath)) {
-            await rm(outPath, { force: true }).catch(() => {});
-            return null;
-        }
+        let remuxRes: Awaited<ReturnType<typeof runMediaCommand>>;
+        let outStat: Awaited<ReturnType<typeof stat>>;
+        try {
+            remuxRes = await runMediaCommand("ffmpeg", remuxArgs);
+            if (remuxRes.code !== 0 || !existsSync(outPath)) {
+                await rm(outPath, { force: true }).catch(() => {});
+                return null;
+            }
 
-        const outStat = await stat(outPath);
+            outStat = await stat(outPath);
+        } catch (err) {
+            await rm(outPath, { force: true }).catch(() => {});
+            throw err;
+        }
         if (outStat.size > UPLOAD_LIMIT) {
             await rm(outPath, { force: true }).catch(() => {});
             throw new MediaTooBigError();

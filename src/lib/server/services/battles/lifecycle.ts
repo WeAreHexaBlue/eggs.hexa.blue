@@ -168,9 +168,11 @@ export async function getBattleById(
 
     const isWebBattle = row.guildId === null && row.messageId === null;
     if (isWebBattle && row.status === "OPEN" && new Date(row.endsAt).getTime() <= Date.now()) {
-        await finalizeBattleRowInDb(row);
-        const [refreshed] = await db.select().from(battle).where(eq(battle.id, id)).limit(1);
-        const [serialized] = await serializeBattles([refreshed ?? row], viewerUserId);
+        const finalized = await finalizeBattleRowInDb(row);
+        if (finalized.finalized && finalized.row.winnerId !== null) {
+            await checkBattleWinMilestone(finalized.row.winnerId);
+        }
+        const [serialized] = await serializeBattles([finalized.row], viewerUserId);
         return serialized;
     }
 

@@ -374,6 +374,7 @@
     description={headProps.description}
     accentColor={headProps.accentColor}
     images={headProps.images}
+    image={headProps.image}
     primaryButton={headProps.primaryButton}
     buttons={headProps.buttons}
 />

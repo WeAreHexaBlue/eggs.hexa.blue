@@ -286,7 +286,7 @@ export async function getPendingDmNotifications(limit = 20): Promise<PendingDmNo
         WITH candidate AS (
             SELECT n.id
             FROM notification n
-            INNER JOIN duser u ON u.id = n.user_id
+            INNER JOIN "user" u ON u.id = n.user_id
             WHERE n.dm_sent_at IS NULL
                 AND n.dm_failed = false
                 AND n.dm_attempts < ${MAX_DM_ATTEMPTS}
@@ -312,7 +312,7 @@ export async function getPendingDmNotifications(limit = 20): Promise<PendingDmNo
         )
         SELECT cl.id, cl.user_id, cl.egg_id, cl.kind, cl.threshold, cl.created_at, u.lang
         FROM claimed cl
-        INNER JOIN duser u ON u.id = cl.user_id
+        INNER JOIN "user" u ON u.id = cl.user_id
         ORDER BY cl.created_at, cl.id
     `);
 

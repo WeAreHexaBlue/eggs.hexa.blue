@@ -12,10 +12,10 @@ import {
     utcDateKey,
     type DailyStatus
 } from "$lib/server/daily";
-import { langBase } from "$lib/server/languages";
 import {
     ensureEggEmbedPreview,
     getEggRowById,
+    guildLangMatchesSql,
     hydrateEggs,
     notFilteredInGuildSql,
     redactEggForViewer,
@@ -105,7 +105,7 @@ async function resolveDailyPoolConditions(
 
         conditions.push(notFilteredInGuildSql(opts.guildId));
         if (guildRow && !guildRow.allowExtLang) {
-            conditions.push(eq(egg.lang, langBase(guildRow.lang)));
+            conditions.push(guildLangMatchesSql(guildRow.lang));
         }
     } else if (opts.source === "web") {
         allowedRatings = buildAllowedRatings(Boolean(opts.isNsfw));

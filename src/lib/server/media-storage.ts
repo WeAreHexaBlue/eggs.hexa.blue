@@ -15,7 +15,7 @@ import {
     resolveExistingMediaPath as resolveExistingMediaPathInDir,
     resolveSafeMediaFileInDir
 } from "./media-files";
-import { MediaTooBigError, UPLOAD_LIMIT } from "./media-format";
+import { MediaBusyError, MediaTooBigError, UPLOAD_LIMIT } from "./media-format";
 import { processAttachmentToDir, type ProcessedAttachment } from "./media-process";
 import { getStreamInfo } from "./media-runner";
 import { wrapAudioBufferToMp4, wrapAudioFileToMp4 } from "./media-audio-wrap";
@@ -57,7 +57,10 @@ function runDeduplicatedAudioWrap(
     if (existing) return existing;
 
     const task = producer()
-        .catch(() => null)
+        .catch((err) => {
+            if (err instanceof MediaBusyError) throw err;
+            return null;
+        })
         .finally(() => {
             inFlightAudioWraps.delete(targetPath);
         });
@@ -130,10 +133,16 @@ export async function readPlayableMediaForEgg(egg: {
             const target = resolveSafeMediaFileInDir(wrappedName, mediaDir);
             if (!target) return null;
 
-            const wrappedPath = await runDeduplicatedAudioWrap(target, async () => {
-                const ok = await wrapAudioFileToMp4(sourcePath, target);
-                return ok && existsSync(target) ? target : null;
-            });
+            let wrappedPath: string | null;
+            try {
+                wrappedPath = await runDeduplicatedAudioWrap(target, async () => {
+                    const ok = await wrapAudioFileToMp4(sourcePath, target);
+                    return ok && existsSync(target) ? target : null;
+                });
+            } catch (err) {
+                if (err instanceof MediaBusyError) return null;
+                throw err;
+            }
             if (!wrappedPath) return null;
 
             const bytes = await readMediaFile(wrappedPath, mediaDir);
@@ -151,7 +160,13 @@ export async function readPlayableMediaForEgg(egg: {
 
     if (egg.attachLink && isAudioUrl(egg.attachLink)) {
         const wrappedName = eggAudioLinkFilename(egg.id);
-        const wrappedPath = await ensurePlayableAudioFile(wrappedName, async () => egg.attachLink);
+        let wrappedPath: string | null;
+        try {
+            wrappedPath = await ensurePlayableAudioFile(wrappedName, async () => egg.attachLink);
+        } catch (err) {
+            if (err instanceof MediaBusyError) return null;
+            throw err;
+        }
         if (!wrappedPath) return null;
 
         const bytes = await readMediaFile(wrappedPath);
