@@ -52,9 +52,9 @@ export function normalizeChannelRatings(value: unknown): GuildChannelRatings {
         const list = Array.isArray(data[key]) ? data[key] : [];
 
         for (const entry of list) {
-            if (typeof entry !== "string" && typeof entry !== "number") continue;
+            if (typeof entry !== "string") continue;
 
-            const id = String(entry);
+            const id = entry.trim();
             if (!/^\d{5,20}$/.test(id) || seen.has(id)) continue;
 
             seen.add(id);

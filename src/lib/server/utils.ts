@@ -3,6 +3,7 @@ import { error, redirect } from "@sveltejs/kit";
 import { db } from "$lib/server/db";
 import { account } from "$lib/server/db/auth-schema";
 import { localizedHref } from "$lib/i18n";
+import { assertDiscordId, isValidDiscordId } from "./discord-client";
 import { and, eq } from "drizzle-orm";
 import { env } from "$env/dynamic/private";
 
@@ -23,15 +24,16 @@ function botHeaders(extra: Record<string, string> = {}): Record<string, string> 
 }
 
 export function guildIconUrl(
-    guildId: string,
+    guildId: string | bigint,
     icon: string | null | undefined,
     size = 128
 ): string | null {
     if (!icon) return null;
+    if (icon.startsWith("http://") || icon.startsWith("https://")) return icon;
 
     const extension = icon.startsWith("a_") ? "gif" : "png";
 
-    return `https://cdn.discordapp.com/icons/${guildId}/${icon}.${extension}?size=${size}`;
+    return `https://cdn.discordapp.com/icons/${guildId.toString()}/${icon}.${extension}?size=${size}`;
 }
 
 export function canManage(guild: DiscordPartialGuild): boolean {
@@ -73,41 +75,54 @@ async function getDiscordAccount(userId: string): Promise<DiscordAccount | undef
     return record;
 }
 
+const tokenRefreshInFlight = new Map<string, Promise<string | null>>();
+
 async function refreshDiscordToken(record: DiscordAccount): Promise<string | null> {
     if (!record.refreshToken || !env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET) return null;
 
-    const res = await fetch(`${DISCORD_API}/oauth2/token`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-            client_id: env.DISCORD_CLIENT_ID,
-            client_secret: env.DISCORD_CLIENT_SECRET,
-            grant_type: "refresh_token",
-            refresh_token: record.refreshToken
-        })
+    const existing = tokenRefreshInFlight.get(record.id);
+    if (existing) return existing;
+
+    const task = (async () => {
+        const res = await fetch(`${DISCORD_API}/oauth2/token`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+                client_id: env.DISCORD_CLIENT_ID!,
+                client_secret: env.DISCORD_CLIENT_SECRET!,
+                grant_type: "refresh_token",
+                refresh_token: record.refreshToken!
+            }),
+            signal: AbortSignal.timeout(10_000)
+        });
+
+        if (!res.ok) return null;
+
+        const token = (await res.json()) as {
+            access_token?: string;
+            refresh_token?: string;
+            expires_in?: number;
+        };
+
+        if (!token.access_token) return null;
+
+        await db
+            .update(account)
+            .set({
+                accessToken: token.access_token,
+                refreshToken: token.refresh_token ?? record.refreshToken,
+                accessTokenExpiresAt: new Date(Date.now() + (token.expires_in ?? 604_800) * 1000),
+                updatedAt: new Date()
+            })
+            .where(eq(account.id, record.id));
+
+        return token.access_token;
+    })().finally(() => {
+        tokenRefreshInFlight.delete(record.id);
     });
 
-    if (!res.ok) return null;
-
-    const token = (await res.json()) as {
-        access_token?: string;
-        refresh_token?: string;
-        expires_in?: number;
-    };
-
-    if (!token.access_token) return null;
-
-    await db
-        .update(account)
-        .set({
-            accessToken: token.access_token,
-            refreshToken: token.refresh_token ?? record.refreshToken,
-            accessTokenExpiresAt: new Date(Date.now() + (token.expires_in ?? 604_800) * 1000),
-            updatedAt: new Date()
-        })
-        .where(eq(account.id, record.id));
-
-    return token.access_token;
+    tokenRefreshInFlight.set(record.id, task);
+    return task;
 }
 
 async function getDiscordAccessToken(
@@ -149,7 +164,10 @@ async function fetchUserGuilds(
         url.searchParams.set("limit", "200");
         if (after) url.searchParams.set("after", after);
 
-        let res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+        let res = await fetch(url, {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(10_000)
+        });
 
         if (res.status === 401) {
             const record = await getDiscordAccount(locals.user!.id);
@@ -159,7 +177,10 @@ async function fetchUserGuilds(
             if (!refreshed) error(401, "Could not refresh your Discord session.");
 
             token = refreshed;
-            res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+            res = await fetch(url, {
+                headers: { Authorization: `Bearer ${token}` },
+                signal: AbortSignal.timeout(10_000)
+            });
         }
 
         if (res.status === 429)
@@ -207,70 +228,134 @@ export async function getGuild(
 }
 
 let botGuildCache: { ids: Set<string>; at: number } | null = null;
+let botGuildInFlight: Promise<Set<string>> | null = null;
 
 /** IDs of every guild the bot is currently in. Cached briefly to avoid hitting Discord on every request. */
-export async function getBotGuildIds(): Promise<Set<string>> {
+export async function getBotGuildIds(opts: { strict?: boolean } = {}): Promise<Set<string>> {
     if (botGuildCache && Date.now() - botGuildCache.at < BOT_GUILD_CACHE_TTL) {
         return botGuildCache.ids;
     }
 
-    const ids = new Set<string>();
-    let after: string | undefined;
-    let succeeded = false;
+    if (!botGuildInFlight) {
+        botGuildInFlight = (async () => {
+            const ids = new Set<string>();
+            let after: string | undefined;
+            let complete = false;
 
-    for (let page = 0; page < 10; page++) {
-        const url = new URL(`${DISCORD_API}/users/@me/guilds`);
-        url.searchParams.set("limit", "200");
-        if (after) url.searchParams.set("after", after);
+            for (let page = 0; page < 100; page++) {
+                const url = new URL(`${DISCORD_API}/users/@me/guilds`);
+                url.searchParams.set("limit", "200");
+                if (after) url.searchParams.set("after", after);
 
-        const res = await fetch(url, { headers: botHeaders() });
+                const res = await fetch(url, {
+                    headers: botHeaders(),
+                    signal: AbortSignal.timeout(10_000)
+                });
 
-        if (!res.ok) break;
+                if (!res.ok) break;
 
-        const data = (await res.json()) as unknown;
-        if (!Array.isArray(data)) break;
+                const data = (await res.json()) as unknown;
+                if (!Array.isArray(data)) break;
 
-        succeeded = true;
+                for (const guild of data as { id: string }[]) ids.add(guild.id);
 
-        for (const guild of data as { id: string }[]) ids.add(guild.id);
+                if (data.length < 200) {
+                    complete = true;
+                    break;
+                }
 
-        if (data.length < 200) break;
+                after = (data[data.length - 1] as { id: string }).id;
+            }
 
-        after = (data[data.length - 1] as { id: string }).id;
+            if (complete) {
+                botGuildCache = { ids, at: Date.now() };
+                return ids;
+            }
+
+            throw new Error("Failed to fetch bot guild list from Discord.");
+        })().finally(() => {
+            botGuildInFlight = null;
+        });
     }
 
-    if (succeeded) botGuildCache = { ids, at: Date.now() };
-
-    return ids;
+    try {
+        return await botGuildInFlight;
+    } catch (err) {
+        if (opts.strict) throw err;
+        if (botGuildCache) return botGuildCache.ids;
+        return new Set<string>();
+    }
 }
 
 export async function fetchBotGuild(guildId: string): Promise<DiscordGuild | null> {
-    const res = await fetch(`${DISCORD_API}/guilds/${guildId}?with_counts=true`, {
-        headers: botHeaders()
+    if (!isValidDiscordId(guildId)) return null;
+    const gid = assertDiscordId(guildId);
+    const res = await fetch(`${DISCORD_API}/guilds/${gid}?with_counts=true`, {
+        headers: botHeaders(),
+        signal: AbortSignal.timeout(10_000)
     });
 
-    if (!res.ok) return null;
+    if (res.status === 404 || res.status === 403) return null;
+    if (res.status === 429) {
+        error(503, "Discord is rate limiting us. Please try again in a moment.");
+    }
+    if (!res.ok) {
+        error(502, "Discord could not load this server.");
+    }
 
     return (await res.json()) as DiscordGuild;
 }
 
 export async function fetchGuildChannels(guildId: string): Promise<DiscordChannel[]> {
-    const res = await fetch(`${DISCORD_API}/guilds/${guildId}/channels`, {
-        headers: botHeaders()
+    if (!isValidDiscordId(guildId)) {
+        error(400, "Invalid server ID.");
+    }
+    const gid = assertDiscordId(guildId);
+    const res = await fetch(`${DISCORD_API}/guilds/${gid}/channels`, {
+        headers: botHeaders(),
+        signal: AbortSignal.timeout(10_000)
     });
 
-    if (!res.ok) return [];
+    if (res.status === 429) {
+        error(503, "Discord is rate limiting us. Please try again in a moment.");
+    }
+    if (!res.ok) {
+        error(502, "Discord could not load the server's channels.");
+    }
 
     const data = (await res.json()) as unknown;
 
     return Array.isArray(data) ? (data as DiscordChannel[]) : [];
 }
 
+export async function fetchGuildEmojis(
+    guildId: string
+): Promise<Array<{ id: string; name: string; animated?: boolean }>> {
+    if (!isValidDiscordId(guildId)) {
+        throw new Error("Invalid Discord guild ID.");
+    }
+    const gid = assertDiscordId(guildId);
+    const res = await fetch(`${DISCORD_API}/guilds/${gid}/emojis`, {
+        headers: botHeaders(),
+        signal: AbortSignal.timeout(10_000)
+    });
+    if (!res.ok) {
+        throw new Error(`Discord emojis request failed (${res.status})`);
+    }
+    const data = (await res.json()) as unknown;
+    return Array.isArray(data)
+        ? (data as Array<{ id: string; name: string; animated?: boolean }>)
+        : [];
+}
+
 export async function createGuildInvite(channelId: string): Promise<string | null> {
-    const res = await fetch(`${DISCORD_API}/channels/${channelId}/invites`, {
+    if (!isValidDiscordId(channelId)) return null;
+    const cid = assertDiscordId(channelId);
+    const res = await fetch(`${DISCORD_API}/channels/${cid}/invites`, {
         method: "POST",
         headers: botHeaders({ "content-type": "application/json" }),
-        body: JSON.stringify({ max_age: 0, max_uses: 0, unique: false })
+        body: JSON.stringify({ max_age: 0, max_uses: 0, unique: false }),
+        signal: AbortSignal.timeout(10_000)
     });
 
     if (!res.ok) return null;
@@ -283,7 +368,7 @@ export async function createGuildInvite(channelId: string): Promise<string | nul
     return null;
 }
 
-export function botOAuthUrl(guildId?: string, redirectTo = localizedHref("/dashboard")): string {
+export function botOAuthUrl(guildId?: string, redirectTo = "/dashboard"): string {
     const url = new URL("https://discord.com/oauth2/authorize");
 
     url.searchParams.set("client_id", env.DISCORD_CLIENT_ID ?? "");

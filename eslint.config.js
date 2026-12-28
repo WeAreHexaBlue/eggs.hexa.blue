@@ -37,7 +37,7 @@ export default defineConfig(
         // Override or add rule settings here, such as:
         // 'svelte/button-has-type': 'error'
         rules: {
-            "svelte/no-at-html-tags": "off"
+            "svelte/no-at-html-tags": "error"
         }
     }
 );

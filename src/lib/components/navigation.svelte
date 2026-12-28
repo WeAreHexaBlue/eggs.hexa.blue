@@ -1,12 +1,14 @@
 <script lang="ts">
+    import { invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
-    import { authClient } from "$lib/auth-client";
+    import { authClient, signInWithDiscord } from "$lib/auth-client";
 
     import { m } from "$lib/paraglide/messages";
     import { localeName, localizedHref } from "$lib/i18n";
+    import { DISCORD_SUPPORT_URL } from "$lib/web-app";
 
-    import { fade, fly, slide } from "svelte/transition";
+    import { fade, slide } from "svelte/transition";
     import { cubicOut } from "svelte/easing";
     import { prefersReducedMotion } from "svelte/motion";
 
@@ -14,19 +16,22 @@
 
     import { getLocale, locales, setLocale, type Locale } from "$lib/paraglide/runtime";
 
-    const session = authClient.useSession();
+    const currentUser = $derived(page.data.viewerUser ?? null);
+    const unreadCount = $derived(Number(page.data.unreadNotifications ?? 0));
+
+    let confirmSignout = $state(false);
+    let signingOut = $state(false);
 
     async function login() {
-        await authClient.signIn.social({
-            provider: "discord",
-            callbackURL: resolve(localizedHref("/"))
-        });
+        const returnTo = `${page.url.pathname}${page.url.search}` || resolve(localizedHref("/"));
+        await signInWithDiscord(returnTo);
     }
 
-    async function logout() {
-        const confirm = window.confirm(m["nav.actions.signout_confirm"]());
-
-        if (confirm) {
+    async function performLogout() {
+        if (signingOut) return;
+        signingOut = true;
+        try {
+            document.getElementById("acc-actions")?.hidePopover?.();
             await authClient.signOut({
                 fetchOptions: {
                     onSuccess: () => {
@@ -34,6 +39,9 @@
                     }
                 }
             });
+        } finally {
+            signingOut = false;
+            confirmSignout = false;
         }
     }
 
@@ -54,13 +62,25 @@
     function handleResize() {
         if (window.innerWidth >= 1280) closeMenu();
     }
+
+    function handleStorage(e: StorageEvent) {
+        if (e.key !== "better-auth.message" || !e.newValue) return;
+        try {
+            const msg = JSON.parse(e.newValue) as { event?: string };
+            if (msg?.event === "session") {
+                void invalidateAll();
+            }
+        } catch {
+            // Ignore malformed cross-tab storage payloads
+        }
+    }
 </script>
 
-<svelte:window onkeydown={handleKeydown} onresize={handleResize} />
+<svelte:window onkeydown={handleKeydown} onresize={handleResize} onstorage={handleStorage} />
 
 {#snippet brand()}
     <a href={resolve(localizedHref("/"))} class="brand" onclick={closeMenu}>
-        <img src={logo} class="size-10 sm:size-15" alt="" />
+        <img src={logo} width="48" height="48" class="size-10 shrink-0 sm:size-12" alt="" />
         <span class="hidden title sm:inline">{m.seggs()}</span>
         <span class="title sm:hidden">{m.seggs_short()}</span>
     </a>
@@ -69,42 +89,141 @@
 {#snippet links(vertical = false)}
     <span class="links" class:vertical>
         <a
+            href={resolve(localizedHref("/eggs") as "/")}
+            onclick={closeMenu}
+            aria-current={page.route.id?.startsWith("/eggs") ? "page" : undefined}
+            >{m["nav.explore"]()}</a
+        >
+        <a
+            href={resolve(localizedHref("/battles") as "/")}
+            onclick={closeMenu}
+            aria-current={page.route.id?.startsWith("/battles") ? "page" : undefined}
+            >{m["nav.battles"]()}</a
+        >
+        <a
+            href={resolve(localizedHref("/leaderboards") as "/")}
+            onclick={closeMenu}
+            aria-current={page.route.id?.startsWith("/leaderboards") ? "page" : undefined}
+            >{m["nav.leaderboards"]()}</a
+        >
+        <a
+            href={resolve(localizedHref("/servers") as "/")}
+            onclick={closeMenu}
+            aria-current={page.route.id?.startsWith("/servers") ? "page" : undefined}
+            >{m["nav.servers"]()}</a
+        >
+        <a
             href={resolve(localizedHref("/dashboard"))}
             onclick={closeMenu}
-            aria-current={page.route.id === "/dashboard" ? "page" : undefined}>{m["nav.dash"]()}</a
+            aria-current={page.route.id?.startsWith("/dashboard") ? "page" : undefined}
+            >{m["nav.dash"]()}</a
         >
-        <a href="https://discord.gg/G9vfEZGZnT" target="_blank" onclick={closeMenu}
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+        <a href={DISCORD_SUPPORT_URL} target="_blank" rel="noopener noreferrer" onclick={closeMenu}
             >{m["nav.support"]()}</a
-        >
-        <a href="https://github.com/WeAreHexaBlue/ServerEggs" target="_blank" onclick={closeMenu}
-            >{m["nav.source"]()}</a
         >
     </span>
 {/snippet}
 
 {#snippet sessionManager()}
-    {#if $session.isPending}
-        <span class="pfp-skeleton" aria-hidden="true"></span>
-    {:else if $session.data?.user}
+    {#if currentUser}
         <button
             class="pfp"
-            class:bg-mist-700={!$session.data.user.image}
+            class:bg-mist-700={!currentUser.image}
             popovertarget="acc-actions"
-            aria-label={$session.data.user.name || m["a11y.account"]()}
+            aria-label={currentUser.name || m["a11y.account"]()}
         >
-            {#if $session.data.user.image}
-                <img src={$session.data.user.image} alt="" referrerpolicy="no-referrer" />
+            {#if currentUser.image}
+                <img
+                    src={currentUser.image}
+                    width="48"
+                    height="48"
+                    alt=""
+                    referrerpolicy="no-referrer"
+                />
             {:else}
-                <span class="" aria-hidden="true">
-                    {($session.data.user.name ?? "?").slice(0, 1).toUpperCase()}
+                <span aria-hidden="true">
+                    {(currentUser.name ?? "?").slice(0, 1).toUpperCase()}
                 </span>
+            {/if}
+            {#if unreadCount > 0}
+                <span
+                    class="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-red-500 ring-2 ring-mist-900"
+                    aria-label={m["nav.actions.unread_notifications"]({
+                        count: String(unreadCount)
+                    })}
+                ></span>
             {/if}
         </button>
 
-        <div popover id="acc-actions">
-            <button class="cursor-pointer text-red-400 hover:text-red-500" onclick={logout}
-                >{m["nav.actions.signout"]()}</button
+        <div
+            popover
+            id="acc-actions"
+            ontoggle={(e) => {
+                if (!(e.currentTarget as HTMLElement).matches(":popover-open")) {
+                    confirmSignout = false;
+                }
+            }}
+        >
+            <a
+                href={resolve(localizedHref("/profile") as "/")}
+                class="acc-link flex items-center justify-between gap-2"
+                onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
             >
+                <span>{m["nav.actions.profile"]()}</span>
+                {#if unreadCount > 0}
+                    <span
+                        class="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white"
+                    >
+                        {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                {/if}
+            </a>
+            <a
+                href={resolve(localizedHref("/eggs?tab=collected") as "/")}
+                class="acc-link"
+                onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
+                >{m["nav.actions.collection"]()}</a
+            >
+            <a
+                href={resolve(localizedHref("/eggs?tab=created") as "/")}
+                class="acc-link"
+                onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
+                >{m["nav.actions.my_eggs"]()}</a
+            >
+            <a
+                href={resolve(localizedHref("/supporter") as "/")}
+                class="acc-link"
+                onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
+                >{m["nav.actions.supporter"]()}</a
+            >
+            <hr class="w-full border-white/15" />
+            {#if confirmSignout}
+                <div class="flex w-full flex-col gap-1.5">
+                    <button
+                        type="button"
+                        class="w-full cursor-pointer rounded-lg bg-red-600 px-2.5 py-1.5 text-left text-xs font-bold text-white hover:bg-red-500 disabled:opacity-60"
+                        disabled={signingOut}
+                        onclick={performLogout}
+                    >
+                        {m["nav.actions.signout_confirm_btn"]()}
+                    </button>
+                    <button
+                        type="button"
+                        class="w-full cursor-pointer rounded-lg bg-mist-700 px-2.5 py-1.5 text-left text-xs font-semibold text-gray-200 hover:bg-mist-600"
+                        disabled={signingOut}
+                        onclick={() => (confirmSignout = false)}
+                    >
+                        {m["app.common.cancel"]()}
+                    </button>
+                </div>
+            {:else}
+                <button
+                    type="button"
+                    class="cursor-pointer text-left text-sm text-red-400 hover:text-red-300"
+                    onclick={() => (confirmSignout = true)}>{m["nav.actions.signout"]()}</button
+                >
+            {/if}
         </div>
     {:else}
         <button class="signin" onclick={login}>
@@ -138,10 +257,7 @@
     </select>
 {/snippet}
 
-<nav
-    class="nav"
-    in:fly={{ y: -12, duration: prefersReducedMotion.current ? 0 : 220, easing: cubicOut }}
->
+<nav class="nav">
     <div class="bar">
         <span class="main">
             {@render brand()}
@@ -159,7 +275,7 @@
             <!-- Hamburger icon (or X) -->
             <button
                 class="hamburger"
-                aria-label={menuOpen ? "Close menu" : "Open menu"}
+                aria-label={menuOpen ? m["app.common.close_menu"]() : m["app.common.open_menu"]()}
                 aria-expanded={menuOpen}
                 aria-controls="mobile-menu"
                 onclick={toggleMenu}
@@ -209,16 +325,23 @@
     }
 
     .nav:hover {
-        @apply border-white;
-        @apply xl:-translate-y-1 xl:drop-shadow-xl;
+        @apply border-white shadow-lg;
     }
 
     .bar {
         @apply flex w-full items-center justify-between gap-2;
     }
 
+    .brand {
+        @apply shrink-0 whitespace-nowrap;
+    }
+
+    .nav .title {
+        @apply text-2xl sm:text-3xl 2xl:text-4xl;
+    }
+
     .nav .main {
-        @apply flex items-center gap-8;
+        @apply flex min-w-0 items-center gap-5 2xl:gap-8;
     }
 
     .desktop-only {
@@ -226,7 +349,7 @@
     }
 
     .links {
-        @apply flex items-center gap-6 text-2xl font-semibold;
+        @apply flex items-center gap-4 text-base font-semibold whitespace-nowrap 2xl:gap-5 2xl:text-lg;
 
         :hover {
             @apply underline;
@@ -238,7 +361,7 @@
     }
 
     .actions {
-        @apply flex items-center gap-2 sm:gap-3;
+        @apply flex shrink-0 items-center gap-2 sm:gap-3;
     }
 
     .signin {
@@ -258,19 +381,31 @@
         }
     }
 
-    .pfp-skeleton {
-        @apply size-10 rounded-full border border-white bg-mist-700 sm:size-12;
-    }
-
     #acc-actions {
         @apply m-0 mt-7 md:mt-8;
-        @apply px-8 py-4;
+        @apply min-w-44 px-6 py-4;
         @apply bg-mist-800 text-white;
-        @apply rounded-xl;
+        @apply rounded-xl border border-white/15 shadow-xl;
 
         position-anchor: --acc-actions;
         position-area: bottom span-left;
         position-try-fallbacks: flip-block;
+
+        &:popover-open {
+            @apply flex flex-col items-start gap-2.5;
+        }
+    }
+
+    @supports not (position-anchor: --acc-actions) {
+        #acc-actions {
+            position: fixed;
+            inset: 5rem 1.5rem auto auto;
+            margin: 0;
+        }
+    }
+
+    .acc-link {
+        @apply text-sm font-medium text-gray-200 hover:text-white hover:underline;
     }
 
     .hamburger {

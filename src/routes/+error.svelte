@@ -2,11 +2,14 @@
     import { page } from "$app/state";
     import { resolve } from "$app/paths";
     import { m } from "$lib/paraglide/messages";
+    import { isPlainPrimaryClick, resolveReferrerTarget } from "$lib/back-nav";
     import { localizedHref } from "$lib/i18n";
 
     function back(e: MouseEvent) {
+        if (!isPlainPrimaryClick(e)) return;
         e.preventDefault();
-        if (window.history.length > 1) window.history.back();
+        const ref = resolveReferrerTarget(document.referrer, page.url);
+        if (ref) window.history.back();
         else window.location.href = resolve(localizedHref("/"));
     }
 </script>
@@ -16,7 +19,7 @@
     <meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="flex flex-1 flex-col items-center justify-center">
+<main class="flex flex-1 flex-col items-center justify-center text-center">
     <span class="mb-6">
         <h1 class="text-6xl font-extrabold">
             {page.status}

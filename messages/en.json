@@ -2,73 +2,90 @@
     "a11y": {
         "skip": "Skip to content",
         "language": "Language",
-        "account": "Account"
+        "account": "Account",
+        "pagination": "Pagination",
+        "search": "Search",
+        "filter_rating": "Filter by content rating",
+        "filter_language": "Filter by language",
+        "filter_sort": "Sort order"
     },
     "seggs": "Server Eggs",
     "seggs_short": "Eggs",
     "hexablue": "HexaBlue",
     "nav": {
+        "explore": "Explore",
+        "battles": "Battles",
+        "leaderboards": "Leaderboards",
+        "servers": "Servers",
+        "events": "Egg Hunts",
         "dash": "Dashboard",
+        "supporter": "Supporter",
         "support": "Support",
         "source": "Source",
         "actions": {
+            "profile": "My Profile",
+            "unread_notifications": "{count} unread notifications",
+            "collection": "My Collection",
+            "my_eggs": "My Eggs",
+            "supporter": "Supporter",
             "signin": "Sign in with Discord",
             "signin_short": "Sign in",
             "signout": "Log out",
-            "signout_confirm": "Are you sure you want to log out?"
+            "signout_confirm_btn": "Confirm log out"
         }
     },
-    "placeholder": "Work in progress...",
     "back": "Back",
     "home": {
-        "hero": "A silly <b>content-sharing Discord bot</b> that <b>grows your community</b>!",
+        "hero": "A silly **content-sharing Discord bot** that **grows your community**.",
         "about": {
             "title": "About Server Eggs",
-            "desc": "<b>Server Eggs</b> lets your server <b>create and share content</b>, which is called \"<b>Egg</b>s\", containing text, media, or both.<br />These <b>Egg</b>s are then obtainable <b>anywhere the bot is present</b>, and, if they were created in a <b>public server</b>, users who see the <b>Egg</b> can join it, which helps to <b>grow your community</b>!"
+            "desc": "**Server Eggs** lets members create and share content called \"**Egg**s\"—text, media, or both.\n**Egg**s appear across every server with the bot, and **Egg**s from **public servers** include an invite to help grow your community."
         },
         "features": {
             "title": "Features",
             "fun": {
-                "title": "Fun to use!",
-                "desc": "Everyone who uses <b>Server Eggs</b> falls in love with it!<br />Its beautiful, yet simple concept is what your server's members have always wished for!"
+                "title": "Share across servers",
+                "desc": "Create an **Egg** in your server and let anyone using **Server Eggs** discover and collect it."
             },
             "customizable": {
-                "title": "Customizable!",
-                "desc": "<b>Server Eggs</b> offers <b>plenty of configuration options</b> for Server Managers and users alike!<br /><b>Language</b> settings, <b>privacy</b> settings, and more!"
+                "title": "Customizable",
+                "desc": "Configure **languages**, **privacy**, **content ratings**, **Eggboard**, and **battle timers** per server or per user."
             },
             "friendly": {
-                "title": "User-friendly!",
-                "desc": "From the moment your community comes in contact with <b>Server Eggs</b>, they'll know how to use it.<br />With an extensively detailed <code>/help</code> command, and simple basic <code>/create</code> and <code>/get</code> commands, you couldn't possibly mess up!"
+                "title": "Simple commands",
+                "desc": "Create **Egg**s with `/create`, collect random ones with `/get`, and check `/help` anytime."
             },
             "mod": {
-                "title": "Moderation-ready!",
-                "desc": "With <i>user-generated content</i> come great risks and responsibilities, and <b>we know how to handle them</b>.<br /><b>Server Eggs</b> provides users and Server Managers with <b>plenty of tools</b> to ensure <b>content safety</b>.<br />A <b>global report system</b>, <b>per-server</b> and <b>channel filtering</b> and <b>content ratings</b> are just some of the effort we put into making sure everyone has a good experience."
+                "title": "Built-in moderation",
+                "desc": "**Global reports**, **content ratings**, and **per-server** or **per-channel filters** keep your server in control of what appears."
             },
             "extras": {
-                "title": "Extra-fun features!",
-                "desc": "<b>Collect Eggs</b> and pit them against your friends' in a <b>battle</b> whose outcome is decided by the community's votes.<br />Climb the <b>leaderboards</b> for <b>Egg collections</b>, <b>creations</b>, and <b>battle wins</b>! The fun never ends!"
+                "title": "Battles & leaderboards",
+                "desc": "**Collect Egg**s, vote in community **battles**, challenge friends 1v1, and climb the **leaderboards**."
             },
             "premium": {
-                "title": "Supporter-only perks!",
-                "desc": "If you decide to <b>support Server Eggs's open source mission</b> for just <i>2 USD/mo</i> (the minimum price that Discord allows), you can have some <b>extra perks</b>, such as <b>receiving a new Egg to your collection every day</b>, <b>higher chances to find secret Eggs</b>, and <b>nicer rate-limits</b>!"
+                "title": "Supporter perks",
+                "desc": "Support Server Eggs for *{price}/mo* (Discord's minimum price) to unlock a **💎 Supporter badge**, **daily Egg upgrades**, **25% Secret Egg odds**, a **Server Boost**, and **relaxed rate-limits**.",
+                "cta": "View Supporter perks"
             }
         },
         "embed": {
             "description": "A silly **content-sharing** Discord bot that **grows your community**. Create, share, collect, and battle with **Egg**s!",
             "add": "Add to Discord",
+            "explore": "Explore Eggs",
             "dashboard": "Dashboard",
             "support": "Support",
             "source": "Source"
         },
         "cta": {
-            "title": "What are you waiting for?",
-            "button": "Add <b>Server Eggs</b>!"
+            "title": "Add Server Eggs to your server",
+            "button": "Add **Server Eggs**",
+            "explore": "Explore Eggs"
         }
     },
     "dashboard": {
         "title": "Dashboard - Server Eggs",
         "select": "Select a server.",
-        "botPresent": "Bot installed",
         "botMissing": "Add to server",
         "noGuilds": "You don't manage any servers where you can use Server Eggs yet.",
         "addBot": "Add Server Eggs to a server",
@@ -81,7 +98,6 @@
                 "title": "General",
                 "lang": {
                     "title": "Language",
-                    "desc": "The language Server Eggs will use in this server.",
                     "unsupported": "{lang} (unsupported)"
                 },
                 "allowExtLang": {
@@ -101,7 +117,7 @@
                 },
                 "description": {
                     "title": "Server Description",
-                    "desc": "A short, enticing description shown with your server's Eggs.",
+                    "desc": "Shown with your server's Eggs.",
                     "placeholder": "Insert a description here..."
                 },
                 "characters": "{count}/300"
@@ -125,31 +141,83 @@
                 "remove": "Remove override for {channel}",
                 "none": "No channel overrides yet.",
                 "noChannels": "No text channels available.",
-                "unknown": "Unknown channel ({id})",
-                "note": "Overrides set the default rating for new Eggs created in that channel."
+                "unknown": "Unknown channel ({id})"
             },
             "logging": {
                 "title": "Logging",
                 "desc": "Where Server Eggs should log Egg creations and edits.",
                 "logch": {
-                    "title": "Log Channel",
-                    "desc": "Pick a text channel, or leave this empty to disable logging."
+                    "title": "Log Channel"
                 },
                 "none": "No logging"
             },
             "battles": {
                 "title": "Battles",
                 "time": {
-                    "title": "Battle Duration",
-                    "desc": "How long a battle stays open for votes."
+                    "title": "Battle Duration"
                 },
                 "minutes": "Minutes"
+            },
+            "eggboard": {
+                "title": "Eggboard",
+                "desc": "Showcase messages that reach the 🥚 reaction threshold as Eggs.",
+                "channel": {
+                    "title": "Eggboard Channel"
+                },
+                "none": "Disabled",
+                "threshold": {
+                    "title": "Reaction Threshold",
+                    "desc": "Excludes bots and the author."
+                },
+                "reactions": "🥚 Reactions",
+                "secret": {
+                    "title": "Secret at 2× Threshold",
+                    "desc": "Promote to Secret at twice the threshold."
+                }
+            },
+            "boost": {
+                "title": "Supporter Server Boost Perks",
+                "desc": "Unlocked with at least 1 active Supporter boost.",
+                "tier_0": "No active boosts.",
+                "tier_1": "Tier 1 ({count} boost) · 1.5× rate-limits",
+                "tier_2": "Tier 2 ({count} boosts) · 2× rate-limits",
+                "boosted_by": "Boosted by:",
+                "private_boosters": "{count} private booster(s)",
+                "emoji": {
+                    "title": "Custom Eggboard Emoji",
+                    "desc": "Unicode or custom server emoji. Leave blank for 🥚.",
+                    "placeholder": "🥚"
+                },
+                "auto_drop_channel": {
+                    "title": "Auto-Drop Egg Channel",
+                    "desc": "Periodically post a random Egg here. Respects channel rating rules.",
+                    "none": "Disabled"
+                },
+                "auto_drop_interval": {
+                    "title": "Auto-Drop Interval",
+                    "desc": "3h requires Tier 2 (2+ boosts).",
+                    "hours": "Every {hours}h",
+                    "tier_2_suffix": "(Tier 2)"
+                },
+                "paused_note": "Saved settings stay paused until boosted again."
             },
             "save": "Save changes",
             "reset": "Reset",
             "saving": "Saving…",
             "saved": "Settings saved.",
             "unsaved": "You have unsaved changes.",
+            "reach": {
+                "title": "Community Reach",
+                "view_public": "View Public Page",
+                "eggs": "Eggs Created",
+                "eggs_sub": "{secret} secret · {eggboard} Eggboard",
+                "collections": "Times Collected",
+                "collectors_sub": "{count} unique collectors",
+                "votes": "Total Vote Score",
+                "wins": "Egg Battle Wins",
+                "join_clicks": "Web Join Clicks",
+                "private_hint": "Enable Public Server below and create at least 1 Egg to appear in the /servers directory and Top Servers leaderboard."
+            },
             "errors": {
                 "unauthorized": "You need to sign in again.",
                 "not_found": "That server could not be found.",
@@ -160,6 +228,13 @@
                 "invalid_channel_ratings": "One or more channel overrides are invalid.",
                 "invalid_logch": "Please choose a valid text channel for logs.",
                 "invalid_battle_time": "Battle duration must be a whole number of minutes.",
+                "invalid_eggboard_channel": "Please choose a valid text channel for the Eggboard.",
+                "invalid_eggboard_threshold": "Eggboard reaction threshold must be a whole number between 1 and 1000.",
+                "invalid_eggboard_emoji": "Eggboard emoji must be a single Unicode emoji or a custom emoji from this server.",
+                "invalid_auto_drop_channel": "Please choose a valid text channel for Auto-Drop.",
+                "invalid_auto_drop_interval": "Auto-Drop interval must be 3, 6, 12, or 24 hours.",
+                "boost_required": "This server needs at least 1 active 💎 Supporter Boost to configure this perk.",
+                "boost_tier_2_required": "3-hour Auto-Drop requires Tier 2 (2+ active 💎 Supporter Boosts).",
                 "invite_failed": "Could not create an invite. Make sure Server Eggs can create invites in this server.",
                 "save_failed": "Something went wrong while saving. Please try again.",
                 "unknown": "Something went wrong. Please try again."
@@ -167,6 +242,662 @@
         }
     },
     "footer": {
-        "desc": "<b>Server Eggs</b>, like all HexaBlue software, is free under the <i>GNU General Public License 3.0</i>"
+        "links_label": "Footer navigation",
+        "desc": "**Server Eggs**, like all HexaBlue software, is free under the *GNU General Public License 3.0*"
+    },
+    "explicit": {
+        "badge": "18+ Explicit",
+        "modal_title": "Enable 18+ Explicit Content?",
+        "modal_desc": "Explicit Eggs may contain 18+ content.",
+        "modal_confirm": "I am 18+",
+        "modal_cancel": "Keep Hidden",
+        "enable_btn": "18+ Off",
+        "disable_btn": "18+ On",
+        "gate_title": "18+ Explicit Content Hidden",
+        "gate_desc": "Enable 18+ mode to view this Egg.",
+        "reveal_media": "Click to reveal",
+        "questionable_warning": "Questionable Content",
+        "explicit_warning": "Explicit Content (18+)"
+    },
+    "app": {
+        "common": {
+            "sign_in_prompt": "Sign in with Discord to collect Eggs, vote, battle, and manage your profile.",
+            "sign_in_cta": "Sign in with Discord",
+            "cancel": "Cancel",
+            "save": "Save changes",
+            "saving": "Saving…",
+            "saved": "Saved!",
+            "loading": "Loading…",
+            "copy_link": "Copy Link",
+            "copied": "Copied!",
+            "open_external": "Open Link",
+            "credit": "Media Credit",
+            "previous": "Previous",
+            "next": "Next",
+            "page_of": "Page {page} of {total}",
+            "votes": "Vote Score",
+            "collections": "Collections",
+            "battles_record": "Battle Wins",
+            "stats": "Stats",
+            "creator": "Creator",
+            "origin": "Origin Server",
+            "language": "Language",
+            "rating": "Rating",
+            "private_user": "Private User",
+            "anonymous_egg": "System Egg",
+            "media_egg": "Media Egg",
+            "web": "Web",
+            "my_profile": "My Profile",
+            "auto_default": "Auto / Default",
+            "open_menu": "Open menu",
+            "close_menu": "Close menu",
+            "spoiler": "Spoiler",
+            "reveal_spoiler": "Reveal spoiler",
+            "secret_hidden": "Secret Egg (hidden after battle ended)",
+            "deleted_egg": "Deleted Egg",
+            "pending_scan": "Pending safety scan",
+            "remove_attachment": "Remove current attachment"
+        }
+    },
+    "eggs": {
+        "title": "Explore Eggs",
+        "tabs": {
+            "explore": "Explore",
+            "collected": "My Collection",
+            "favorites": "Favorites",
+            "created": "My Eggs"
+        },
+        "daily": {
+            "title": "Daily Egg",
+            "desc": "One uncollected Egg per day.",
+            "desc_supporter": "One uncollected Egg per day · 1 Reroll · 2 weekly Streak Freezes.",
+            "signin_desc": "Sign in to claim a daily Egg and track your Streak.",
+            "claim_btn": "Claim Today's Egg",
+            "claiming": "Claiming…",
+            "reroll_btn": "Reroll Today's Egg (1 left)",
+            "rerolling": "Rerolling…",
+            "rerolled_done": "Reroll used",
+            "streak_pill": "{streak}d Streak",
+            "best_pill": "Best: {best}d",
+            "milestone_pill": "Day {streak} milestone · {chance}% Secret odds",
+            "freeze_pill": "{remaining}/{max} freezes",
+            "freeze_needed": "{count} freeze(s) will save your streak",
+            "freeze_used": "{count} Streak Freeze(s) saved your streak.",
+            "milestone_hit": "Day {streak} milestone — boosted Secret odds active.",
+            "rerolled_notice": "Swapped out Egg #{id}.",
+            "reset_in": "Next in {time}",
+            "explicit_hidden": "Today's Daily Egg (#{id}) is rated Explicit. Enable 18+ content to view it here.",
+            "no_eggs": "No matching Eggs are available to claim right now.",
+            "view_egg": "View Egg #{id}",
+            "collapse": "Hide",
+            "expand": "Show",
+            "claimed_pill": "Claimed"
+        },
+        "random": {
+            "title": "Random Egg",
+            "desc": "2% Secret odds",
+            "desc_supporter": "25% Secret odds · 2.5s cooldown",
+            "roll_btn": "Roll Random Egg",
+            "roll_cooldown": "Wait {seconds}s…",
+            "new_collected": "Added to collection",
+            "already_collected": "Already in your collection",
+            "secret_found": "Secret Egg",
+            "preview_only": "Sign in to collect rolled Eggs."
+        },
+        "search": {
+            "placeholder": "Search Egg text or #ID…",
+            "jump": "Jump directly to Egg #{id}",
+            "clear": "Clear"
+        },
+        "filters": {
+            "rating_all": "All ratings",
+            "lang_all": "All languages",
+            "eggboard_only": "Eggboard only",
+            "secret_only": "Secret only",
+            "tag_placeholder": "Tags (cat ~dog -meme)…",
+            "tag_hint": "Space/comma = AND, ~tag = OR, -tag = exclude",
+            "sort_newest": "Newest first",
+            "sort_oldest": "Oldest first",
+            "sort_top_voted": "Top voted",
+            "sort_most_collected": "Most collected"
+        },
+        "empty": "No Eggs matched your filters.",
+        "need_signin_tab": "Sign in with Discord to view your collected, favorited, and created Eggs.",
+        "detail": {
+            "title": "Egg #{id} - Server Eggs",
+            "upvote": "Upvote",
+            "downvote": "Downvote",
+            "vote_error": "Could not cast vote.",
+            "favorite_error": "Could not update favorite.",
+            "showcase_error": "Could not update Showcase.",
+            "report_error": "Could not send report.",
+            "save_error": "Could not save changes.",
+            "delete_error": "Could not delete Egg.",
+            "favorite": "Favorite",
+            "favorited": "Favorited",
+            "favorited_notice": "Saved to your private Favorites.",
+            "unfavorited_notice": "Removed from your Favorites.",
+            "pin_showcase": "Pin to Showcase",
+            "pinned": "Pinned",
+            "pinned_notice": "Pinned to your Showcase ({count}/{limit}).",
+            "unpinned_notice": "Removed from your Showcase.",
+            "battle_this": "Battle this Egg",
+            "report": "Report Egg",
+            "report_placeholder": "Explain why this Egg violates the rules…",
+            "report_submit": "Send report",
+            "report_sent": "Report submitted to moderators.",
+            "edit": "Edit Egg",
+            "delete": "Delete Egg",
+            "delete_confirm_btn": "Confirm Delete",
+            "edit_text": "Egg Text",
+            "edit_link": "Media URL",
+            "edit_credit": "Media Credit",
+            "edit_tags": "Tags (up to 3, lowercase/hyphens)",
+            "edit_tags_placeholder": "ex.: meme, winter-2026, art",
+            "edit_secret": "Secret Egg",
+            "join_server": "Join Origin Server",
+            "created_at": "Created"
+        },
+        "badges": {
+            "eggboard": "Eggboard",
+            "secret": "Secret",
+            "questionable": "Questionable",
+            "explicit": "Explicit",
+            "pending": "Scanning"
+        },
+        "embed": {
+            "description": "Browse community **Egg**s, search by text or tag, claim your **Daily Egg**, and roll for rare drops.",
+            "tag_title": "#{tag} Eggs - Server Eggs",
+            "tag_heading": "#{tag} Eggs",
+            "tag_description": [
+                {
+                    "declarations": [
+                        "input count",
+                        "local countPlural = count: plural"
+                    ],
+                    "selectors": [
+                        "countPlural"
+                    ],
+                    "match": {
+                        "countPlural=one": "Browse **{count}** community **Egg** tagged **#{tag}** on Server Eggs.",
+                        "countPlural=*": "Browse **{count}** community **Egg**s tagged **#{tag}** on Server Eggs."
+                    }
+                }
+            ],
+            "browse": "Browse Eggs",
+            "heading": "Egg #{id}",
+            "open_egg": "Open Egg",
+            "join_server": "Join Server",
+            "view_creator": "Creator",
+            "battle": "Battle",
+            "explore": "Explore",
+            "media_description": "Community **media Egg** on Server Eggs.",
+            "protected_description": "Protected **Egg** on Server Eggs. Open on the web to view."
+        }
+    },
+    "battles": {
+        "title": "Egg Battles",
+        "showdown": {
+            "title": "Daily Global Showdown"
+        },
+        "tabs": {
+            "open": "Open Battles",
+            "finished": "Finished",
+            "all": "All Battles",
+            "challenges": "My Challenges"
+        },
+        "type": {
+            "challenge": "Challenge",
+            "showdown": "Global Showdown"
+        },
+        "countdown": {
+            "ends_in": "Ends in",
+            "ended": "Ended"
+        },
+        "start_public": {
+            "title": "Start Public Battle",
+            "egg_a": "Egg A ID (optional)",
+            "egg_b": "Egg B ID (optional)",
+            "egg_placeholder": "Random",
+            "duration": "Duration (minutes, 1-1440)",
+            "tag": "Theme Tag (optional)",
+            "tag_placeholder": "#tag (ex.: winter-2026)",
+            "allow_explicit": "Include Explicit Eggs",
+            "submit": "Start Battle"
+        },
+        "create_challenge": {
+            "title": "Create Challenge Link",
+            "desc": "Winner steals the loser's Egg.",
+            "pick_egg": "Your Egg",
+            "random_egg": "Random Egg from my pool",
+            "submit": "Create Invite Link",
+            "ready": "Challenge invite created!",
+            "open_invite": "Open Invite"
+        },
+        "challenge_status": {
+            "open": "Open",
+            "accepted": "Accepted",
+            "cancelled": "Cancelled",
+            "expired": "Expired"
+        },
+        "challenges": {
+            "outgoing": "Sent Challenges",
+            "incoming": "Accepted Challenges",
+            "empty": "You haven't created or accepted any web challenge invites yet.",
+            "cancel_btn": "Cancel Invite",
+            "view_battle": "Go to Battle"
+        },
+        "empty": "No battles to show right now.",
+        "detail": {
+            "title": "Battle #{id} - Server Eggs",
+            "vote_a": "Vote Egg A",
+            "vote_b": "Vote Egg B",
+            "winner_egg": "Winner: Egg #{id}",
+            "winner_tie": "Match ended in a tie.",
+            "winner_user": "Winning Challenger",
+            "steal_btn": "Steal Opponent's Egg",
+            "steal_done": "Added opponent's Egg to your collection.",
+            "stolen_badge": "Egg Stolen",
+            "new_battle": "New Battle",
+            "rematch_same": "Rematch Same Eggs",
+            "rematch_challenge": "Rematch Challenge",
+            "finalizing": "Battle ended — tallying final results…",
+            "fighter_a": "Contender A",
+            "fighter_b": "Contender B"
+        },
+        "challenge": {
+            "title": "Battle Challenge - Server Eggs",
+            "invited_by": "Invited by",
+            "expires_in": "Invite expires in",
+            "status_accepted_notice": "This challenge has been accepted!",
+            "status_cancelled_notice": "This challenge invite was cancelled.",
+            "status_expired_notice": "This challenge invite has expired.",
+            "own_notice": "You created this challenge invite. Share the link above with someone else!",
+            "choose_egg": "Choose your Egg (or let us matchmake)",
+            "accept_btn": "Accept Challenge & Start Battle",
+            "signin_accept": "Sign in with Discord to Accept"
+        },
+        "embed": {
+            "description": "Vote on live **Egg Battles**, jump into the **Daily Global Showdown**, or send a **1v1 Challenge** link.",
+            "open_battles": "Open Battles",
+            "showdown_button": "Showdown",
+            "showdown_line": "Daily Showdown: **Egg #{eggA}** ({votesA}) vs **Egg #{eggB}** ({votesB})",
+            "detail_heading": "Battle #{id}",
+            "showdown_heading": "Global Showdown #{id}",
+            "challenge_detail_heading": "Challenge Battle #{id}",
+            "matchup": "**Egg #{eggA}** ({votesA}) vs **Egg #{eggB}** ({votesB})",
+            "status_live": "Live · ends {time}",
+            "status_winner": "Winner: **Egg #{id}**",
+            "status_tie": "Ended in a tie",
+            "vote_now": "Vote Now",
+            "view_results": "View Results",
+            "open_battle": "Open Battle",
+            "protected_description": "Protected **Egg Battle** on Server Eggs. Open on the web to view.",
+            "challenge_heading": "1v1 Battle Challenge",
+            "challenge_open": "**{name}** invites you to a **{minutes}m** **Egg Battle**. Winner steals the loser's **Egg**!",
+            "challenge_accepted": "**{name}**'s **{minutes}m** **Egg Battle** challenge has been accepted.",
+            "challenge_cancelled": "**{name}** cancelled this **{minutes}m** **Egg Battle** challenge.",
+            "challenge_expired": "**{name}**'s **{minutes}m** **Egg Battle** challenge has expired.",
+            "challenge_protected": "A **{minutes}m** 1v1 **Egg Battle** challenge. Open on the web to view.",
+            "accept_challenge": "Accept Challenge"
+        }
+    },
+    "leaderboards": {
+        "title": "Leaderboards",
+        "categories": {
+            "collections": "Top Collectors",
+            "creations": "Top Creators",
+            "votes": "Top Voted Eggs",
+            "battles": "Top Winning Eggs",
+            "battlers": "Top Battlers",
+            "server_creations": "Server Creations",
+            "server_collections": "Server Collections",
+            "servers": "Collected-from Servers"
+        },
+        "eggs_sub": [
+            {
+                "declarations": [
+                    "input count",
+                    "local countPlural = count: plural"
+                ],
+                "selectors": [
+                    "countPlural"
+                ],
+                "match": {
+                    "countPlural=one": "{count} Egg",
+                    "countPlural=*": "{count} Eggs"
+                }
+            }
+        ],
+        "your_rank": "Your Rank",
+        "rank": "Rank",
+        "player": "User",
+        "server": "Server",
+        "egg": "Egg",
+        "score": "Count / Score",
+        "secret_egg": "Secret Egg",
+        "empty": "No entries found yet.",
+        "embed": {
+            "description": "See the top **collectors**, **creators**, highest-voted **Egg**s, **battlers**, and **servers** on Server Eggs.",
+            "category_title": "{category} Leaderboard - Server Eggs",
+            "view_leaderboards": "Leaderboards"
+        }
+    },
+    "profile": {
+        "title": "My Profile - Server Eggs",
+        "view_public": "Public Profile",
+        "view_collection": "Collection",
+        "view_favorites": "Favorites",
+        "view_created": "Created",
+        "showcase": {
+            "title": "Showcase",
+            "empty": "Pin up to {limit} Eggs from any Egg page.",
+            "unpin": "Unpin",
+            "unpinning": "Unpinning…",
+            "hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit}."
+        },
+        "supporter": {
+            "inactive_title": "Support Server Eggs",
+            "inactive_desc": "Support Server Eggs for {price}/mo to unlock extra perks.",
+            "learn_more": "Learn more"
+        },
+        "boost": {
+            "title": "Server Boost",
+            "active_desc": "Boosting **{name}** · {count} active boost(s) · Tier {tier}",
+            "paused_desc": "Your boost for **{name}** is paused while your Supporter subscription is inactive. Resubscribe to resume it, or remove it.",
+            "empty_desc": "Run /boost set in any server to unlock custom Eggboard emoji, Auto-Drop, and higher rate-limits.",
+            "remove": "Remove Boost"
+        },
+        "notifications": {
+            "title": "Notifications",
+            "empty": "No creator milestone notifications yet.",
+            "mark_all_read": "Mark all read",
+            "collection": "Egg #{id} reached {count} collectors",
+            "vote": "Egg #{id} reached +{count} vote score",
+            "eggboard_secret": "Egg #{id} was promoted to Secret on the Eggboard",
+            "battle_win": "Egg #{id} reached {count} battle win(s)"
+        },
+        "settings": {
+            "title": "Account Preferences",
+            "public": "Public Profile & Creator Credit",
+            "public_desc": "Show your username and profile link on Eggs and leaderboards.",
+            "allow_explicit_dms": "Allow Explicit Daily DMs",
+            "allow_explicit_dms_desc": "Include Explicit-rated Eggs in Daily DMs.",
+            "lang": "Bot Language",
+            "explicit_web": "Show 18+ Explicit Content on Web",
+            "explicit_web_desc": "Saved in a local browser cookie.",
+            "notifications_heading": "Creator Milestone Notifications",
+            "notify_web": "Web Inbox",
+            "notify_dm": "Discord DMs",
+            "notify_dm_desc": "Falls back to web inbox if DMs are closed.",
+            "notify_collections": "Collection Milestones (10 / 50 / 100 / 500)",
+            "notify_votes": "Vote Milestones (+10 / +25 / +50 / +100)",
+            "notify_eggboard_secret": "Eggboard 2× Secret Promotion",
+            "notify_battle_wins": "Battle Win Milestones (1 / 5 / 10 / 25)"
+        },
+        "embed": {
+            "description": "Manage your **Server Eggs** stats, **Showcase**, notifications, and account preferences."
+        }
+    },
+    "stats": {
+        "collection": "Collection",
+        "creations": "Creations",
+        "battles": "Battles & Votes",
+        "collected_secret": "Secret collected",
+        "collected_rank": "Collector rank",
+        "daily_streak": "Daily streak",
+        "daily_streak_best": "Best: {best}d",
+        "created_secret": "Secret created",
+        "times_collected": "Total collections earned",
+        "total_vote_score": "Total vote score",
+        "egg_wins": "Created Egg battle wins",
+        "created_rank": "Creator rank",
+        "top_collected": "Most collected",
+        "top_voted": "Highest voted",
+        "top_winner": "Most battle wins",
+        "battle_votes_cast": "Battle votes cast",
+        "egg_votes_cast": "Egg votes cast",
+        "battler_rank": "Battler rank",
+        "unranked": "Unranked",
+        "achievements": {
+            "title": "Achievements"
+        }
+    },
+    "users": {
+        "title": "{name} - Server Eggs",
+        "private_notice": "This user keeps their profile private.",
+        "created_eggs": "Public Created Eggs",
+        "no_public_eggs": "No public Eggs created yet.",
+        "discord_profile": "Discord Profile",
+        "showcase_title": "Showcase Eggs",
+        "showcase_hidden_note": "{count} extra Showcase Egg(s) are hidden from other visitors while your active limit is {limit}.",
+        "embed": {
+            "description": "View public **Egg** creations, stats, and **Showcase** pins on Server Eggs.",
+            "private_description": "This user keeps their **Server Eggs** profile private.",
+            "stats_line": "{collected} collected · {created} created · {wins} battle wins",
+            "view_profile": "View Profile"
+        }
+    },
+    "servers": {
+        "page_title": "Servers - Server Eggs",
+        "title": "Public Servers",
+        "search_placeholder": "Search by server name, description, or ID…",
+        "all_langs": "All languages",
+        "sort": {
+            "eggs": "Most Eggs",
+            "collections": "Most Collected",
+            "votes": "Highest Voted",
+            "newest": "Recently Active"
+        },
+        "empty": "No public servers match your search yet.",
+        "join_server": "Join Server",
+        "boost_supported": "Supported",
+        "boost_tier_2": "Tier 2 ×{count}",
+        "stats": {
+            "eggs": "Eggs",
+            "collections": "Collections",
+            "votes": "Vote Score",
+            "wins": "Battle Wins",
+            "eggboard": "Eggboard"
+        },
+        "detail": {
+            "page_title": "{name} - Server Eggs",
+            "back_to_servers": "All Servers",
+            "eggboard_highlights": "Eggboard Highlights",
+            "public_eggs": "Public Eggs from this Server",
+            "sort_label": "Sort server Eggs",
+            "no_public_eggs": "No visible Eggs from this server yet.",
+            "boosted_by": "Boosted by:",
+            "private_boosters": "{count} private booster(s)"
+        },
+        "embed": {
+            "description": "Discover public **Discord communities** creating and sharing **Egg**s. Jump in and join them!",
+            "browse_servers": "Browse Servers",
+            "detail_fallback": "Public **Server Eggs** community sharing **Egg**s across Discord.",
+            "detail_stats": "{eggs} **Egg**s · {collections} collections · {votes} votes",
+            "view_server": "View Server"
+        }
+    },
+    "supporter": {
+        "page_title": "Supporter - Server Eggs",
+        "title": "Server Eggs Supporter",
+        "subtitle": "Support open-source development for {price}/mo (Discord's minimum subscription price).",
+        "badge_label": "Supporter",
+        "badge_title": "Server Eggs Supporter",
+        "active_banner_title": "💎 Supporter Active!",
+        "active_banner_desc": "Your perks are live on Discord and the web.",
+        "go_roll": "Roll Random Egg",
+        "manage_profile": "My Profile",
+        "subscribe_cta": "Subscribe for {price}/mo",
+        "kofi_cta": "Leave a tip on Ko-fi",
+        "signin_hint": "Already subscribed?",
+        "perks_title": "What's included",
+        "perks": {
+            "badge": {
+                "title": "Supporter Badge",
+                "desc": "Shown on your profile, /stats, leaderboards, Eggs, and challenges."
+            },
+            "daily": {
+                "title": "Upgraded Daily Egg",
+                "desc": "Auto-DM delivery, a Reroll, 2 weekly Streak Freezes, and 50% Secret odds on Day-7 milestones."
+            },
+            "secret": {
+                "title": "25% Secret Egg Odds",
+                "desc": "Up from 2% on random rolls across Discord and the web."
+            },
+            "limits": {
+                "title": "Relaxed Rate-limits",
+                "desc": "2× Discord command limits and halved web cooldowns."
+            },
+            "quiet": {
+                "title": "No Donation Reminders",
+                "desc": "No reminder DMs after creating Eggs."
+            },
+            "showcase": {
+                "title": "6 Showcase Slots",
+                "desc": "Double the free limit of 3 pinned Eggs on your profile and /stats."
+            },
+            "boost": {
+                "title": "Boost a Server",
+                "desc": "Give a Server of your choice a 💎 badge, custom Eggboard emoji, Egg Auto-Drops, and 1.5× Server rate-limits. And there's a Tier 2!"
+            }
+        },
+        "fair_play_desc": "Server Eggs is open-source (GPL-3.0). Supporter perks never affect battle votes or outcomes, and billing is handled by Discord.",
+        "embed": {
+            "description": "Back open-source development for **{price}/mo** to unlock a **💎 Supporter badge**, **upgraded Daily Egg**, **25% Secret Egg odds**, a **Server Boost**, and **6 Showcase slots**.",
+            "subscribe": "Subscribe ({price}/mo)",
+            "kofi": "Ko-fi"
+        }
+    },
+    "events": {
+        "page_title": "Egg Hunts - Server Eggs",
+        "title": "Egg Hunts",
+        "subtitle": "Tag Eggs with an active Egg Hunt #tag to enter.",
+        "active_heading": "Active Hunts",
+        "upcoming_heading": "Upcoming Hunts",
+        "past_heading": "Past Hunts",
+        "empty_title": "No Egg Hunts scheduled.",
+        "empty_desc": "Check back later for the next Egg Hunt.",
+        "ends_in": "Ends in {time}",
+        "starts_in": "Starts in {time}",
+        "ended_label": "Egg Hunt ended",
+        "window_dates": "{start} - {end} UTC",
+        "explore_tag": "Explore #{tag}",
+        "battle_tag": "Battle #{tag}",
+        "stats_eggs": [
+            {
+                "declarations": [
+                    "input count",
+                    "local countPlural = count: plural"
+                ],
+                "selectors": [
+                    "countPlural"
+                ],
+                "match": {
+                    "countPlural=one": "{count} hunt Egg",
+                    "countPlural=*": "{count} hunt Eggs"
+                }
+            }
+        ],
+        "stats_creators": [
+            {
+                "declarations": [
+                    "input count",
+                    "local countPlural = count: plural"
+                ],
+                "selectors": [
+                    "countPlural"
+                ],
+                "match": {
+                    "countPlural=one": "{count} participating creator",
+                    "countPlural=*": "{count} participating creators"
+                }
+            }
+        ],
+        "top_creators": "Top Hunt Creators",
+        "top_collectors": "Top Hunt Collectors",
+        "top_servers_collected_in": "Top Collecting Servers",
+        "top_servers_origin_collected": "Top Collected-from Servers",
+        "top_eggs": "Top Voted Hunt Eggs",
+        "no_entries": "No Eggs tagged #{tag} yet.",
+        "no_collections": "No Hunt Eggs collected yet.",
+        "no_servers": "No public servers ranked yet.",
+        "creator_score": [
+            {
+                "declarations": [
+                    "input eggs",
+                    "input votes",
+                    "local eggsPlural = eggs: plural",
+                    "local votesPlural = votes: plural"
+                ],
+                "selectors": [
+                    "eggsPlural",
+                    "votesPlural"
+                ],
+                "match": {
+                    "eggsPlural=one, votesPlural=one": "{eggs} Egg · {votes} vote",
+                    "eggsPlural=one, votesPlural=*": "{eggs} Egg · {votes} votes",
+                    "eggsPlural=*, votesPlural=one": "{eggs} Eggs · {votes} vote",
+                    "eggsPlural=*, votesPlural=*": "{eggs} Eggs · {votes} votes"
+                }
+            }
+        ],
+        "collector_score": [
+            {
+                "declarations": [
+                    "input count",
+                    "local countPlural = count: plural"
+                ],
+                "selectors": [
+                    "countPlural"
+                ],
+                "match": {
+                    "countPlural=one": "{count} Egg",
+                    "countPlural=*": "{count} Eggs"
+                }
+            }
+        ],
+        "server_collected_in_score": [
+            {
+                "declarations": [
+                    "input count",
+                    "local countPlural = count: plural"
+                ],
+                "selectors": [
+                    "countPlural"
+                ],
+                "match": {
+                    "countPlural=one": "{count} collection",
+                    "countPlural=*": "{count} collections"
+                }
+            }
+        ],
+        "server_origin_score": [
+            {
+                "declarations": [
+                    "input collections",
+                    "input eggs",
+                    "local collectionsPlural = collections: plural",
+                    "local eggsPlural = eggs: plural"
+                ],
+                "selectors": [
+                    "collectionsPlural",
+                    "eggsPlural"
+                ],
+                "match": {
+                    "collectionsPlural=one, eggsPlural=one": "{collections} collection · {eggs} Egg",
+                    "collectionsPlural=one, eggsPlural=*": "{collections} collection · {eggs} Eggs",
+                    "collectionsPlural=*, eggsPlural=one": "{collections} collections · {eggs} Egg",
+                    "collectionsPlural=*, eggsPlural=*": "{collections} collections · {eggs} Eggs"
+                }
+            }
+        ],
+        "banner_leaderboard": "Leaderboard",
+        "embed": {
+            "description": "Join **Egg Hunts**, tag your creations to enter, and climb the leaderboard!",
+            "active_fallback": "Tag your **Egg**s with **#{tag}** to enter this **Egg Hunt**!",
+            "active_multiple": "**{count}** active **Egg Hunts**: {events}",
+            "view_events": "View Egg Hunts"
+        }
     }
 }

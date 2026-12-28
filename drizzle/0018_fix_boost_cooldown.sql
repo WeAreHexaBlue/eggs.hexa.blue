@@ -1,0 +1,1 @@
+ALTER TABLE "guild_supporter_boost" ADD COLUMN "active" boolean DEFAULT true NOT NULL;

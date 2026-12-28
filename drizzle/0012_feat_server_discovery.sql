@@ -1,0 +1,1 @@
+ALTER TABLE "guild" ADD COLUMN "join_clicks" integer DEFAULT 0 NOT NULL;

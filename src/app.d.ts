@@ -7,6 +7,8 @@ declare global {
         interface Locals {
             user?: User;
             session?: Session;
+            isBot?: boolean;
+            discordUserId?: bigint | null;
         }
 
         // interface Error {}
@@ -29,6 +31,7 @@ declare global {
         type: number;
         position: number;
         parent_id: string | null;
+        nsfw?: boolean;
     }
 
     interface DiscordGuild {

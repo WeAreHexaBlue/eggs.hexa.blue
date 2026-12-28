@@ -1,7 +1,16 @@
+import { env } from "$env/dynamic/private";
 import { baseLocale, locales } from "$lib/paraglide/runtime";
-import type { RequestEvent } from "./$types";
+import { BRAND } from "$lib/server/languages";
 
-const STATIC_PATHS = ["/"];
+const STATIC_PATHS = [
+    "/",
+    "/eggs",
+    "/battles",
+    "/leaderboards",
+    "/servers",
+    "/events",
+    "/supporter"
+];
 
 function localizedPath(path: string, locale: string): string {
     const prefix = locale === baseLocale ? "" : `/${locale}`;
@@ -20,11 +29,24 @@ function escapeXml(value: string): string {
         .replaceAll("'", "&apos;");
 }
 
-export function GET({ url }: RequestEvent) {
+function canonicalOrigin(): string {
+    const raw = env.ORIGIN?.trim();
+    if (raw) {
+        try {
+            return new URL(raw).origin;
+        } catch {
+            // Fall through to BRAND website URL
+        }
+    }
+    return BRAND.links.website;
+}
+
+export function GET() {
+    const origin = canonicalOrigin();
     const urls = STATIC_PATHS.flatMap((path) =>
         locales.map((locale) => localizedPath(path, locale))
     ).map((path) => {
-        const loc = escapeXml(new URL(path, url.origin).href);
+        const loc = escapeXml(new URL(path, origin).href);
 
         return `    <url>\n        <loc>${loc}</loc>\n    </url>`;
     });

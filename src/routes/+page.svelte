@@ -2,7 +2,9 @@
     import { resolve } from "$app/paths";
     import { m } from "$lib/paraglide/messages";
     import { localizedHref } from "$lib/i18n";
+    import { DISCORD_DISCOVERY_URL, DISCORD_SUPPORT_URL, GITHUB_REPO_URL } from "$lib/web-app";
 
+    import EggMarkdown from "$lib/components/egg-markdown.svelte";
     import PageHead from "$lib/components/page-head.svelte";
 
     import seggs from "$lib/assets/seggs.svg";
@@ -12,7 +14,7 @@
     import card1 from "$lib/assets/cards/card1.webp";
     import card2 from "$lib/assets/cards/card2.webp";
 
-    const DISCOVERY_URL = "https://discord.com/discovery/applications/886686500845138041";
+    let { data } = $props();
 
     const softwareApplication = {
         "@type": "SoftwareApplication",
@@ -21,7 +23,7 @@
         operatingSystem: "Discord",
         url: "https://eggs.hexa.blue/",
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-        sameAs: ["https://github.com/WeAreHexaBlue/ServerEggs"]
+        sameAs: [GITHUB_REPO_URL]
     };
 
     const cards = [
@@ -50,31 +52,38 @@
     description={m["home.embed.description"]()}
     images={[banner]}
     schemas={[softwareApplication]}
-    primaryButton={{ label: m["home.embed.add"](), url: DISCOVERY_URL }}
+    primaryButton={{ label: m["home.embed.add"](), url: DISCORD_DISCOVERY_URL }}
     buttons={[
+        { label: m["home.embed.explore"](), url: resolve(localizedHref("/eggs") as "/") },
         { label: m["home.embed.dashboard"](), url: resolve(localizedHref("/dashboard")) },
-        { label: m["home.embed.support"](), url: "https://discord.gg/G9vfEZGZnT" },
-        { label: m["home.embed.source"](), url: "https://github.com/WeAreHexaBlue/ServerEggs" }
+        { label: m["home.embed.support"](), url: DISCORD_SUPPORT_URL },
+        { label: m["home.embed.source"](), url: GITHUB_REPO_URL }
     ]}
 />
 
-<main>
+<main class="text-center">
     {#snippet ctabtn()}
-        <a class="cta" href={DISCOVERY_URL} target="_blank" rel="noopener">
-            {@html m["home.cta.button"]()}
-        </a>
+        <div class="cta-row">
+            <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+            <a class="cta" href={DISCORD_DISCOVERY_URL} target="_blank" rel="noopener">
+                <EggMarkdown text={m["home.cta.button"]()} inlineOnly interactive={false} />
+            </a>
+            <a class="cta cta-secondary" href={resolve(localizedHref("/eggs") as "/")}>
+                {m["home.cta.explore"]()}
+            </a>
+        </div>
     {/snippet}
 
     <section class="intro">
         <span class="herosect">
             <h1 class="hero">{m.seggs()}</h1>
             <p class="text-lg sm:text-xl">
-                {@html m["home.hero"]()}
+                <EggMarkdown text={m["home.hero"]()} inlineOnly interactive={false} />
             </p>
             {@render ctabtn()}
         </span>
         <span class="flex items-center justify-center">
-            <img src={seggs} class="egg -rotate-12" alt="" />
+            <img src={seggs} width="400" height="400" class="egg -rotate-12" alt="" />
             <span class="deck">
                 {#each cards as card, i (card.src)}
                     <a
@@ -98,13 +107,20 @@
                     </a>
                 {/each}
             </span>
-            <img src={seggs} class="egg rotate-12" alt="" />
+            <img src={seggs} width="400" height="400" class="egg rotate-12" alt="" />
         </span>
     </section>
 
     <section id="about" class="sect">
         <h2>{m["home.about.title"]()}</h2>
-        <p>{@html m["home.about.desc"]()}</p>
+        <p>
+            <EggMarkdown
+                text={m["home.about.desc"]()}
+                inlineOnly
+                interactive={false}
+                preserveLineBreaks
+            />
+        </p>
     </section>
 
     <section id="features" class="sect">
@@ -112,27 +128,66 @@
         <span class="spangrid grid-cols-1 xl:grid-cols-3">
             <span>
                 <h3>{m["home.features.fun.title"]()}</h3>
-                <p>{@html m["home.features.fun.desc"]()}</p>
+                <p>
+                    <EggMarkdown
+                        text={m["home.features.fun.desc"]()}
+                        inlineOnly
+                        interactive={false}
+                    />
+                </p>
             </span>
             <span>
                 <h3>{m["home.features.customizable.title"]()}</h3>
-                <p>{@html m["home.features.customizable.desc"]()}</p>
+                <p>
+                    <EggMarkdown
+                        text={m["home.features.customizable.desc"]()}
+                        inlineOnly
+                        interactive={false}
+                    />
+                </p>
             </span>
             <span>
                 <h3>{m["home.features.friendly.title"]()}</h3>
-                <p>{@html m["home.features.friendly.desc"]()}</p>
+                <p>
+                    <EggMarkdown
+                        text={m["home.features.friendly.desc"]()}
+                        inlineOnly
+                        interactive={false}
+                    />
+                </p>
             </span>
             <span>
                 <h3>{m["home.features.mod.title"]()}</h3>
-                <p>{@html m["home.features.mod.desc"]()}</p>
+                <p>
+                    <EggMarkdown
+                        text={m["home.features.mod.desc"]()}
+                        inlineOnly
+                        interactive={false}
+                    />
+                </p>
             </span>
             <span>
                 <h3>{m["home.features.extras.title"]()}</h3>
-                <p>{@html m["home.features.extras.desc"]()}</p>
+                <p>
+                    <EggMarkdown
+                        text={m["home.features.extras.desc"]()}
+                        inlineOnly
+                        interactive={false}
+                    />
+                </p>
             </span>
             <span>
                 <h3>{m["home.features.premium.title"]()}</h3>
-                <p>{@html m["home.features.premium.desc"]()}</p>
+                <p>
+                    <EggMarkdown
+                        text={m["home.features.premium.desc"]({ price: data.supporterPrice })}
+                        inlineOnly
+                        interactive={false}
+                    />
+                </p>
+                <a class="premium-link" href={resolve(localizedHref("/supporter") as "/")}>
+                    {m["home.features.premium.cta"]()} →
+                </a>
             </span>
         </span>
     </section>
@@ -148,9 +203,9 @@
 
     .intro {
         @apply grid gap-y-6;
-        @apply relative -mt-40 w-full overflow-hidden;
+        @apply relative -mt-28 w-full overflow-hidden sm:-mt-36;
         @apply bg-bpgrad;
-        @apply pt-32 pb-15 sm:pt-42;
+        @apply pt-28 pb-15 sm:pt-42;
     }
 
     .herosect {
@@ -219,11 +274,27 @@
         }
     }
 
+    .cta-row {
+        @apply mt-3 flex flex-wrap items-center justify-center gap-3 md:mt-6;
+    }
+
     .cta {
-        @apply mt-3 w-fit justify-self-center bg-blurple p-4 hover:bg-blurple-dark sm:p-6 md:mt-6;
+        @apply w-fit justify-self-center bg-blurple p-4 hover:bg-blurple-dark sm:p-6;
         @apply rounded-2xl border border-transparent hover:border-white;
         @apply text-2xl;
         @apply transition-transform duration-200 hover:scale-105;
         @apply cursor-pointer;
+    }
+
+    .cta-secondary {
+        @apply border-white/25 bg-mist-800/85 hover:bg-mist-700;
+    }
+
+    .herosect .cta-secondary {
+        @apply border-white/50 bg-blurple-dark/10 hover:bg-blurple-dark;
+    }
+
+    .premium-link {
+        @apply mt-2 inline-block text-sm font-bold text-sky-300 hover:underline;
     }
 </style>
