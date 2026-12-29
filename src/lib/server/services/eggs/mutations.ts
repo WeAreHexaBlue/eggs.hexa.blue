@@ -23,6 +23,7 @@ import {
     downloadUrlToBuffer,
     getContentType,
     MediaBusyError,
+    MediaStorageError,
     MediaTooBigError,
     processAttachment,
     removeCachedEggAudioLink,
@@ -94,6 +95,11 @@ function mapMediaProcessingError(err: unknown): never {
     if (err instanceof UnsupportedMediaError) {
         throw new ApiError(400, "supported_only", "Unsupported media format.");
     }
+    if (err instanceof MediaStorageError) {
+        console.error("[media] Storage error during media processing:", err);
+        throw new ApiError(500, "internal_error", "Media storage is currently unavailable.");
+    }
+    console.error("[media] Unexpected media processing error:", err);
     throw new ApiError(400, "convert_failed", "Failed to convert attachment.");
 }
 

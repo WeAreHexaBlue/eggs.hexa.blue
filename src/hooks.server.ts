@@ -84,11 +84,12 @@ function isSessionSkippedPath(pathname: string): boolean {
 
 const handleSecurityAndCsrf: Handle = async ({ event, resolve }) => {
     const isHttps = isHttpsRequest(event);
-    const isBot = isBotRequest(event.request);
+    const isApiV1 = isApiV1Request(event);
+    const isBot = isApiV1 && isBotRequest(event.request);
     event.locals.isBot = isBot;
     if (STATE_CHANGING_METHODS.has(event.request.method) && !isBot) {
         const configuredOrigin = safeConfiguredOrigin();
-        if (isApiV1Request(event)) {
+        if (isApiV1) {
             if (!isAllowedSameOriginRequest(event.request, event.url.origin, configuredOrigin)) {
                 return applySecurityHeaders(
                     jsonError(403, "csrf_forbidden", "Cross-origin API requests are not allowed."),

@@ -15,7 +15,7 @@ import {
     resolveExistingMediaPath as resolveExistingMediaPathInDir,
     resolveSafeMediaFileInDir
 } from "./media-files";
-import { MediaBusyError, MediaTooBigError, UPLOAD_LIMIT } from "./media-format";
+import { MediaBusyError, MediaStorageError, MediaTooBigError, UPLOAD_LIMIT } from "./media-format";
 import { processAttachmentToDir, type ProcessedAttachment } from "./media-process";
 import { getStreamInfo } from "./media-runner";
 import { wrapAudioBufferToMp4, wrapAudioFileToMp4 } from "./media-audio-wrap";
@@ -24,7 +24,7 @@ import { downloadUrlToBuffer } from "./media-http";
 export function mediaDirectory(): string {
     const dir = env.MEDIA_PATH?.trim();
     if (!dir) {
-        throw new Error("MEDIA_PATH is not configured.");
+        throw new MediaStorageError("MEDIA_PATH is not configured.");
     }
     return dir;
 }

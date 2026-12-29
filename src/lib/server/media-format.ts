@@ -181,6 +181,25 @@ export class MediaBusyError extends Error {
     }
 }
 
+export class MediaStorageError extends Error {
+    constructor(message = "Media storage is currently unavailable.") {
+        super(message);
+        this.name = "MediaStorageError";
+    }
+}
+
+const STORAGE_FS_ERROR_CODES = new Set(["EROFS", "EACCES", "EPERM", "ENOSPC"]);
+
+export function isStorageFsError(err: unknown): boolean {
+    if (!err || typeof err !== "object" || !("code" in err)) return false;
+    const code = (err as { code?: unknown }).code;
+    return typeof code === "string" && STORAGE_FS_ERROR_CODES.has(code);
+}
+
+export function isFfmpegStorageStderr(stderr: string): boolean {
+    return /read-only file system|permission denied|no space left on device/i.test(stderr);
+}
+
 export function isContainerFormatCompatible(
     ext: string,
     formatName: string | null | undefined

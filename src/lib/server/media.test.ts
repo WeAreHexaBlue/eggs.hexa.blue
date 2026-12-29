@@ -1,12 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import {
     detectMediaFormat,
+    MediaStorageError,
     probeStreamInfoFromPath,
     processAttachmentToDir,
     runMediaCommand,
@@ -412,6 +413,40 @@ describe("processAttachmentToDir", () => {
                 UnsupportedMediaError
             );
         } finally {
+            await rm(root, { recursive: true, force: true });
+        }
+    });
+
+    it("throws MediaStorageError when writing to an existing read-only media directory", async () => {
+        const root = await mkdtemp(path.join(tmpdir(), "seggs-proc-ro-"));
+        const mediaDir = path.join(root, "media");
+        const pngPath = path.join(root, "tiny.png");
+
+        try {
+            await mkdir(mediaDir, { recursive: true });
+            const gen = await runMediaCommand("ffmpeg", [
+                "-nostdin",
+                "-y",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=#336699:s=16x16:d=0.1",
+                "-frames:v",
+                "1",
+                pngPath
+            ]);
+            assert.equal(gen.code, 0);
+
+            const pngBytes = await readFile(pngPath);
+            await chmod(mediaDir, 0o555);
+            await assert.rejects(
+                () => processAttachmentToDir(pngBytes, "tiny.png", "image/png", mediaDir),
+                MediaStorageError
+            );
+        } finally {
+            await chmod(mediaDir, 0o755).catch(() => {});
             await rm(root, { recursive: true, force: true });
         }
     });

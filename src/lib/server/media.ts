@@ -2,6 +2,7 @@ export { SUPPORTED_FILETYPE_REGEX } from "$lib/server/embed-preview-parse";
 export {
     detectMediaFormat,
     MediaBusyError,
+    MediaStorageError,
     MediaTooBigError,
     NATIVE_AUDIO_CODECS,
     NATIVE_VIDEO_CODECS,

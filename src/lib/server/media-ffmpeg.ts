@@ -12,6 +12,7 @@ export {
     MAX_VIDEO_DIM,
     MAX_VIDEO_PIXELS,
     MediaBusyError,
+    MediaStorageError,
     MediaTooBigError,
     NATIVE_AUDIO_CODECS,
     NATIVE_VIDEO_CODECS,

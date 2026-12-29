@@ -8,6 +8,8 @@ import { EXT_TO_MIME, getContentType } from "./media-files";
 import {
     detectMediaFormat,
     hasWebmDocType,
+    isFfmpegStorageStderr,
+    isStorageFsError,
     MAX_ANIM_DIM,
     MAX_ANIM_FRAME_PIXELS,
     MAX_ANIM_FRAMES,
@@ -17,6 +19,7 @@ import {
     MAX_MEDIA_DURATION_SEC,
     MAX_VIDEO_DIM,
     MAX_VIDEO_PIXELS,
+    MediaStorageError,
     MediaTooBigError,
     supportedMediaExt,
     UnsupportedMediaError,
@@ -65,7 +68,17 @@ export async function processAttachmentToDir(
                   return hinted === "audio" || hinted === "video" ? hinted : detected.contentType;
               })();
 
-    await mkdir(mediaDir, { recursive: true });
+    try {
+        await mkdir(mediaDir, { recursive: true });
+    } catch (err) {
+        if (isStorageFsError(err)) {
+            console.error("[media] Failed to prepare media directory:", err);
+            throw new MediaStorageError(
+                `Failed to prepare media directory: ${(err as Error).message}`
+            );
+        }
+        throw err;
+    }
     const fileId = randomUUID();
 
     if (contentType === "image") {
@@ -195,7 +208,17 @@ export async function processAttachmentToDir(
 
             const encRes = await runMediaCommand("ffmpeg", webpArgs);
             if (encRes.code !== 0 || !existsSync(outPath)) {
+                const stderr = encRes.stderr.toString("utf8").trim().slice(0, 1000);
+                console.error("[media] ffmpeg webp encode failed:", {
+                    code: encRes.code,
+                    outPath,
+                    packets,
+                    stderr
+                });
                 await rm(outPath, { force: true }).catch(() => {});
+                if (isFfmpegStorageStderr(stderr)) {
+                    throw new MediaStorageError(`Failed to write media file: ${stderr}`);
+                }
                 return null;
             }
 
@@ -214,6 +237,9 @@ export async function processAttachmentToDir(
             };
         } catch (err) {
             await rm(outPath, { force: true }).catch(() => {});
+            if (isStorageFsError(err)) {
+                throw new MediaStorageError(`Media filesystem error: ${(err as Error).message}`);
+            }
             throw err;
         } finally {
             await unlink(tmpPath).catch(() => {});
@@ -304,13 +330,26 @@ export async function processAttachmentToDir(
         try {
             remuxRes = await runMediaCommand("ffmpeg", remuxArgs);
             if (remuxRes.code !== 0 || !existsSync(outPath)) {
+                const stderr = remuxRes.stderr.toString("utf8").trim().slice(0, 1000);
+                console.error("[media] ffmpeg video remux failed:", {
+                    code: remuxRes.code,
+                    outPath,
+                    ext,
+                    stderr
+                });
                 await rm(outPath, { force: true }).catch(() => {});
+                if (isFfmpegStorageStderr(stderr)) {
+                    throw new MediaStorageError(`Failed to write media file: ${stderr}`);
+                }
                 return null;
             }
 
             outStat = await stat(outPath);
         } catch (err) {
             await rm(outPath, { force: true }).catch(() => {});
+            if (isStorageFsError(err)) {
+                throw new MediaStorageError(`Media filesystem error: ${(err as Error).message}`);
+            }
             throw err;
         }
         if (outStat.size > UPLOAD_LIMIT) {

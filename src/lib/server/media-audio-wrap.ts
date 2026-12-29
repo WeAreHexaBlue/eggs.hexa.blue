@@ -6,9 +6,12 @@ import path from "node:path";
 
 import {
     detectMediaFormat,
+    isFfmpegStorageStderr,
+    isStorageFsError,
     MAX_IMAGE_DIM,
     MAX_IMAGE_PIXELS,
     MAX_MEDIA_DURATION_SEC,
+    MediaStorageError,
     MediaTooBigError,
     SUPPORTED_MEDIA_EXTS,
     UnsupportedMediaError,
@@ -119,7 +122,17 @@ export async function wrapAudioFileToMp4WithMeta(
         throw new UnsupportedMediaError("Media duration exceeds safety limits.");
     }
 
-    await mkdir(path.dirname(outPath), { recursive: true });
+    try {
+        await mkdir(path.dirname(outPath), { recursive: true });
+    } catch (err) {
+        if (isStorageFsError(err)) {
+            console.error("[media] Failed to prepare media directory:", err);
+            throw new MediaStorageError(
+                `Failed to prepare media directory: ${(err as Error).message}`
+            );
+        }
+        throw err;
+    }
     const jobId = randomUUID();
     const coverPath = path.join(tmpdir(), `seggs-cover-${jobId}.png`);
     const outTmpPath = `${outPath}.${jobId}.tmp.mp4`;
@@ -187,13 +200,33 @@ export async function wrapAudioFileToMp4WithMeta(
             ]);
 
             if (encRes.code !== 0 || !existsSync(outTmpPath)) {
+                const stderr = encRes.stderr.toString("utf8").trim().slice(0, 1000);
+                console.error("[media] ffmpeg audio wrap failed:", {
+                    code: encRes.code,
+                    outTmpPath,
+                    kbps,
+                    stderr
+                });
                 await rm(outTmpPath, { force: true }).catch(() => {});
+                if (isFfmpegStorageStderr(stderr)) {
+                    throw new MediaStorageError(`Failed to write wrapped audio file: ${stderr}`);
+                }
                 return { ok: false };
             }
 
             const fileStat = await stat(outTmpPath);
             if (fileStat.size <= UPLOAD_LIMIT) {
-                await rename(outTmpPath, outPath);
+                try {
+                    await rename(outTmpPath, outPath);
+                } catch (err) {
+                    if (isStorageFsError(err)) {
+                        console.error("[media] Failed to move wrapped audio file:", err);
+                        throw new MediaStorageError(
+                            `Failed to store wrapped audio file: ${(err as Error).message}`
+                        );
+                    }
+                    throw err;
+                }
                 return { ok: true, coverBytes };
             }
 
