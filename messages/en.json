@@ -36,36 +36,36 @@
     },
     "back": "Back",
     "home": {
-        "hero": "A silly **content-sharing Discord bot** that **grows your community**.",
+        "hero": "A silly **content-sharing Discord bot** that **grows your community**!",
         "about": {
             "title": "About Server Eggs",
-            "desc": "**Server Eggs** lets members create and share content called \"**Egg**s\"—text, media, or both.\n**Egg**s appear across every server with the bot, and **Egg**s from **public servers** include an invite to help grow your community."
+            "desc": "**Server Eggs** lets your server **create and share content**, which is called \"**Egg**s\", containing text, media, or both.\nThese **Egg**s are then obtainable **anywhere the bot is present**, and, if they were created in a **public server**, users who see the **Egg** can join it, which helps to **grow your community**!"
         },
         "features": {
             "title": "Features",
             "fun": {
-                "title": "Share across servers",
-                "desc": "Create an **Egg** in your server and let anyone using **Server Eggs** discover and collect it."
+                "title": "Fun to use!",
+                "desc": "Everyone who uses **Server Eggs** falls in love with it!\nIts beautiful, yet simple concept is what your server's members have always wished for!"
             },
             "customizable": {
-                "title": "Customizable",
-                "desc": "Configure **languages**, **privacy**, **content ratings**, **Eggboard**, and **battle timers** per server or per user."
+                "title": "Customizable!",
+                "desc": "**Server Eggs** offers **plenty of configuration options** for Server Managers and users alike!\n**Language** settings, **privacy** settings, and more!"
             },
             "friendly": {
-                "title": "Simple commands",
-                "desc": "Create **Egg**s with `/create`, collect random ones with `/get`, and check `/help` anytime."
+                "title": "User-friendly!",
+                "desc": "From the moment your community comes in contact with **Server Eggs**, they'll know how to use it.\nWith an extensively detailed `/help` command, and simple basic `/create` and `/get` commands, you couldn't possibly mess up!"
             },
             "mod": {
-                "title": "Built-in moderation",
-                "desc": "**Global reports**, **content ratings**, and **per-server** or **per-channel filters** keep your server in control of what appears."
+                "title": "Moderation-ready!",
+                "desc": "With *user-generated content* come great risks and responsibilities, and **we know how to handle them**.\n**Server Eggs** provides users and Server Managers with **plenty of tools** to ensure **content safety**.\nA **global report system**, **per-server** and **channel filtering** and **content ratings** are just some of the effort we put into making sure everyone has a good experience."
             },
             "extras": {
-                "title": "Battles & leaderboards",
-                "desc": "**Collect Egg**s, vote in community **battles**, challenge friends 1v1, and climb the **leaderboards**."
+                "title": "Extra-fun features!",
+                "desc": "**Collect Eggs** and pit them against your friends' in a **battle** whose outcome is decided by the community's votes.\nClimb the **leaderboards** for **Egg collections**, **creations**, and **battle wins**! The fun never ends!"
             },
             "premium": {
-                "title": "Supporter perks",
-                "desc": "Support Server Eggs for *{price}/mo* (Discord's minimum price) to unlock a **💎 Supporter badge**, **daily Egg upgrades**, **25% Secret Egg odds**, a **Server Boost**, and **relaxed rate-limits**.",
+                "title": "Supporter-only perks!",
+                "desc": "If you decide to **support Server Eggs's open source mission** for just *{price}/mo* (the minimum price that Discord allows), you can have some **extra perks**, such as **receiving a new Egg to your collection every day**, **higher chances to find secret Eggs**, and **nicer rate-limits**!",
                 "cta": "View Supporter perks"
             }
         },
@@ -78,8 +78,8 @@
             "source": "Source"
         },
         "cta": {
-            "title": "Add Server Eggs to your server",
-            "button": "Add **Server Eggs**",
+            "title": "What are you waiting for?",
+            "button": "Add **Server Eggs**!",
             "explore": "Explore Eggs"
         }
     },

@@ -19,11 +19,37 @@
     },
     "back": "Indietro",
     "home": {
+        "hero": "Un **bot di Discord** divertente **per la condivisione di contenuti** che **cresce la tua community**!",
         "about": {
-            "title": "Informazioni su Server Eggs"
+            "title": "Informazioni su Server Eggs",
+            "desc": "**Server Eggs** permette al tuo server di **creare e condividere contenuti**, chiamati \"**Uova**\", contenenti testo, contenuti multimediali, o entrambi.\nTali **Uova** sono poi ottenibili **ovunque ci sia il bot**, e se sono state create in un **server pubblico**, gli utenti che vedono l'**Uovo** si possono unire, perciò **la tua community crescerà**!"
         },
         "features": {
-            "title": "Funzioni"
+            "title": "Funzioni",
+            "fun": {
+                "title": "Divertente!",
+                "desc": "Chiunque usi **Server Eggs** se ne innamora subito!\nIl suo bellissimo concetto, seppur semplice, è ciò che i membri del tuo server hanno sempre desiderato!"
+            },
+            "customizable": {
+                "title": "Personalizzabile!",
+                "desc": "**Server Eggs** offre **molte opzioni di configurazione** sia per i Gestori di Server che per gli utenti!\nImpostazioni di **lingua**, di **privacy**, e molto altro ancora!"
+            },
+            "friendly": {
+                "title": "Amichevole!",
+                "desc": "Dal momento che la tua community incontrerà **Server Eggs**, saprà come usarlo.\nCon un comando di `/aiuto` ben dettagliato, e comandi base facili come `/crea` e `/ricevi`, non ci si può sbagliare!"
+            },
+            "mod": {
+                "title": "Moderabile!",
+                "desc": "Coi *contenuti generati dagli utenti* vengono grandi rischi e responsabilità, e **noi sappiamo affrontarle perfettamente**.\n**Server Eggs** provvede utenti e Gestori di Server di **molti strumenti** per assicurare **che i contenuti siano sicuri**.\nUn **sistema di segnalazioni globale**, **filtri per i server** e **per i canali** e le **classificazioni dei contenuti** sono solo alcuni esempi dei nostri sforzi perché tutti abbiano una buona esperienza."
+            },
+            "extras": {
+                "title": "Funzioni extra-divertenti!",
+                "desc": "**Colleziona Uova** e usale per affrontare i tuoi amici in una **battaglia** decisa dai voti della community.\nScala le **classifiche** delle **collezioni di Uova**, **creazioni**, e **vittorie in battaglia**! Il divertimento è infinito!"
+            },
+            "premium": {
+                "title": "Benefici per chi ci Sostiene!",
+                "desc": "Se decidi di **sostenere la missione open source di Server Eggs** per soli *{price}/mese* (il prezzo minimo permesso da Discord), puoi avere **benefici extra**, tipo **ricevere un nuovo Uovo giornaliero per la tua collezione**, **avere una maggior possibilità di trovare Uova segrete**, e **limiti più comodi**!"
+            }
         },
         "embed": {
             "description": "Un simpatico bot Discord per **condividere contenuti** che fa **crescere la tua community**. Crea, condividi, colleziona e sfida gli amici con le **Uova**!",
@@ -31,6 +57,10 @@
             "dashboard": "Pannello",
             "support": "Supporto",
             "source": "Sorgente"
+        },
+        "cta": {
+            "title": "Che stai aspettando?",
+            "button": "Aggiungi **Server Eggs**!"
         }
     },
     "dashboard": {

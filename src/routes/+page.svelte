@@ -133,6 +133,7 @@
                         text={m["home.features.fun.desc"]()}
                         inlineOnly
                         interactive={false}
+                        preserveLineBreaks
                     />
                 </p>
             </span>
@@ -143,6 +144,7 @@
                         text={m["home.features.customizable.desc"]()}
                         inlineOnly
                         interactive={false}
+                        preserveLineBreaks
                     />
                 </p>
             </span>
@@ -153,6 +155,7 @@
                         text={m["home.features.friendly.desc"]()}
                         inlineOnly
                         interactive={false}
+                        preserveLineBreaks
                     />
                 </p>
             </span>
@@ -163,6 +166,7 @@
                         text={m["home.features.mod.desc"]()}
                         inlineOnly
                         interactive={false}
+                        preserveLineBreaks
                     />
                 </p>
             </span>
@@ -173,6 +177,7 @@
                         text={m["home.features.extras.desc"]()}
                         inlineOnly
                         interactive={false}
+                        preserveLineBreaks
                     />
                 </p>
             </span>
@@ -183,6 +188,7 @@
                         text={m["home.features.premium.desc"]({ price: data.supporterPrice })}
                         inlineOnly
                         interactive={false}
+                        preserveLineBreaks
                     />
                 </p>
                 <a class="premium-link" href={resolve(localizedHref("/supporter") as "/")}>

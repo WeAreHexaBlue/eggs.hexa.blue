@@ -11,9 +11,11 @@
         .spangrid {
             @apply mt-3 grid justify-center gap-6 xl:mt-6 xl:justify-stretch;
 
-            span {
+            > span {
                 @apply rounded-2xl bg-mist-900 px-6 py-6;
                 @apply grid content-center justify-center gap-2;
+
+                @apply hover:drop-shadow-lg motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105;
             }
         }
 
