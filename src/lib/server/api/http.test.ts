@@ -54,6 +54,7 @@ describe("api/http helpers", () => {
     it("formats structured API error payloads", async () => {
         const res = jsonError(409, "duplicate", "Already exists", { egg_id: 7 });
         assert.equal(res.status, 409);
+        assert.equal(res.headers.get("cache-control"), "no-store");
         assert.deepEqual(await res.json(), {
             error: {
                 code: "duplicate",

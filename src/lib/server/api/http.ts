@@ -39,7 +39,12 @@ export function jsonError(
                 ...(extra ?? {})
             }
         },
-        { status }
+        {
+            status,
+            headers: {
+                "Cache-Control": "no-store"
+            }
+        }
     );
 }
 
