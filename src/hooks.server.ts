@@ -6,6 +6,7 @@ import { isBotRequest } from "$lib/server/api/auth";
 import { svelteKitHandler } from "better-auth/svelte-kit";
 import type { Handle } from "@sveltejs/kit";
 import { jsonError } from "$lib/server/api/http";
+import { isAllowedSameOriginRequest, isFormContentType } from "$lib/server/api/csrf";
 import { getTextDirection, deLocalizeUrl } from "$lib/paraglide/runtime";
 import { paraglideMiddleware } from "$lib/paraglide/server";
 
@@ -24,6 +25,12 @@ function applySecurityHeaders(response: Response, isHttps: boolean): Response {
         }
         if (isHttps && !headers.has("Strict-Transport-Security")) {
             headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+        }
+        if (
+            headers.get("content-type")?.toLowerCase().startsWith("text/html") &&
+            !headers.has("Cache-Control")
+        ) {
+            headers.set("Cache-Control", "private, no-store");
         }
     };
 
@@ -65,12 +72,13 @@ function isHttpsRequest(event: Parameters<Handle>[0]["event"]): boolean {
     return first === "https";
 }
 
+function isAuthRoutePath(pathname: string): boolean {
+    return pathname === "/api/auth" || pathname.startsWith("/api/auth/");
+}
+
 function isSessionSkippedPath(pathname: string): boolean {
     return (
-        pathname === "/api/v1/health" ||
-        pathname === "/sitemap.xml" ||
-        pathname === "/api/auth" ||
-        pathname.startsWith("/api/auth/")
+        pathname === "/api/v1/health" || pathname === "/sitemap.xml" || isAuthRoutePath(pathname)
     );
 }
 
@@ -78,20 +86,38 @@ const handleSecurityAndCsrf: Handle = async ({ event, resolve }) => {
     const isHttps = isHttpsRequest(event);
     const isBot = isBotRequest(event.request);
     event.locals.isBot = isBot;
-    if (isApiV1Request(event) && STATE_CHANGING_METHODS.has(event.request.method) && !isBot) {
-        const origin = event.request.headers.get("origin");
-        const fetchSite = event.request.headers.get("sec-fetch-site");
+    if (STATE_CHANGING_METHODS.has(event.request.method) && !isBot) {
         const configuredOrigin = safeConfiguredOrigin();
-        const allowed = origin
-            ? origin === event.url.origin ||
-              (configuredOrigin !== null && origin === configuredOrigin)
-            : fetchSite === "same-origin";
-
-        if (!allowed) {
-            return applySecurityHeaders(
-                jsonError(403, "csrf_forbidden", "Cross-origin API requests are not allowed."),
-                isHttps
-            );
+        if (isApiV1Request(event)) {
+            if (!isAllowedSameOriginRequest(event.request, event.url.origin, configuredOrigin)) {
+                return applySecurityHeaders(
+                    jsonError(403, "csrf_forbidden", "Cross-origin API requests are not allowed."),
+                    isHttps
+                );
+            }
+        } else if (
+            !isAuthRoutePath(event.url.pathname) &&
+            isFormContentType(event.request) &&
+            !isAllowedSameOriginRequest(event.request, event.url.origin, configuredOrigin)
+        ) {
+            const message = `Cross-site ${event.request.method} form submissions are forbidden`;
+            const response =
+                event.request.headers.get("accept") === "application/json"
+                    ? new Response(JSON.stringify({ message }), {
+                          status: 403,
+                          headers: {
+                              "Content-Type": "application/json",
+                              "Cache-Control": "no-store"
+                          }
+                      })
+                    : new Response(message, {
+                          status: 403,
+                          headers: {
+                              "Content-Type": "text/plain; charset=utf-8",
+                              "Cache-Control": "no-store"
+                          }
+                      });
+            return applySecurityHeaders(response, isHttps);
         }
     }
 
@@ -127,10 +153,28 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
         if (session) {
             event.locals.session = session.session;
             event.locals.user = session.user;
+        } else {
+            const isHttps = isHttpsRequest(event);
+            if (isHttps && event.cookies.get("__Secure-better-auth.session_token")) {
+                event.cookies.delete("__Secure-better-auth.session_token", {
+                    path: "/",
+                    secure: true,
+                    httpOnly: true,
+                    sameSite: "lax"
+                });
+            }
+            if (event.cookies.get("better-auth.session_token")) {
+                event.cookies.delete("better-auth.session_token", {
+                    path: "/",
+                    secure: isHttps,
+                    httpOnly: true,
+                    sameSite: "lax"
+                });
+            }
         }
     }
 
-    if (!building && (pathname === "/api/auth" || pathname.startsWith("/api/auth/"))) {
+    if (!building && isAuthRoutePath(pathname)) {
         return auth.handler(event.request);
     }
 

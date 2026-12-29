@@ -50,8 +50,18 @@ export function manageCheck(guild: DiscordPartialGuild) {
     if (!canManage(guild)) error(403, "You do not have permission to manage this server.");
 }
 
+function isPrefetchRequest(request: Request): boolean {
+    const secPurpose = request.headers.get("sec-purpose")?.toLowerCase() ?? "";
+    const purpose = request.headers.get("purpose")?.toLowerCase() ?? "";
+    return secPurpose.includes("prefetch") || purpose.includes("prefetch");
+}
+
 /** Start the Discord OAuth flow, returning to `callback` afterwards. */
 export async function protect(request: Request, callback: string): Promise<never> {
+    if (isPrefetchRequest(request)) {
+        error(401, "Authentication required.");
+    }
+
     const res = await auth.api.signInSocial({
         body: {
             provider: "discord",

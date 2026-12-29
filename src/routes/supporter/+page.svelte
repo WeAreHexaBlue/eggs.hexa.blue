@@ -97,7 +97,11 @@
                     <a href={resolve(localizedHref("/eggs") as "/")} class="btn-primary">
                         {m["supporter.go_roll"]()}
                     </a>
-                    <a href={resolve(localizedHref("/profile") as "/")} class="btn-muted">
+                    <a
+                        href={resolve(localizedHref("/profile") as "/")}
+                        data-sveltekit-preload-data="off"
+                        class="btn-muted"
+                    >
                         {m["supporter.manage_profile"]()}
                     </a>
                     <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->

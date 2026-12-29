@@ -33,6 +33,11 @@ export const auth = betterAuth({
             scope: ["guilds"]
         }
     },
+    advanced: {
+        ipAddress: {
+            ipAddressHeaders: ["cf-connecting-ip", "x-real-ip", "x-forwarded-for"]
+        }
+    },
     plugins: [
         sveltekitCookies(getRequestEvent) // make sure this is the last plugin in the array
     ]

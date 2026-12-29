@@ -114,6 +114,7 @@
         >
         <a
             href={resolve(localizedHref("/dashboard"))}
+            data-sveltekit-preload-data="off"
             onclick={closeMenu}
             aria-current={page.route.id?.startsWith("/dashboard") ? "page" : undefined}
             >{m["nav.dash"]()}</a
@@ -167,6 +168,7 @@
         >
             <a
                 href={resolve(localizedHref("/profile") as "/")}
+                data-sveltekit-preload-data="off"
                 class="acc-link flex items-center justify-between gap-2"
                 onclick={() => document.getElementById("acc-actions")?.hidePopover?.()}
             >

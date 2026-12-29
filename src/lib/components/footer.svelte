@@ -29,7 +29,9 @@
         <a href={resolve(localizedHref("/leaderboards") as "/")}>{m["nav.leaderboards"]()}</a>
         <a href={resolve(localizedHref("/servers") as "/")}>{m["nav.servers"]()}</a>
         <a href={resolve(localizedHref("/events") as "/")}>{m["nav.events"]()}</a>
-        <a href={resolve(localizedHref("/dashboard"))}>{m["nav.dash"]()}</a>
+        <a href={resolve(localizedHref("/dashboard"))} data-sveltekit-preload-data="off"
+            >{m["nav.dash"]()}</a
+        >
         <a href={resolve(localizedHref("/supporter") as "/")}>{m["nav.supporter"]()}</a>
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
         <a href={DISCORD_SUPPORT_URL} target="_blank" rel="noopener noreferrer"

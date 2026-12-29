@@ -1,5 +1,7 @@
 <script lang="ts">
+    import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
+    import { page } from "$app/state";
     import { m } from "$lib/paraglide/messages";
     import { localizedHref } from "$lib/i18n";
     import { DISCORD_DISCOVERY_URL, DISCORD_SUPPORT_URL, GITHUB_REPO_URL } from "$lib/web-app";
@@ -33,6 +35,13 @@
     ];
 
     let raised = $state<number | null>(null);
+
+    const authError = $derived(page.url.searchParams.get("error")?.trim() || null);
+    const authErrorDesc = $derived(page.url.searchParams.get("error_description")?.trim() || null);
+
+    function dismissAuthError() {
+        void goto(resolve(localizedHref("/")), { replaceState: true, noScroll: true });
+    }
 
     function handleCardClick(event: MouseEvent, index: number) {
         if (window.matchMedia("(hover: none)").matches && raised !== index) {
@@ -81,6 +90,24 @@
                 <EggMarkdown text={m["home.hero"]()} inlineOnly interactive={false} />
             </p>
             {@render ctabtn()}
+            {#if authError}
+                <div class="auth-error" role="alert">
+                    <div class="auth-error-body">
+                        <strong>Sign-in failed ({authError})</strong>
+                        {#if authErrorDesc}
+                            <span>{authErrorDesc}</span>
+                        {/if}
+                    </div>
+                    <button
+                        type="button"
+                        class="auth-error-close"
+                        aria-label="Dismiss"
+                        onclick={dismissAuthError}
+                    >
+                        ×
+                    </button>
+                </div>
+            {/if}
         </span>
         <span class="flex items-center justify-center">
             <img src={seggs} width="400" height="400" class="egg -rotate-12" alt="" />
@@ -302,5 +329,17 @@
 
     .premium-link {
         @apply mt-2 inline-block text-sm font-bold text-sky-300 hover:underline;
+    }
+
+    .auth-error {
+        @apply mx-auto mt-2 flex w-full max-w-xl items-start justify-between gap-3 rounded-2xl border border-red-300/60 bg-mist-950/90 px-4 py-3 text-left text-sm text-red-100 shadow-lg;
+    }
+
+    .auth-error-body {
+        @apply grid min-w-0 gap-0.5 break-words;
+    }
+
+    .auth-error-close {
+        @apply shrink-0 cursor-pointer rounded-lg px-2 py-0.5 text-lg leading-none font-bold text-red-200 hover:bg-white/10 hover:text-white;
     }
 </style>
